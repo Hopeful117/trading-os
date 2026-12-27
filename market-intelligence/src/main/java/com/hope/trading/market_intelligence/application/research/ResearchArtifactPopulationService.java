@@ -3,6 +3,7 @@ package com.hope.trading.market_intelligence.application.research;
 import com.hope.trading.market_intelligence.adapter.marketdata.OrderBookReplayIdentity;
 import com.hope.trading.market_intelligence.adapter.marketdata.OrderBookRetentionClient;
 import com.hope.trading.market_intelligence.config.ResearchLifecycleProperties;
+import feign.FeignException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -20,6 +21,7 @@ public class ResearchArtifactPopulationService {
     private final ResearchLifecycleProperties properties;
     private final OrderBookRetentionClient retention;
     private final Set<String> populatedIdentities = ConcurrentHashMap.newKeySet();
+    private final Set<String> reportedUnavailableIdentities = ConcurrentHashMap.newKeySet();
     private final AtomicInteger nextMarketIndex = new AtomicInteger();
 
     public ResearchArtifactPopulationService(ResearchLifecycleProperties properties,
@@ -68,6 +70,13 @@ public class ResearchArtifactPopulationService {
                         properties.getArtifactPopulationPromotionReason()));
                 populatedIdentities.add(identity);
                 promoted++;
+            } catch (FeignException.Conflict exception) {
+                // No order-book evidence covers this cutoff: an expected state while capture is off.
+                skipped++;
+                if (reportedUnavailableIdentities.add(identity)) {
+                    log.warn("Replay artifact not promoted; no replay available market={} cutoff={} response={}",
+                            marketId, cutoff, exception.contentUTF8());
+                }
             } catch (RuntimeException exception) {
                 failed++;
                 log.warn("Replay artifact population failed market={} cutoff={} errorType={}",

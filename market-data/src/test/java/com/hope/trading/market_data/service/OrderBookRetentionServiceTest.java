@@ -53,7 +53,7 @@ class OrderBookRetentionServiceTest {
         OrderBookReplayResult replay = OrderBookReplayResult.unavailable(MARKET_ID, 25, CUTOFF, "missing");
 
         assertThatThrownBy(() -> service.promote(replay, "research:sample:1", "freeze"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(com.hope.trading.market_data.exception.OrderBookReplayUnavailableException.class)
                 .hasMessageContaining("available replay");
     }
 
