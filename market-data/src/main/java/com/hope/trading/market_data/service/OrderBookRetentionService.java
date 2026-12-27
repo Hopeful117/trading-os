@@ -1,6 +1,7 @@
 package com.hope.trading.market_data.service;
 
 import com.hope.trading.market_data.config.OrderBookRetentionProperties;
+import com.hope.trading.market_data.exception.OrderBookReplayUnavailableException;
 import com.hope.trading.market_data.model.OrderBookDependencyState;
 import com.hope.trading.market_data.model.OrderBookEvidenceDependency;
 import com.hope.trading.market_data.model.OrderBookReplayArtifact;
@@ -62,8 +63,12 @@ public class OrderBookRetentionService {
     @Transactional
     public OrderBookReplayArtifact promote(OrderBookReplayResult replay, String semanticIdentity,
                                            String promotionReason) {
-        if (replay == null || replay.status() != OrderBookReplayResult.ReplayStatus.AVAILABLE) {
+        if (replay == null) {
             throw new IllegalArgumentException("only an available replay can be promoted");
+        }
+        if (replay.status() != OrderBookReplayResult.ReplayStatus.AVAILABLE) {
+            throw new OrderBookReplayUnavailableException(
+                    "only an available replay can be promoted; status=" + replay.status());
         }
         if (sourceRetirementRepository != null
                 && sourceRetirementRepository.isSourceRetired(replay.provider(), replay.providerSymbol(),

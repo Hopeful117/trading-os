@@ -1,5 +1,6 @@
 package com.hope.trading.market_intelligence.domain;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.hope.trading.market_intelligence.domain.artifact.ArtifactFingerprint;
@@ -29,17 +30,19 @@ public final class IntelligenceContext {
                 legacyDiagnostics(sections), legacyFingerprint(sections), sections);
     }
 
+    /** Also rebuilds a persisted context, which holds the PUBLIC sections only. */
+    @JsonCreator
     @SuppressWarnings("java:S107")
     public IntelligenceContext(
-            UUID marketId,
-            AnalysisExecutionMode mode,
-            String objective,
-            Instant evaluationCutoff,
-            String schemaVersion,
-            ContextQuality quality,
-            List<String> diagnostics,
-            ArtifactFingerprint fingerprint,
-            Map<ContextSectionType, ContextSection> sections
+            @JsonProperty("marketId") UUID marketId,
+            @JsonProperty("mode") AnalysisExecutionMode mode,
+            @JsonProperty("objective") String objective,
+            @JsonProperty("evaluationCutoff") Instant evaluationCutoff,
+            @JsonProperty("schemaVersion") String schemaVersion,
+            @JsonProperty("quality") ContextQuality quality,
+            @JsonProperty("diagnostics") List<String> diagnostics,
+            @JsonProperty("fingerprint") ArtifactFingerprint fingerprint,
+            @JsonProperty("sections") Map<ContextSectionType, ContextSection> sections
     ) {
         Map<ContextSectionType, ContextSection> copy =
                 new EnumMap<>(ContextSectionType.class);

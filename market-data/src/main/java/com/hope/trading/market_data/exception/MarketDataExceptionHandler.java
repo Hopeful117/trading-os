@@ -13,6 +13,12 @@ public class MarketDataExceptionHandler {
                 .body(new ProviderError(exception.code(), exception.getMessage()));
     }
 
+    @ExceptionHandler(OrderBookReplayUnavailableException.class)
+    public ResponseEntity<ProviderError> handleUnavailableReplay(OrderBookReplayUnavailableException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ProviderError("ORDER_BOOK_REPLAY_UNAVAILABLE", exception.getMessage()));
+    }
+
     @ExceptionHandler(UnsupportedOperationException.class)
     public ResponseEntity<Void> handleUnsupportedOperation() {
         return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
