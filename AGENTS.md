@@ -432,13 +432,13 @@ Implementation
     ↓
 Implementation Report
     ↓
-Code Review
+Pull Request
     ↓
-Human Approval
+Human Code Review on GitHub
     ↓
 Engineering Report
     ↓
-Human Commit
+Human Merge
 ```
 
 An Implementation Plan is required only when the Story cannot be implemented safely from:
@@ -501,14 +501,15 @@ It may:
 * modify authorized files;
 * add or update tests;
 * execute validation;
+* commit and push approved work to its own branch;
+* open a pull request;
 * report implementation results.
 
 It must not:
 
 * expand Story scope;
 * make unapproved architectural decisions;
-* commit;
-* push;
+* commit to or push to `main`;
 * merge;
 * discard user changes;
 * approve its own implementation.
@@ -523,10 +524,10 @@ The human engineer:
 * approves Stories;
 * approves architectural decisions;
 * reviews repository analysis;
-* reviews diffs in the IDE;
+* reviews diffs in the GitHub pull request;
 * corrects implementation when needed;
 * approves integration;
-* performs commits and pushes.
+* merges pull requests.
 
 ---
 
@@ -570,9 +571,8 @@ Before delegation, OpenClaw must verify:
 
 Agents must never:
 
-* commit automatically;
-* push automatically;
-* merge automatically;
+* commit to or push to `main` directly;
+* merge a pull request;
 * force-push;
 * rewrite shared history;
 * delete branches;
@@ -581,7 +581,9 @@ Agents must never:
 
 Before implementation, agents should report the existing working-tree state.
 
-After implementation, changes must remain visible for human review in IntelliJ.
+After implementation, agents commit the approved work to a dedicated branch, push
+it, and open a pull request to `main`. Human review takes place in that pull
+request on GitHub.
 
 ---
 
