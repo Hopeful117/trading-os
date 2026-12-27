@@ -10,6 +10,7 @@ import com.hope.trading.broker_service.connection.domain.BrokerPermission;
 import com.hope.trading.broker_service.connection.domain.BrokerProviderId;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderAuthenticationException;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderOpenApiClient;
+import com.hope.trading.broker_service.ctrader.authentication.CTraderOutcomeUnknownException;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderToken;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderTokenCodec;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderSafetyException;
@@ -26,16 +27,23 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 public final class CTraderExecutionCapability implements ExecutionCapability, ReconciliationCapability {
+    private static final Duration ORDER_HISTORY_WINDOW = Duration.ofDays(7);
+    /** cTrader does not document how fast a new order reaches the order list. */
+    private static final Duration ABSENCE_SETTLING_DELAY = Duration.ofSeconds(60);
+
     private final BrokerConnectionRepository connections;
     private final SecretReader secrets;
     private final CTraderOpenApiClient client;
     private final CTraderProperties properties;
     private final CTraderSafetyProperties safety;
     private final Clock clock;
+    private final SubmissionAttempts attempts = new SubmissionAttempts();
 
     public CTraderExecutionCapability(BrokerConnectionRepository connections, SecretReader secrets,
                                       CTraderOpenApiClient client, CTraderProperties properties, Clock clock) {
@@ -73,17 +81,24 @@ public final class CTraderExecutionCapability implements ExecutionCapability, Re
                 CTraderToken token = CTraderTokenCodec.decode(secret.copyValue());
                 requireToken(token);
                 requireFreshCompleteObservation(token, connection);
-                CTraderOpenApiClient.CTraderOrderResponse response = client.submitOrder(token,
-                        new CTraderOpenApiClient.CTraderOrderRequest(
-                                connection.externalAccountId(), request.instrument(), request.side().name(),
-                                request.orderType().name(), request.quantity(), request.limitPrice(),
-                                request.stopLossPrice(), request.takeProfitPrices(),
-                                request.referencePrice(), clientOrderId(request.idempotencyKey())));
-                return new Acknowledged(response.externalOrderId(), request.executionAttemptId().toString());
+                String clientOrderId = clientOrderId(request.idempotencyKey());
+                attempts.started(clientOrderId);
+                try {
+                    CTraderOpenApiClient.CTraderOrderResponse response = client.submitOrder(token,
+                            new CTraderOpenApiClient.CTraderOrderRequest(
+                                    connection.externalAccountId(), request.instrument(), request.side().name(),
+                                    request.orderType().name(), request.quantity(), request.limitPrice(),
+                                    request.stopLossPrice(), request.takeProfitPrices(),
+                                    request.referencePrice(), clientOrderId));
+                    return new Acknowledged(response.externalOrderId(), request.executionAttemptId().toString());
+                } finally {
+                    attempts.finished(clientOrderId, clock.instant());
+                }
             }
+        } catch (CTraderOutcomeUnknownException exception) {
+            return new Unknown("CTRADER_OUTCOME_UNKNOWN");
         } catch (CTraderAuthenticationException exception) {
-            return isProviderUncertain(exception) ? new Unknown("CTRADER_OUTCOME_UNKNOWN")
-                    : new Rejected(null, safeCode(exception));
+            return new Rejected(null, safeCode(exception));
         } catch (RuntimeException exception) {
             return new Unknown("CTRADER_EXECUTION_UNKNOWN");
         }
@@ -97,17 +112,20 @@ public final class CTraderExecutionCapability implements ExecutionCapability, Re
                 CTraderToken token = CTraderTokenCodec.decode(secret.copyValue());
                 requireToken(token);
                 Instant now = clock.instant();
-                var observation = client.readOnlyObservation(token, connection.externalAccountId(),
-                        now.minus(Duration.ofDays(7)), now);
-                String expectedClientOrderId = clientOrderId(request.idempotencyKey());
-                var matches = observation.orders().stream()
-                        .filter(order -> expectedClientOrderId.equals(order.clientReference()))
-                        .toList();
-                if (matches.isEmpty()) return new ConfirmedAbsent();
-                if (matches.size() > 1) return new Inconsistent("MULTIPLE_MATCHING_ORDERS");
-                var order = matches.getFirst();
-                return new ReconciledOrder(order.providerReference(), request.executionAttemptId().toString(),
-                        orderStatus(order.status()));
+                Instant from = now.minus(ORDER_HISTORY_WINDOW);
+                String clientOrderId = clientOrderId(request.idempotencyKey());
+                var lookup = client.findOrders(token, connection.externalAccountId(), clientOrderId, from, now);
+                if (lookup.matches().size() > 1) return new Inconsistent("MULTIPLE_MATCHING_ORDERS");
+                if (lookup.matches().size() == 1) {
+                    var order = lookup.matches().getFirst();
+                    return new ReconciledOrder(order.externalOrderId(), request.executionAttemptId().toString(),
+                            orderStatus(order.status()));
+                }
+                if (!lookup.historyComplete()) return new Inconsistent("CTRADER_ORDER_HISTORY_INCOMPLETE");
+                if (!attempts.finishedBetween(clientOrderId, from, now.minus(ABSENCE_SETTLING_DELAY))) {
+                    return new Inconsistent("CTRADER_ORDER_ABSENCE_NOT_SETTLED");
+                }
+                return new ConfirmedAbsent();
             }
         } catch (RuntimeException exception) {
             return new Inconsistent("CTRADER_RECONCILIATION_UNAVAILABLE");
@@ -194,9 +212,22 @@ public final class CTraderExecutionCapability implements ExecutionCapability, Re
                 : "CTRADER_" + normalized.substring(0, Math.min(48, normalized.length()));
     }
 
-    private boolean isProviderUncertain(CTraderAuthenticationException exception) {
-        String message = exception.getMessage() == null ? "" : exception.getMessage().toLowerCase(Locale.ROOT);
-        return message.contains("timeout") || message.contains("transport") || message.contains("submission failed")
-                || message.contains("response is invalid") || message.contains("unavailable");
+    /** Submission times of this process, used only to decide when an absent order is really absent. */
+    private static final class SubmissionAttempts {
+        private final Map<String, Instant> finishedAt = new ConcurrentHashMap<>();
+
+        void started(String clientOrderId) {
+            finishedAt.put(clientOrderId, Instant.MAX);
+        }
+
+        void finished(String clientOrderId, Instant now) {
+            finishedAt.put(clientOrderId, now);
+            finishedAt.values().removeIf(value -> value.isBefore(now.minus(ORDER_HISTORY_WINDOW)));
+        }
+
+        boolean finishedBetween(String clientOrderId, Instant from, Instant to) {
+            Instant finished = finishedAt.get(clientOrderId);
+            return finished != null && finished.isAfter(from) && !finished.isAfter(to);
+        }
     }
 }

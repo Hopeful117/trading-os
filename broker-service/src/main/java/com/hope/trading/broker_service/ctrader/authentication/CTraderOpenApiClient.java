@@ -24,6 +24,24 @@ public interface CTraderOpenApiClient {
         throw new CTraderAuthenticationException("cTrader position management is unavailable");
     }
 
+    /**
+     * Looks up entry orders by client order id among pending orders and order history.
+     * The history is complete only when cTrader returned every order of the window.
+     */
+    default CTraderOrderLookup findOrders(CTraderToken token, String externalAccountId, String clientOrderId,
+                                          Instant from, Instant to) {
+        throw new CTraderAuthenticationException("cTrader order lookup is unavailable");
+    }
+
+    record CTraderOrderLookup(List<CTraderFoundOrder> matches, boolean historyComplete) {
+        public CTraderOrderLookup {
+            matches = List.copyOf(matches);
+        }
+    }
+
+    record CTraderFoundOrder(String externalOrderId, String status) {
+    }
+
     record CTraderOrderRequest(String externalAccountId, String instrument, String side,
                                 String orderType, BigDecimal quantity, BigDecimal limitPrice,
                                 BigDecimal stopLossPrice, List<BigDecimal> takeProfitPrices,

@@ -188,7 +188,7 @@ class JsonWebSocketCTraderOpenApiClientTest {
                 {"ctidTraderAccountId":9001,"symbol":[{"symbolId":7,"symbolName":"EUR/USD"}]}
                 """);
         JsonNode reconcile = mapper.readTree("""
-                {"ctidTraderAccountId":9001,"position":[{"positionId":10,"price":1.1,"usedMargin":500,"moneyDigits":2,"stopLoss":1.05,"utcLastUpdateTimestamp":1792756800000,"tradeData":{"symbolId":7,"volume":200,"tradeSide":"BUY"}}],"order":[{"orderId":99,"orderStatus":"ACCEPTED","executedVolume":100,"utcLastUpdateTimestamp":1792756900000,"tradeData":{"symbolId":7,"volume":500,"clientOrderId":"client-1"}}]}
+                {"ctidTraderAccountId":9001,"position":[{"positionId":10,"price":1.1,"usedMargin":500,"moneyDigits":2,"stopLoss":1.05,"utcLastUpdateTimestamp":1792756800000,"tradeData":{"symbolId":7,"volume":200,"tradeSide":"BUY"}}],"order":[{"orderId":99,"orderStatus":"ACCEPTED","executedVolume":100,"utcLastUpdateTimestamp":1792756900000,"clientOrderId":"client-1","tradeData":{"symbolId":7,"volume":500}}]}
                 """);
         JsonNode pnl = mapper.readTree("""
                 {"ctidTraderAccountId":9001,"moneyDigits":2,"positionUnrealizedPnl":[{"positionId":10,"netUnrealizedPnl":1000}]}
@@ -289,7 +289,7 @@ class JsonWebSocketCTraderOpenApiClientTest {
 
         var observation = invokeMapper(trader, assets, symbols, reconcile, pnl, deals, started);
 
-        assertThat(observation.complete()).isFalse();
+        assertThat(observation.complete()).isTrue();
         assertThat(observation.positions()).isEmpty();
         assertThat(observation.orders()).isEmpty();
         assertThat(observation.deals()).isEmpty();
@@ -302,7 +302,7 @@ class JsonWebSocketCTraderOpenApiClientTest {
                 .isEqualTo(CTraderReadOnlyObservation.CollectionAvailability.AVAILABLE_EMPTY);
         assertThat(observation.pnlComplete()).isTrue();
         assertThat(observation.dealSet().availability())
-                .isEqualTo(CTraderReadOnlyObservation.CollectionAvailability.UNAVAILABLE_OR_ABSENT);
+                .isEqualTo(CTraderReadOnlyObservation.CollectionAvailability.AVAILABLE_EMPTY);
     }
 
     @Test

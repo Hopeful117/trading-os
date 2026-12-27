@@ -3,6 +3,7 @@ package com.hope.trading.broker_service.ctrader;
 import com.hope.trading.broker_service.broker.domain.capability.BrokerCapabilities.MarginCapability;
 import com.hope.trading.broker_service.broker.domain.model.BrokerModels.MarginPreview;
 import com.hope.trading.broker_service.broker.domain.model.BrokerModels.MarginPreviewRequest;
+import com.hope.trading.broker_service.broker.domain.model.BrokerModels.Side;
 import com.hope.trading.broker_service.connection.application.BrokerConnectionRepository;
 import com.hope.trading.broker_service.connection.domain.BrokerConnectionStatus;
 import com.hope.trading.broker_service.connection.domain.BrokerProviderId;
@@ -17,11 +18,21 @@ import com.hope.trading.broker_service.secret.domain.CredentialReference;
 import com.hope.trading.broker_service.secret.domain.PlainSecret;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 public final class CTraderMarginCapability implements MarginCapability {
+    /** Slightly under Trading Core's five-minute limit, so a reused fact is not stale on arrival. */
+    private static final Duration REUSE_LIMIT = Duration.ofMinutes(5).minusSeconds(15);
+
+    private final Map<MarginKey, MarginPreview> recent = new ConcurrentHashMap<>();
     private final BrokerConnectionRepository connections;
     private final SecretReader secrets;
     private final CTraderOpenApiClient client;
@@ -65,6 +76,11 @@ public final class CTraderMarginCapability implements MarginCapability {
             throw new CTraderAuthenticationException("cTrader connection is not usable");
         }
         Instant now = clock.instant();
+        MarginKey key = new MarginKey(request.brokerAccountId(), connection.externalAccountId(),
+                request.instrument().trim().toUpperCase(Locale.ROOT), request.side(),
+                request.quantity().stripTrailingZeros());
+        MarginPreview reusable = recent.get(key);
+        if (reusable != null && isReusable(reusable, now)) return reusable;
         try (CTraderRequestSafetyGuard.SnapshotLease ignored = safety.acquireExpectedMargin(connection.externalAccountId());
              PlainSecret secret = secrets.read(new CredentialReference(connection.activeCredentialReference()))) {
             CTraderToken token = CTraderTokenCodec.decode(secret.copyValue());
@@ -77,8 +93,19 @@ public final class CTraderMarginCapability implements MarginCapability {
                     || !request.side().name().equalsIgnoreCase(result.side())) {
                 throw new CTraderAuthenticationException("CTRADER_EXPECTED_MARGIN_IDENTITY_MISMATCH");
             }
-            return new MarginPreview(request.brokerAccountId(), result.instrument(), result.amount(),
+            MarginPreview preview = new MarginPreview(request.brokerAccountId(), result.instrument(), result.amount(),
                     result.currency(), "CTRADER:EXPECTED_MARGIN", result.sourceVersion(), result.observedAt());
+            recent.values().removeIf(value -> !isReusable(value, now));
+            recent.put(key, preview);
+            return preview;
         }
+    }
+
+    private boolean isReusable(MarginPreview preview, Instant now) {
+        return preview.observedAt().plus(REUSE_LIMIT).isAfter(now);
+    }
+
+    private record MarginKey(UUID brokerAccountId, String externalAccountId, String instrument, Side side,
+                             BigDecimal quantity) {
     }
 }

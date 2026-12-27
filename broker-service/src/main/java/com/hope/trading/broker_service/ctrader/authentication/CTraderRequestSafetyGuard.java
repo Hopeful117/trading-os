@@ -11,6 +11,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -41,14 +42,14 @@ public class CTraderRequestSafetyGuard {
     }
 
     public SnapshotLease acquireSnapshot(String externalAccountId) {
-        return acquire(externalAccountId, "ACCOUNT:");
+        return acquire(externalAccountId, "ACCOUNT:", properties.snapshotCooldown());
     }
 
     public SnapshotLease acquireExpectedMargin(String externalAccountId) {
-        return acquire(externalAccountId, "MARGIN:");
+        return acquire(externalAccountId, "MARGIN:", properties.marginInterval());
     }
 
-    private SnapshotLease acquire(String externalAccountId, String scopePrefix) {
+    private SnapshotLease acquire(String externalAccountId, String scopePrefix, Duration cooldown) {
         if (!properties.enabled()) return new SnapshotLease();
 
         String scope = scopePrefix + externalAccountId;
@@ -62,7 +63,7 @@ public class CTraderRequestSafetyGuard {
                    AND (lease_until IS NULL OR lease_until < ?)
                    AND (last_snapshot_at IS NULL OR last_snapshot_at <= ?)
                 """, leaseToken, utc(now.plus(properties.snapshotLease())), utc(now), scope, utc(now),
-                utc(now.minus(properties.snapshotCooldown())));
+                utc(now.minus(cooldown)));
         if (claimed != 1) {
             meters.counter("ctrader.protocol.events", "event", "cooldown").increment();
             throw new CTraderSnapshotDeferredException(

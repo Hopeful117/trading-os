@@ -63,6 +63,27 @@ class BrokerRequiredMarginClientTest {
     }
 
     @Test
+    void acceptsAMarginReusedByTheBrokerServiceUpToItsReuseLimit() {
+        BrokerAccount broker = BrokerAccount.create(UUID.randomUUID(), BrokerProvider.KRAKEN,
+                ExecutionMode.LIVE, "live", NOW);
+        BrokerAccountRepository brokers = mock(BrokerAccountRepository.class);
+        BrokerMarginFeignClient margin = mock(BrokerMarginFeignClient.class);
+        BrokerTechnicalCapabilitiesFeignClient capabilities = mock(BrokerTechnicalCapabilitiesFeignClient.class);
+        when(brokers.findById(broker.id())).thenReturn(Optional.of(broker));
+        when(capabilities.get(broker.id(), "EUR/USD")).thenReturn(new BrokerTechnicalCapabilities(
+                broker.id(), "CTRADER", "EUR/USD", 1, NOW, List.of("MARKET"), List.of(), List.of()));
+        when(margin.preview(eq(broker.id()), any())).thenReturn(new BrokerMarginPreview(
+                broker.id(), "EUR/USD", new BigDecimal("100"), "USD", "CTRADER:EXPECTED_MARGIN", 1,
+                NOW.minusSeconds(285)));
+
+        BrokerRequiredMarginClient client = new BrokerRequiredMarginClient(margin, capabilities, brokers,
+                mock(AccountRepository.class), Clock.fixed(NOW, ZoneOffset.UTC), Duration.ofMinutes(5));
+
+        assertThat(client.resolve(new RequiredMarginPort.Request(broker.id(), "EUR/USD", "LONG",
+                BigDecimal.ONE, new BigDecimal("1.1"), NOW))).isPresent();
+    }
+
+    @Test
     void rejectsStaleMarginPreviewWithoutReturningARequiredMarginFact() {
         BrokerAccount broker = BrokerAccount.create(UUID.randomUUID(), BrokerProvider.KRAKEN,
                 ExecutionMode.LIVE, "live", NOW);

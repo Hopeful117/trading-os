@@ -72,6 +72,24 @@ class ExecutionPipelineTest {
         assertThat(intent.activeAttemptId()).isEmpty();
         assertThat(f.broker.reconciliations).isOne();
     }
+    @Test void orderFilledDespiteUnknownOutcomeCompletesAndCannotBeResent(){
+        var f=fixture();f.broker.submission=new BrokerExecutionPort.Unknown("CTRADER_OUTCOME_UNKNOWN");
+        f.broker.reconciliation=new BrokerExecutionPort.ReconciledOrder("order-1","corr-1",BrokerOrderStatus.FILLED);
+        var intent=intent(ExecutionStatus.CREATED);f.intents.save(intent);
+        f.execution.execute(intent.id());
+        var recovery=new RecoverExecutionService(
+                new RecoverableExecutionDiscoveryStep(f.intents),
+                new ExecutionInspectionStep(f.attempts),
+                new RecoveryStrategyStep(new RecoveryStrategyService()),
+                new BrokerReconciliationStep(f.broker, f.brokerAccounts),
+                new RecoveryFinalizationStep(f.intents,f.attempts,f.orders,new Ids()),
+                f.events,f.metrics,CLOCK,f.intents);
+        assertThat(recovery.recoverOne(intent.id()).status()).isEqualTo(ExecutionStatus.COMPLETED);
+        var retry=new RetryExecutionService(f.intents,f.attempts,f.execution,f.events,f.metrics,CLOCK);
+        assertThatThrownBy(()->retry.retry(intent.id()))
+                .isInstanceOf(InvalidExecutionStateException.class);
+        assertThat(f.broker.submissions).isOne();
+    }
     @Test void recoverOneReconcilesSingleExecution(){
         var f=fixture();f.broker.submission=new BrokerExecutionPort.Unknown("TIMEOUT");
         var intent=intent(ExecutionStatus.CREATED);f.intents.save(intent);

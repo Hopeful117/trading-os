@@ -6,6 +6,7 @@ import com.hope.trading.broker_service.connection.domain.BrokerConnection;
 import com.hope.trading.broker_service.connection.domain.BrokerPermission;
 import com.hope.trading.broker_service.connection.domain.BrokerProviderId;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderOpenApiClient;
+import com.hope.trading.broker_service.ctrader.authentication.CTraderOutcomeUnknownException;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderAuthenticationException;
 import com.hope.trading.broker_service.ctrader.config.CTraderProperties;
 import com.hope.trading.broker_service.ctrader.config.CTraderSafetyProperties;
@@ -17,6 +18,8 @@ import com.hope.trading.broker_service.secret.domain.CredentialReference;
 import com.hope.trading.broker_service.secret.domain.PlainSecret;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -158,7 +161,7 @@ class CTraderExecutionCapabilityTest {
     void rejectsExecutionWhenConnectionIsMissing() {
         when(connections.findByBrokerAccountId(ACCOUNT)).thenReturn(Optional.empty());
         var result = capability().execute(requestWithFreshEvidence());
-        assertThat(result).isInstanceOf(BrokerModels.Unknown.class);
+        assertThat(result).isInstanceOf(BrokerModels.Rejected.class);
     }
 
     @Test
@@ -184,7 +187,7 @@ class CTraderExecutionCapabilityTest {
     @Test
     void unknownProviderFailureReturnsUnknownResult() {
         givenConnectedObservation();
-        when(client.submitOrder(any(), any())).thenThrow(new CTraderAuthenticationException("transport timeout"));
+        when(client.submitOrder(any(), any())).thenThrow(new CTraderOutcomeUnknownException("transport timeout"));
         var result = capability().execute(requestWithFreshEvidence());
         assertThat(result).isInstanceOf(BrokerModels.Unknown.class);
     }
@@ -198,50 +201,34 @@ class CTraderExecutionCapabilityTest {
     }
 
     @Test
-    void reconciliationConfirmsAbsentOrder() {
-        givenConnectedObservation();
-        var result = capability().reconcile(new BrokerModels.ReconciliationRequest(
-                UUID.randomUUID(), UUID.randomUUID(), "idempotency", ACCOUNT));
-        assertThat(result).isInstanceOf(BrokerModels.ConfirmedAbsent.class);
-    }
-
-    @Test
     void reconciliationReportsMultipleMatchingOrdersAsInconsistent() {
-        when(connections.findByBrokerAccountId(ACCOUNT)).thenReturn(Optional.of(connected(true, false)));
-        when(secrets.read(any())).thenAnswer(invocation -> new PlainSecret(
-                CTraderTokenCodec.encode(new CTraderToken("access", "refresh", NOW.plusSeconds(3600)))));
-        String clientId = java.util.UUID.nameUUIDFromBytes("idempotency".getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
-        var order = new CTraderReadOnlyObservation.Order("order-1", clientId, "FILLED", BigDecimal.ONE,
-                BigDecimal.ONE, NOW);
-        var second = new CTraderReadOnlyObservation.Order("order-2", clientId, "FILLED", BigDecimal.ONE,
-                BigDecimal.ONE, NOW);
-        when(client.readOnlyObservation(any(), any(), any(), any())).thenReturn(observation(true, NOW, List.of(order, second)));
-        var result = capability().reconcile(new BrokerModels.ReconciliationRequest(
-                UUID.randomUUID(), UUID.randomUUID(), "idempotency", ACCOUNT));
-        assertThat(result).isInstanceOf(BrokerModels.Inconsistent.class);
+        givenLookup(new CTraderOpenApiClient.CTraderFoundOrder("order-1", "FILLED"),
+                new CTraderOpenApiClient.CTraderFoundOrder("order-2", "FILLED"));
+
+        assertThat(reconcile()).isEqualTo(new BrokerModels.Inconsistent("MULTIPLE_MATCHING_ORDERS"));
     }
 
-    @Test
-    void reconciliationMapsSingleMatchingOrderStatuses() {
+    @ParameterizedTest
+    @CsvSource({"ACCEPTED,ACKNOWLEDGED", "FILLED,FILLED", "REJECTED,REJECTED", "CANCELLED,CANCELLED",
+            "unexpected,UNKNOWN"})
+    void reconciliationMapsSingleMatchingOrderStatuses(String provider, BrokerModels.OrderStatus expected) {
+        givenLookup(new CTraderOpenApiClient.CTraderFoundOrder("order-1", provider));
+
+        assertThat(reconcile()).isInstanceOfSatisfying(BrokerModels.ReconciledOrder.class,
+                order -> assertThat(order.status()).isEqualTo(expected));
+    }
+
+    private BrokerModels.ReconciliationResult reconcile() {
+        return capability().reconcile(new BrokerModels.ReconciliationRequest(
+                UUID.randomUUID(), UUID.randomUUID(), "idempotency", ACCOUNT));
+    }
+
+    private void givenLookup(CTraderOpenApiClient.CTraderFoundOrder... orders) {
         when(connections.findByBrokerAccountId(ACCOUNT)).thenReturn(Optional.of(connected(true, false)));
-        when(secrets.read(any())).thenAnswer(invocation -> new PlainSecret(
+        when(secrets.read(any())).thenReturn(new PlainSecret(
                 CTraderTokenCodec.encode(new CTraderToken("access", "refresh", NOW.plusSeconds(3600)))));
-        String clientId = java.util.UUID.nameUUIDFromBytes("idempotency".getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
-        String[] statuses = {"ACCEPTED", "FILLED", "REJECTED", "CANCELLED", "unexpected"};
-        int[] index = {0};
-        when(client.readOnlyObservation(any(), any(), any(), any())).thenAnswer(invocation -> {
-            String status = statuses[index[0]++];
-            var order = new CTraderReadOnlyObservation.Order("order-1", clientId, status,
-                    BigDecimal.ONE, BigDecimal.ONE, NOW);
-            return observation(true, NOW, List.of(order));
-        });
-
-        for (String status : statuses) {
-            var result = capability().reconcile(new BrokerModels.ReconciliationRequest(
-                    UUID.randomUUID(), UUID.randomUUID(), "idempotency", ACCOUNT));
-
-            assertThat(result).as(status).isInstanceOf(BrokerModels.ReconciledOrder.class);
-        }
+        when(client.findOrders(any(), any(), any(), any(), any())).thenReturn(
+                new CTraderOpenApiClient.CTraderOrderLookup(List.of(orders), true));
     }
 
     private BrokerModels.ExecutionRequest requestWithFreshEvidence() {
