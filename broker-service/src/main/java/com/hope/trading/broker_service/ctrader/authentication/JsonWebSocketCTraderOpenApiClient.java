@@ -245,7 +245,10 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
     }
 
     private CTraderExecutionInstrumentContract resolveSymbol(Session session, long accountId, String instrument) {
-        ResolvedSymbol resolved = resolveSymbolNodes(session, accountId, instrument);
+        return executionContract(resolveSymbolNodes(session, accountId, instrument));
+    }
+
+    CTraderExecutionInstrumentContract executionContract(ResolvedSymbol resolved) {
         JsonNode listed = resolved.listed();
         JsonNode details = resolved.details();
         try {
@@ -261,7 +264,7 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
                      optionalPositiveLong(details, "maxExposure"),
                      optionalNonNegativeLong(details, "slDistance"),
                     optionalNonNegativeLong(details, "tpDistance"),
-                    details.path("distanceSetIn").isTextual() ? details.path("distanceSetIn").asText() : null);
+                    text(details, "distanceSetIn"));
         } catch (IllegalArgumentException exception) {
             throw new CTraderAuthenticationException(exception.getMessage(), exception);
         }
