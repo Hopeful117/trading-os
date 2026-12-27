@@ -80,20 +80,7 @@ public class BrokerSynchronizationServiceImpl implements BrokerSynchronizationSe
 
     @Override
     public BrokerAccountSynchronizationResult synchronize(UUID ownerId, UUID brokerAccountId) {
-        if (ownerId == null || brokerAccountId == null) {
-            throw new IllegalArgumentException("ownerId and brokerAccountId are required");
-        }
-
-        Account account = accountRepository.findByBrokerAccountId(brokerAccountId)
-                .orElseThrow(() -> new EntityNotFoundException("Account mapping not found"));
-        if (account.getUser() == null || !ownerId.equals(account.getUser().getUserId())) {
-            throw new EntityNotFoundException("Account mapping not found");
-        }
-        var brokerAccount = brokerAccountRepository.findByIdAndOwnerId(brokerAccountId, ownerId)
-                .orElseThrow(() -> new EntityNotFoundException("Broker account mapping not found"));
-        if (brokerAccount.executionMode() != com.hope.trading.trading_core.brokeraccount.domain.ExecutionMode.LIVE) {
-            throw new IllegalStateException("Broker synchronization requires a LIVE account");
-        }
+        var brokerAccount = requireLiveAccount(ownerId, brokerAccountId);
         long startedAt = System.nanoTime();
         log.info("broker_account_synchronization_started brokerAccountId={}", brokerAccountId);
         BrokerAccountSnapshotV2Dto snapshot;
@@ -109,6 +96,33 @@ public class BrokerSynchronizationServiceImpl implements BrokerSynchronizationSe
                 snapshot == null ? null : snapshot.freshness());
         return new TransactionTemplate(transactionManager).execute(status ->
                 persistSynchronization(ownerId, brokerAccountId, brokerAccount, snapshot));
+    }
+
+    @Override
+    public BrokerAccountSynchronizationResult synchronize(UUID ownerId, UUID brokerAccountId,
+                                                          BrokerAccountSnapshotV2Dto snapshot) {
+        var brokerAccount = requireLiveAccount(ownerId, brokerAccountId);
+        return new TransactionTemplate(transactionManager).execute(status ->
+                persistSynchronization(ownerId, brokerAccountId, brokerAccount, snapshot));
+    }
+
+    private com.hope.trading.trading_core.brokeraccount.domain.BrokerAccount requireLiveAccount(
+            UUID ownerId, UUID brokerAccountId) {
+        if (ownerId == null || brokerAccountId == null) {
+            throw new IllegalArgumentException("ownerId and brokerAccountId are required");
+        }
+
+        Account account = accountRepository.findByBrokerAccountId(brokerAccountId)
+                .orElseThrow(() -> new EntityNotFoundException("Account mapping not found"));
+        if (account.getUser() == null || !ownerId.equals(account.getUser().getUserId())) {
+            throw new EntityNotFoundException("Account mapping not found");
+        }
+        var brokerAccount = brokerAccountRepository.findByIdAndOwnerId(brokerAccountId, ownerId)
+                .orElseThrow(() -> new EntityNotFoundException("Broker account mapping not found"));
+        if (brokerAccount.executionMode() != com.hope.trading.trading_core.brokeraccount.domain.ExecutionMode.LIVE) {
+            throw new IllegalStateException("Broker synchronization requires a LIVE account");
+        }
+        return brokerAccount;
     }
 
     private BrokerAccountSynchronizationResult persistSynchronization(UUID ownerId, UUID brokerAccountId,

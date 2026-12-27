@@ -98,7 +98,8 @@ public class BrokerAccountProvisioningService {
         riskPersistence.assignProfile(account.getAccountId(), brokerAccount.riskProfileId(),
                 brokerAccount.riskProfileSemanticVersion(), clock.instant(), "broker-account-provisioning");
 
-        synchronization.synchronize(ownerId, brokerAccountId);
+        // A second broker read would be refused by the cTrader snapshot cooldown.
+        synchronization.synchronize(ownerId, brokerAccountId, snapshot);
         return mapper.toDto(accounts.findByBrokerAccountId(brokerAccountId).orElseThrow());
     }
 
@@ -130,7 +131,9 @@ public class BrokerAccountProvisioningService {
                 || !brokerAccount.externalAccountId().equals(snapshot.externalAccountId())) {
             throw new IllegalStateException("Broker account snapshot identity mismatch");
         }
-        if (!"COMPLETE".equals(snapshot.completeness()) || !"FRESH".equals(snapshot.freshness())) {
+        // Account-wide margins are optional (ADR-084); the starting equity is not.
+        boolean usable = "COMPLETE".equals(snapshot.completeness()) || hasReliableEquity(snapshot);
+        if (!usable || !"FRESH".equals(snapshot.freshness())) {
             throw new BrokerAccountSnapshotIncompleteException(snapshot.completeness(), snapshot.freshness(),
                     snapshot.unavailabilityReasons());
         }
@@ -141,6 +144,16 @@ public class BrokerAccountProvisioningService {
         if (snapshot.balances() == null || snapshot.balances().isEmpty()) {
             throw new IllegalStateException("Broker account snapshot has no balances");
         }
+    }
+
+    private boolean hasReliableEquity(BrokerAccountSnapshotV2Dto snapshot) {
+        var facts = snapshot.account();
+        if (facts == null || facts.equity() == null || facts.valuationAsset() == null) return false;
+        var equity = facts.equityFact();
+        return "AVAILABLE".equals(equity.availability())
+                && equity.value().compareTo(facts.equity()) == 0
+                && equity.currency().equalsIgnoreCase(facts.valuationAsset())
+                && equity.fresh() && equity.complete() && equity.coherent();
     }
 
     private Account createAccount(UUID ownerId, BrokerAccount brokerAccount,

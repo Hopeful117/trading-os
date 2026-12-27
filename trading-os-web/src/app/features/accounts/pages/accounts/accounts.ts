@@ -370,6 +370,10 @@ export class Accounts {
     return this.brokerForm.controls.provider.value === 'CTRADER';
   }
 
+  requiresRiskProfile(): boolean {
+    return this.isPaper() || this.isCTrader();
+  }
+
   connectExistingCTrader(account: BrokerAccount): void {
     if (this.lifecycleBusy() || !this.isCTraderAccount(account)) return;
     this.startCTraderAuthorization(account.id);
@@ -481,7 +485,7 @@ export class Accounts {
     apiSecret: string;
     passphrase: string;
   }): void {
-    const [profileId, semanticVersion] = this.riskProfileSelection.value.split('::');
+    const riskProfile = this.selectedRiskProfile();
     this.connecting.set(true);
     this.connectionFeedback.set(null);
     this.brokerAccountService
@@ -489,7 +493,7 @@ export class Accounts {
         provider: command.provider,
         displayName: command.displayName,
         initialCapital: command.initialCapital!,
-        riskProfile: { profileId, semanticVersion },
+        riskProfile,
       })
       .subscribe({
         next: () => {
@@ -514,15 +518,21 @@ export class Accounts {
       });
   }
 
+  private selectedRiskProfile(): { profileId: string; semanticVersion: string } {
+    const [profileId, semanticVersion] = this.riskProfileSelection.value.split('::');
+    return { profileId, semanticVersion };
+  }
+
   private connectCTrader(displayName: string): void {
-    if (!displayName.trim()) {
+    if (!displayName.trim() || !this.riskProfileSelection.value) {
       this.brokerForm.controls.displayName.markAsTouched();
+      this.riskProfileSelection.markAsTouched();
       return;
     }
     this.connecting.set(true);
     this.connectionFeedback.set(null);
     this.brokerAccountService
-      .createCTrader(displayName.trim())
+      .createCTrader(displayName.trim(), this.selectedRiskProfile())
       .pipe(
         switchMap((account) => {
           this.cTraderFlowAccountId.set(account.id);

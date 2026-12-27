@@ -64,6 +64,29 @@ class BrokerAccountServiceTest {
     }
 
     @Test
+    void liveAccountKeepsTheSubmittedRiskPolicy() {
+        BrokerAccountRepository repository = mock(BrokerAccountRepository.class);
+        RiskPersistence riskPersistence = mock(RiskPersistence.class);
+        UUID profileId = UUID.randomUUID();
+        when(riskPersistence.profile(profileId, "1.0.0"))
+                .thenReturn(Optional.of(mock(RiskPersistence.Profile.class)));
+        when(repository.save(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> call.getArgument(0));
+        BrokerAccountService service = new BrokerAccountService(
+                repository, mock(AccountRepository.class), mock(RulesRepository.class), mock(UserRepository.class),
+                mock(AccountMapper.class), Clock.fixed(Instant.parse("2026-12-27T10:00:00Z"), ZoneOffset.UTC),
+                riskPersistence, mock(RiskProfileValidator.class), mock(TradePlanningProfileService.class));
+
+        service.create(UUID.randomUUID(), new CreateBrokerAccountRequest(
+                UUID.randomUUID(), "FTMO",
+                com.hope.trading.trading_core.brokeraccount.domain.ExecutionMode.LIVE, null,
+                new com.hope.trading.trading_core.brokeraccount.api.RiskProfileReference(profileId, "1.0.0")));
+
+        verify(repository).save(org.mockito.ArgumentMatchers.argThat(account ->
+                profileId.equals(account.riskProfileId())
+                        && "1.0.0".equals(account.riskProfileSemanticVersion())));
+    }
+
+    @Test
     void derivesPaperRiskBudgetFromPositionRiskAndExposureLimits() {
         EffectiveRiskRuleSet riskProfile = new EffectiveRiskRuleSet(java.util.List.of(
                 rule("MAX_POSITION_RISK", "0.01", RiskTypes.RuleCategory.POSITION),

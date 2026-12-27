@@ -172,7 +172,8 @@ describe('BrokerAccountService', () => {
   });
 
   it('starts and completes the cTrader authorization workflow', () => {
-    service.createCTrader('FTMO cTrader').subscribe((account) => {
+    const riskProfile = { profileId: 'profile-1', semanticVersion: '1.0.0' };
+    service.createCTrader('FTMO cTrader', riskProfile).subscribe((account) => {
       service.startCTraderAuthorization(account.id).subscribe((authorization) => {
         service.getCTraderAuthorization(account.id, authorization.attemptId).subscribe();
         service.bindCTraderAccount(account.id, authorization.attemptId, '49289512').subscribe();
@@ -184,6 +185,7 @@ describe('BrokerAccountService', () => {
       provider: '3d6c3f0a-8d2d-4f4d-9a4c-7a2e1b5c9012',
       displayName: 'FTMO cTrader',
       executionMode: 'LIVE',
+      riskProfile,
     });
     create.flush({ id: 'ctrader-account-1' });
 
