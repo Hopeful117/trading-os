@@ -1,4 +1,4 @@
-import { AsyncPipe, DatePipe, DecimalPipe } from '@angular/common';
+import { AsyncPipe, DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { Component, inject, OnDestroy } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
@@ -34,7 +34,7 @@ import {
 import { TradePlanService } from '../../../core/services/trade-plan.service';
 import { ExecutionService } from '../../../core/services/execution.service';
 import { MarketService } from '../../../core/services/market.service';
-import { MarketResponse } from '../../../core/models/market-response';
+import { MarketResponse, marketProductTypeLabel } from '../../../core/models/market-response';
 import { OhlcEvent } from '../../../core/models/ohlc-event.model';
 import { OhlcInterval } from '../../../core/models/ohlc-interval';
 import { TickerEvent } from '../../../core/models/ticker-event.model';
@@ -119,7 +119,7 @@ const BROKER_ORDER_LABELS: Record<string, string> = {
 
 @Component({
   selector: 'app-plan-page',
-  imports: [AsyncPipe, DatePipe, DecimalPipe, RouterLink, MarketChartComponent],
+  imports: [AsyncPipe, DatePipe, DecimalPipe, NgTemplateOutlet, RouterLink, MarketChartComponent],
   templateUrl: './plan-page.html',
   styleUrl: './plan-page.scss',
 })
@@ -130,6 +130,11 @@ export class PlanPage implements OnDestroy {
   private readonly executionService = inject(ExecutionService);
   private readonly marketService = inject(MarketService);
   private readonly marketDataStreamService = inject(MarketDataStreamService);
+
+  /** Plan prices keep every entered decimal: the trader re-reads them before execution. */
+  readonly priceFormat = '1.2-10';
+
+  readonly productTypeLabel = marketProductTypeLabel;
 
   formatMarketPrice(value: number, market: MarketResponse | undefined): string {
     const precision = marketPricePrecision(market);
