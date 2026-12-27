@@ -294,7 +294,8 @@ public class ExecutionTimeRiskRevalidationService {
         BigDecimal expectedLoss;
         if (plan.instrumentProductType() == com.hope.trading.trading_core.shared.domain.model.InstrumentProductType.CFD) {
             if (financialContracts == null) throw unavailable("CFD_CONTRACT_UNAVAILABLE");
-            InstrumentFinancialContract contract = financialContracts.resolve(plan.instrument())
+            InstrumentFinancialContract contract = financialContracts.resolve(plan.instrument(),
+                            plan.instrumentProvider(), plan.instrumentProductType())
                     .requireProductType(com.hope.trading.trading_core.shared.domain.model.InstrumentProductType.CFD);
             BigDecimal signedQuantity = "LONG".equalsIgnoreCase(plan.direction())
                     ? intent.parameters().quantity() : intent.parameters().quantity().negate();

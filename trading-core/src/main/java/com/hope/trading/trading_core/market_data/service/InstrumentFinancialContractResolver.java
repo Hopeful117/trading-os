@@ -27,6 +27,32 @@ public class InstrumentFinancialContractResolver {
                 .orElseThrow(() -> new IllegalStateException("financial contract market is unavailable"));
     }
 
+    /**
+     * Resolves the contract of the exact market a plan was created for. Several providers and
+     * product types can share a symbol. Without a product identity, the symbol must be unique.
+     */
+    public InstrumentFinancialContract resolve(String instrument, String provider,
+                                               InstrumentProductType productType) {
+        if (provider == null || provider.isBlank() || productType == null) {
+            return resolve(instrument);
+        }
+        if (instrument == null || instrument.isBlank()) {
+            throw new IllegalArgumentException("instrument is required");
+        }
+        var matches = marketData.findAll().stream()
+                .filter(market -> market != null && instrument.equalsIgnoreCase(market.getSymbol())
+                        && market.getProvider() != null
+                        && provider.equalsIgnoreCase(market.getProvider().name())
+                        && market.getProductType() == productType)
+                .toList();
+        if (matches.size() != 1) {
+            throw new IllegalStateException(matches.isEmpty()
+                    ? "financial contract market is unavailable"
+                    : "financial contract market identity is ambiguous");
+        }
+        return mapper.fromMarket(matches.getFirst());
+    }
+
     public InstrumentFinancialContract resolveIfCfd(String instrument) {
         return resolveForInstrument(instrument).orElse(null);
     }

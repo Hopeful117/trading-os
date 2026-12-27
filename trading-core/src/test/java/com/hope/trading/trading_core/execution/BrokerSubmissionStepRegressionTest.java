@@ -13,6 +13,7 @@ import com.hope.trading.trading_core.market_data.dto.MarketState;
 import com.hope.trading.trading_core.market_data.helper.MarketProvider;
 import com.hope.trading.trading_core.market_data.helper.TradingStatus;
 import com.hope.trading.trading_core.market_data.service.MarketService;
+import com.hope.trading.trading_core.shared.domain.model.InstrumentProductType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -60,6 +61,7 @@ class BrokerSubmissionStepRegressionTest {
         ctx.t1EvaluationId(attempt.t1EvaluationId());
         MarketResponse market = mock(MarketResponse.class);
         when(market.getProvider()).thenReturn(MarketProvider.CTRADER);
+        when(market.getProductType()).thenReturn(InstrumentProductType.CFD);
         when(market.getSymbol()).thenReturn("EURUSD");
         when(market.getMarketState()).thenReturn(MarketState.builder()
                 .tradingStatus(TradingStatus.CLOSED).tradable(false).lastUpdated(NOW).build());
@@ -70,6 +72,52 @@ class BrokerSubmissionStepRegressionTest {
                 .isInstanceOf(com.hope.trading.trading_core.execution.domain.exception.InvalidExecutionStateException.class)
                 .hasMessageContaining("unknown, closed, or stale");
         verifyNoInteractions(broker);
+    }
+
+    @Test
+    void usesTheCTraderCfdAsEvidenceAndIgnoresAnObsoleteRecord() {
+        var ctx = contextWithAttempt(151);
+        when(markets.findAll()).thenReturn(List.of(
+                cTraderMarket(InstrumentProductType.SPOT, NOW.minusSeconds(86_400)),
+                cTraderMarket(InstrumentProductType.CFD, NOW)));
+        when(broker.submit(any())).thenReturn(new BrokerExecutionPort.Acknowledged("ext-1", "corr-1"));
+        step = new BrokerSubmissionStep(broker, intents, attempts, lifecycle, APPROVED_T1, markets, CLOCK);
+
+        step.execute(ctx);
+
+        verify(broker).submit(argThat(request -> request.marketState() != null
+                && NOW.equals(request.marketState().observedAt())));
+    }
+
+    @Test
+    void refusesToSubmitWhenTwoCTraderCfdMarketsMatch() {
+        var ctx = contextWithAttempt(152);
+        when(markets.findAll()).thenReturn(List.of(
+                cTraderMarket(InstrumentProductType.CFD, NOW), cTraderMarket(InstrumentProductType.CFD, NOW)));
+        step = new BrokerSubmissionStep(broker, intents, attempts, lifecycle, APPROVED_T1, markets, CLOCK);
+
+        assertThatThrownBy(() -> step.execute(ctx))
+                .isInstanceOf(com.hope.trading.trading_core.execution.domain.exception.InvalidExecutionStateException.class)
+                .hasMessageContaining("ambiguous");
+        verifyNoInteractions(broker, lifecycle);
+    }
+
+    private ExecutionPipelineContext contextWithAttempt(int id) {
+        ExecutionIntent intent = intent(ExecutionStatus.VALIDATED);
+        ExecutionAttempt attempt = ExecutionAttempt.create(
+                new ExecutionAttemptId(uuid(id)), intent.id(), 1, NOW, UUID.randomUUID());
+        var ctx = approvedEntryContext(intent);
+        ctx.attempt(attempt);
+        ctx.t1EvaluationId(attempt.t1EvaluationId());
+        return ctx;
+    }
+
+    private MarketResponse cTraderMarket(InstrumentProductType productType, Instant updatedAt) {
+        return MarketResponse.builder().marketId(UUID.randomUUID()).provider(MarketProvider.CTRADER)
+                .symbol("EURUSD").productType(productType)
+                .marketState(MarketState.builder().tradingStatus(TradingStatus.OPEN).tradable(true)
+                        .lastUpdated(updatedAt).build())
+                .build();
     }
 
     @Test

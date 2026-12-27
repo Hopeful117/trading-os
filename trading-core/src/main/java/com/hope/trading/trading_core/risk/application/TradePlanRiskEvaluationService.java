@@ -305,7 +305,8 @@ public class TradePlanRiskEvaluationService {
         BigDecimal expectedLoss;
         if (plan.instrumentProductType() == InstrumentProductType.CFD) {
             if (financialContracts == null) throw unavailable("CFD_CONTRACT_UNAVAILABLE");
-            InstrumentFinancialContract contract = financialContracts.resolve(plan.instrument())
+            InstrumentFinancialContract contract = financialContracts.resolve(plan.instrument(),
+                            plan.instrumentProvider(), plan.instrumentProductType())
                     .requireProductType(InstrumentProductType.CFD);
             BigDecimal signedQuantity = "LONG".equalsIgnoreCase(plan.direction())
                     ? plan.quantity() : plan.quantity().negate();

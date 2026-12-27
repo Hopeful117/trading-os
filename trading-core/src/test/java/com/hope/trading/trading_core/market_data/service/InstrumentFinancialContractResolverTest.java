@@ -3,6 +3,7 @@ package com.hope.trading.trading_core.market_data.service;
 import com.hope.trading.trading_core.market_data.apiClient.MarketDataClient;
 import com.hope.trading.trading_core.market_data.dto.MarketConstraints;
 import com.hope.trading.trading_core.market_data.dto.MarketResponse;
+import com.hope.trading.trading_core.market_data.helper.MarketProvider;
 import com.hope.trading.trading_core.shared.domain.model.InstrumentProductType;
 import org.junit.jupiter.api.Test;
 
@@ -113,5 +114,46 @@ class InstrumentFinancialContractResolverTest {
                 .build()));
 
         assertThat(resolver.resolveIfCfd("XBT/USD")).isNull();
+    }
+
+    @Test
+    void resolvesTheCTraderCfdAmongAllMarketsThatShareTheSymbol() {
+        when(marketData.findAll()).thenReturn(List.of(
+                market(MarketProvider.CTRADER, InstrumentProductType.SPOT, "obsolete"),
+                market(MarketProvider.KRAKEN, InstrumentProductType.SPOT, "kraken-spot"),
+                market(MarketProvider.KRAKEN, InstrumentProductType.LINEAR_PERPETUAL, "kraken-perpetual"),
+                market(MarketProvider.CTRADER, InstrumentProductType.CFD, "ctrader-cfd")));
+
+        var contract = resolver.resolve("EUR/USD", "CTRADER", InstrumentProductType.CFD);
+
+        assertThat(contract.productType()).isEqualTo(InstrumentProductType.CFD);
+        assertThat(contract.provenance().sourceId()).isEqualTo("ctrader-cfd");
+        assertThatThrownBy(() -> resolver.resolve("EUR/USD", null, InstrumentProductType.CFD))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("ambiguous");
+    }
+
+    @Test
+    void failsClosedWhenTheExactMarketIsMissingOrDuplicated() {
+        when(marketData.findAll()).thenReturn(List.of(
+                market(MarketProvider.CTRADER, InstrumentProductType.SPOT, "obsolete")));
+        assertThatThrownBy(() -> resolver.resolve("EUR/USD", "CTRADER", InstrumentProductType.CFD))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("unavailable");
+
+        when(marketData.findAll()).thenReturn(List.of(
+                market(MarketProvider.CTRADER, InstrumentProductType.CFD, "first"),
+                market(MarketProvider.CTRADER, InstrumentProductType.CFD, "second")));
+        assertThatThrownBy(() -> resolver.resolve("EUR/USD", "CTRADER", InstrumentProductType.CFD))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("ambiguous");
+    }
+
+    private static MarketResponse market(MarketProvider provider, InstrumentProductType type, String sourceId) {
+        return MarketResponse.builder().marketId(UUID.randomUUID()).provider(provider).symbol("EUR/USD")
+                .productType(type).baseAsset("EUR").quoteAsset("USD").quantityUnit("UNDERLYING_UNITS")
+                .contractMultiplier(BigDecimal.ONE).contractSourceId(sourceId).contractSourceVersion(1L)
+                .contractObservedAt(Instant.parse("2026-12-27T12:00:00Z"))
+                .marketConstraints(MarketConstraints.builder().minimumOrderSize(new BigDecimal("0.01"))
+                        .orderStepSize(new BigDecimal("0.01")).quantityPrecision(2).pricePrecision(5).build())
+                .build();
     }
 }

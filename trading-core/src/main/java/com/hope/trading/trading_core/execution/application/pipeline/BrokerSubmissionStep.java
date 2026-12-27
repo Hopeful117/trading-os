@@ -9,10 +9,12 @@ import com.hope.trading.trading_core.execution.domain.model.ExecutionPurpose;
 import com.hope.trading.trading_core.market_data.service.MarketService;
 import com.hope.trading.trading_core.market_data.helper.MarketProvider;
 import com.hope.trading.trading_core.market_data.dto.MarketResponse;
+import com.hope.trading.trading_core.shared.domain.model.InstrumentProductType;
 import com.hope.trading.trading_core.brokeraccount.domain.ExecutionMode;
 import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountRepository;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -78,10 +80,16 @@ public final class BrokerSubmissionStep {
             return Optional.empty();
         }
         String instrument = context.intent().parameters().instrument().toUpperCase(Locale.ROOT);
-        return markets.findAll().stream()
+        // An obsolete record of another product type can share the symbol. Orders use the CFD.
+        List<MarketResponse> matches = markets.findAll().stream()
                 .filter(market -> market.getProvider() == MarketProvider.CTRADER)
+                .filter(market -> market.getProductType() == InstrumentProductType.CFD)
                 .filter(market -> instrument.equals(market.getSymbol().toUpperCase(Locale.ROOT)))
-                .findFirst();
+                .toList();
+        if (matches.size() > 1) {
+            throw new InvalidExecutionStateException("cTrader market identity is ambiguous");
+        }
+        return matches.stream().findFirst();
     }
 
     private void requireCurrentTradability(Optional<MarketResponse> market) {

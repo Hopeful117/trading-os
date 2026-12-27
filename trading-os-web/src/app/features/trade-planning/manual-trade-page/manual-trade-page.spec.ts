@@ -145,7 +145,13 @@ describe('ManualTradePage', () => {
         ...markets[0],
         marketId: 'ctrader-eurusd',
         provider: 'CTRADER',
+        productType: 'CFD',
         symbol: 'EUR/USD',
+      };
+      const obsoleteMarket = {
+        ...cTraderMarket,
+        marketId: 'ctrader-eurusd-obsolete',
+        productType: 'SPOT',
       };
       await TestBed.configureTestingModule({
         imports: [ManualTradePage],
@@ -157,7 +163,10 @@ describe('ManualTradePage', () => {
             provide: BrokerAccountService,
             useValue: { list: () => of([...brokerAccounts, broker]) },
           },
-          { provide: MarketService, useValue: { findAll: () => of([...markets, cTraderMarket]) } },
+          {
+            provide: MarketService,
+            useValue: { findAll: () => of([...markets, obsoleteMarket, cTraderMarket]) },
+          },
           { provide: TradePlanService, useValue: { createManual } },
         ],
       }).compileComponents();
@@ -192,7 +201,7 @@ describe('ManualTradePage', () => {
       expect(page.nativeElement.querySelector('[data-testid="manual-trade-ticket"]')).toBeTruthy();
     });
 
-    it('offers only cTrader markets for a cTrader account', async () => {
+    it('offers only the cTrader CFD for a cTrader account', async () => {
       const page = await setup();
       select(page, 'manual-account-select', 'ftmo-account');
 
@@ -206,7 +215,12 @@ describe('ManualTradePage', () => {
       expect(
         page.nativeElement.querySelector('[data-testid="manual-broker-account-warning"]'),
       ).toBeNull();
-      expect(options(page, 'manual-market-select')).toEqual(['', 'market-1', 'ctrader-eurusd']);
+      expect(options(page, 'manual-market-select')).toEqual([
+        '',
+        'market-1',
+        'ctrader-eurusd-obsolete',
+        'ctrader-eurusd',
+      ]);
     });
 
     it.each([

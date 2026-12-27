@@ -93,11 +93,13 @@ export class ManualTradePage {
     return view.accounts.find((account) => account.accountId === accountId) ?? null;
   }
 
-  /** An order on a cTrader account must use the cTrader market, not another one with the same symbol. */
+  /** Orders on a cTrader account use the cTrader CFD, not another market with the same symbol. */
   selectableMarkets(view: Extract<ManualTradeView, { status: 'ready' }>): MarketResponse[] {
     const account = this.selectedAccount(view);
     return account !== null && this.isBrokerAccount(account)
-      ? view.markets.filter((market) => market.provider === 'CTRADER')
+      ? view.markets.filter(
+          (market) => market.provider === 'CTRADER' && market.productType === 'CFD',
+        )
       : view.markets;
   }
 
