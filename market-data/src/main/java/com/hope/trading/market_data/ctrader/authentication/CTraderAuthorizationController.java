@@ -1,5 +1,6 @@
 package com.hope.trading.market_data.ctrader.authentication;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
@@ -15,9 +16,14 @@ import java.net.URI;
 @ConditionalOnProperty(name = "ctrader.market-data.enabled", havingValue = "true")
 public class CTraderAuthorizationController {
     private final CTraderAuthorizationService service;
+    private final String accountsPage;
 
-    public CTraderAuthorizationController(CTraderAuthorizationService service) {
+    public CTraderAuthorizationController(
+            CTraderAuthorizationService service,
+            @Value("${trading-os.web-base-url}") String webBaseUrl) {
         this.service = service;
+        // The provider calls this service directly, so a relative redirect would stay on its port.
+        this.accountsPage = webBaseUrl.replaceAll("/+$", "") + "/accounts";
     }
 
     @GetMapping
@@ -33,10 +39,10 @@ public class CTraderAuthorizationController {
         try {
             service.callback(code, state, error);
             return ResponseEntity.status(HttpStatus.SEE_OTHER)
-                    .location(URI.create("/accounts?ctrader=market-data-completed")).build();
+                    .location(URI.create(accountsPage + "?ctrader=market-data-completed")).build();
         } catch (CTraderAuthorizationException exception) {
             return ResponseEntity.status(HttpStatus.SEE_OTHER)
-                    .location(URI.create("/accounts?ctrader=market-data-failed")).build();
+                    .location(URI.create(accountsPage + "?ctrader=market-data-failed")).build();
         }
     }
 

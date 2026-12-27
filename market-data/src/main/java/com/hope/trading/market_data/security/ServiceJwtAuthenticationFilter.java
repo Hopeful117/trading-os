@@ -61,6 +61,7 @@ public final class ServiceJwtAuthenticationFilter extends OncePerRequestFilter {
                 || (HttpMethod.DELETE.matches(request.getMethod())
                 && path.matches("/api/v1/markets/[^/]+/subscriptions"))
                 || (HttpMethod.GET.matches(request.getMethod())
-                && path.equals("/api/v1/ctrader/authorization"));
+                && (path.equals("/api/v1/ctrader/authorization")
+                || path.matches("/api/v1/ctrader/authorization/[0-9a-fA-F-]{36}")));
     }
 }

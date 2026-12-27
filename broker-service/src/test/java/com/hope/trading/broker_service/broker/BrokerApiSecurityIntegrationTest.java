@@ -52,7 +52,7 @@ class BrokerApiSecurityIntegrationTest {
          mvc.perform(get("/api/v1/broker-accounts/ctrader/authorization/callback")
                  .queryParam("state", "invalid"))
                  .andExpect(status().isSeeOther())
-                 .andExpect(header().string("Location", "/accounts?ctrader=failed"));
+                 .andExpect(header().string("Location", "http://localhost:17085/accounts?ctrader=failed"));
     }
     @Test void ctraderInstrumentMetadataRequiresUserJwt() throws Exception {
         mvc.perform(get("/internal/v1/broker-accounts/{id}/ctrader/instrument/metadata", UUID.randomUUID())
