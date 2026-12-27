@@ -39,7 +39,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Transactional
 public class BrokerAccountService {
-    static final UUID CTRADER_PROVIDER = UUID.fromString("3d6c3f0a-8d2d-4f4d-9a4c-7a2e1b5c9012");
+    public static final UUID CTRADER_PROVIDER = UUID.fromString("3d6c3f0a-8d2d-4f4d-9a4c-7a2e1b5c9012");
     private static final BigDecimal PAPER_STOP_DISTANCE_PERCENT = BigDecimal.ONE;
     private final BrokerAccountRepository repository;
     private final AccountRepository accountRepository;

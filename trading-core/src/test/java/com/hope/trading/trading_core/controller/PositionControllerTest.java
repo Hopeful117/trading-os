@@ -1,9 +1,16 @@
 package com.hope.trading.trading_core.controller;
 
+import com.hope.trading.trading_core.broker.apiClient.BrokerAccountSnapshotV2Client;
 import com.hope.trading.trading_core.broker.apiClient.BrokerApiClient;
 import com.hope.trading.trading_core.broker.dto.AccountBalanceDto;
 import com.hope.trading.trading_core.broker.dto.BrokerAccountDto;
+import com.hope.trading.trading_core.broker.dto.BrokerAccountSnapshotV2Dto;
+import com.hope.trading.trading_core.broker.dto.BrokerPositionPnlSnapshotV2Dto;
+import com.hope.trading.trading_core.broker.dto.BrokerPositionSnapshotV2Dto;
+import com.hope.trading.trading_core.broker.dto.SnapshotCollectionAvailability;
+import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountService;
 import com.hope.trading.trading_core.dashboard.integration.BrokerDashboardMapper;
+import com.hope.trading.trading_core.dashboard.integration.PositionFact;
 import com.hope.trading.trading_core.dashboard.model.OpenPositionDashboardView;
 import com.hope.trading.trading_core.dashboard.service.PositionQueryService;
 import com.hope.trading.trading_core.dashboard.service.PositionIntelligenceQueryService;
@@ -38,6 +45,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -46,12 +54,13 @@ class PositionControllerTest {
     private final AccountService accountService = mock(AccountService.class);
     private final BrokerApiClient brokerApiClient = mock(BrokerApiClient.class);
     private final BrokerAccountRepository brokerAccountRepository = mock(BrokerAccountRepository.class);
+    private final BrokerAccountSnapshotV2Client brokerAccountSnapshots = mock(BrokerAccountSnapshotV2Client.class);
     private final BrokerDashboardMapper brokerMapper = new BrokerDashboardMapper();
     private final PositionQueryService positionQueryService = mock(PositionQueryService.class);
     private final PositionIntelligenceQueryService positionIntelligenceQueryService = mock(PositionIntelligenceQueryService.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
              new PositionController(accountService, brokerApiClient, brokerMapper, positionQueryService,
-                     positionIntelligenceQueryService, brokerAccountRepository)
+                     positionIntelligenceQueryService, brokerAccountRepository, brokerAccountSnapshots)
     ).build();
 
     private UUID accountId;
@@ -82,15 +91,116 @@ class PositionControllerTest {
     }
 
     @Test
-    void findPositionsReturnsEmptyListWhenNoBrokerData() throws Exception {
+    void findPositionsReportsUnavailableBrokerDataInsteadOfAnEmptyList() throws Exception {
         when(accountService.getAccountById(accountId, username)).thenReturn(account);
         when(brokerApiClient.getAccount()).thenThrow(new RuntimeException("Broker unavailable"));
 
         mvc.perform(get("/api/v1/accounts/{accountId}/positions", accountId)
                         .principal(authentication()))
+                .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void cTraderPositionsComeFromTheStoredSnapshotOfTheSelectedAccount() throws Exception {
+        useCTraderAccount();
+        Instant observedAt = Instant.parse("2026-12-27T22:20:00Z");
+        when(brokerAccountSnapshots.getLatestAccountSnapshot(brokerAccountId)).thenReturn(cTraderSnapshot(
+                brokerAccountId, observedAt, List.of(cTraderPosition()), List.of("EQUITY_UNAVAILABLE")));
+        when(positionQueryService.findCTraderPositions(any(), any(), any(), any(), any())).thenReturn(List.of());
+
+        mvc.perform(get("/api/v1/accounts/{accountId}/positions", accountId).principal(authentication()))
+                .andExpect(status().isOk());
+
+        org.mockito.ArgumentCaptor<List<PositionFact>> facts = org.mockito.ArgumentCaptor.captor();
+        verify(positionQueryService).findCTraderPositions(eq(accountId), facts.capture(), any(), any(), eq("USD"));
+        PositionFact fact = facts.getValue().getFirst();
+        assertThat(fact.positionId()).isEqualTo("900");
+        assertThat(fact.side()).isEqualTo(TradeType.SELL);
+        assertThat(fact.quantity()).isEqualByComparingTo("1000");
+        assertThat(fact.stopLoss()).isEqualByComparingTo("1.18");
+        assertThat(fact.brokerUnrealizedPnl()).isEqualByComparingTo("-0.42");
+        assertThat(fact.openedAt()).isNull();
+        assertThat(fact.dataAt()).isEqualTo(observedAt);
+        verifyNoInteractions(brokerApiClient);
+        verify(brokerAccountSnapshots, org.mockito.Mockito.never()).getAccountSnapshot(any());
+    }
+
+    @Test
+    void cTraderPositionsAreUnavailableWhenTheSnapshotCannotProveThem() throws Exception {
+        useCTraderAccount();
+        Instant now = Instant.now();
+        when(brokerAccountSnapshots.getLatestAccountSnapshot(brokerAccountId))
+                .thenThrow(new RuntimeException("no snapshot"))
+                .thenReturn(null)
+                .thenReturn(cTraderSnapshot(UUID.randomUUID(), now, List.of(), List.of()))
+                .thenReturn(cTraderSnapshot(brokerAccountId, now, null, List.of()))
+                .thenReturn(cTraderSnapshot(brokerAccountId, now, List.of(cTraderPosition()),
+                        List.of("SYMBOL_MAPPING_UNAVAILABLE:42")));
+
+        for (int attempt = 0; attempt < 5; attempt++) {
+            mvc.perform(get("/api/v1/accounts/{accountId}/positions", accountId).principal(authentication()))
+                    .andExpect(status().isServiceUnavailable());
+        }
+        verifyNoInteractions(positionQueryService);
+    }
+
+    @Test
+    void anOldEmptySnapshotDoesNotProveThatNoPositionIsOpen() throws Exception {
+        useCTraderAccount();
+        when(brokerAccountSnapshots.getLatestAccountSnapshot(brokerAccountId))
+                .thenReturn(cTraderSnapshot(brokerAccountId, Instant.now(), List.of(), List.of()))
+                .thenReturn(cTraderSnapshot(brokerAccountId, Instant.now().minusSeconds(360), List.of(), List.of()));
+
+        mvc.perform(get("/api/v1/accounts/{accountId}/positions", accountId).principal(authentication()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isArray())
                 .andExpect(jsonPath("$").isEmpty());
+        mvc.perform(get("/api/v1/accounts/{accountId}/positions", accountId).principal(authentication()))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(content().string("POSITION_SNAPSHOT_TOO_OLD"));
+    }
+
+    @Test
+    void cTraderIntelligenceUsesTheStoredSnapshot() throws Exception {
+        useCTraderAccount();
+        when(brokerAccountSnapshots.getLatestAccountSnapshot(brokerAccountId)).thenReturn(cTraderSnapshot(
+                brokerAccountId, Instant.now(), List.of(cTraderPosition()), List.of()));
+        OpenPositionDashboardView position = mock(OpenPositionDashboardView.class);
+        when(position.positionId()).thenReturn("900");
+        when(positionQueryService.findCTraderPositions(any(), any(), any(), any(), any()))
+                .thenReturn(List.of(position));
+
+        mvc.perform(get("/api/v1/accounts/{accountId}/positions/{positionId}/intelligence", accountId, "900")
+                        .principal(authentication()))
+                .andExpect(status().isOk());
+
+        verify(positionIntelligenceQueryService).query(eq(userId), eq(account), eq(position),
+                eq(new BigDecimal("100000")), any());
+        verifyNoInteractions(brokerApiClient);
+    }
+
+    private void useCTraderAccount() {
+        when(accountService.getAccountById(accountId, username)).thenReturn(account);
+        BrokerAccount cTrader = mock(BrokerAccount.class);
+        when(cTrader.id()).thenReturn(brokerAccountId);
+        when(cTrader.ownerId()).thenReturn(userId);
+        when(cTrader.executionMode()).thenReturn(ExecutionMode.LIVE);
+        when(cTrader.providerRegistrationReference()).thenReturn(BrokerAccountService.CTRADER_PROVIDER);
+        when(brokerAccountRepository.findById(brokerAccountId)).thenReturn(java.util.Optional.of(cTrader));
+    }
+
+    private BrokerPositionSnapshotV2Dto cTraderPosition() {
+        return new BrokerPositionSnapshotV2Dto("EUR/USD", new BigDecimal("-1000"), new BigDecimal("1.17432"),
+                Instant.now(), "900", null, new BigDecimal("1.18"));
+    }
+
+    private BrokerAccountSnapshotV2Dto cTraderSnapshot(UUID id, Instant observedAt,
+                                                       List<BrokerPositionSnapshotV2Dto> positions,
+                                                       List<String> reasons) {
+        return new BrokerAccountSnapshotV2Dto(id, BrokerAccountService.CTRADER_PROVIDER, "50056451",
+                Map.of("USD", new BigDecimal("100000")), positions, observedAt, null, List.of(), List.of(),
+                List.of(new BrokerPositionPnlSnapshotV2Dto("900", new BigDecimal("-0.40"), new BigDecimal("-0.42"), 2)),
+                null, null, SnapshotCollectionAvailability.AVAILABLE_NON_EMPTY, null, true,
+                "INCOMPLETE", "FRESH", observedAt, observedAt, reasons);
     }
 
     @Test

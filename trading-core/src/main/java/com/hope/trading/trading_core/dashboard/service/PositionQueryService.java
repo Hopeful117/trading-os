@@ -12,8 +12,10 @@ import com.hope.trading.trading_core.market_data.apiClient.MarketDataClient;
 import com.hope.trading.trading_core.market_data.dto.MarketPriceSnapshotRequest;
 import com.hope.trading.trading_core.market_data.dto.MarketPriceSnapshotStatus;
 import com.hope.trading.trading_core.market_data.dto.MarketResponse;
+import com.hope.trading.trading_core.market_data.helper.MarketProvider;
 import com.hope.trading.trading_core.model.Account;
 import com.hope.trading.trading_core.model.Trade;
+import com.hope.trading.trading_core.shared.domain.model.InstrumentProductType;
 import com.hope.trading.trading_core.helper.TradeStatus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -39,7 +41,7 @@ public class PositionQueryService {
             BigDecimal equity,
             Instant calculatedAt
     ) {
-        return findPositions(accountId, brokerPositions, equity, calculatedAt, PositionSource.BROKER, null);
+        return findPositions(accountId, brokerPositions, equity, calculatedAt, PositionSource.BROKER, null, null);
     }
 
     public List<OpenPositionDashboardView> findPositions(
@@ -50,7 +52,19 @@ public class PositionQueryService {
             String accountCurrency
     ) {
         return findPositions(accountId, brokerPositions, equity, calculatedAt,
-                PositionSource.BROKER, accountCurrency);
+                PositionSource.BROKER, accountCurrency, null);
+    }
+
+    /** cTrader positions are CFDs: other markets sharing the symbol never value them. */
+    public List<OpenPositionDashboardView> findCTraderPositions(
+            UUID accountId,
+            List<PositionFact> brokerPositions,
+            BigDecimal equity,
+            Instant calculatedAt,
+            String accountCurrency
+    ) {
+        return findPositions(accountId, brokerPositions, equity, calculatedAt,
+                PositionSource.BROKER, accountCurrency, MarketProvider.CTRADER);
     }
 
     private List<OpenPositionDashboardView> findPositions(
@@ -59,19 +73,20 @@ public class PositionQueryService {
             BigDecimal equity,
             Instant calculatedAt,
             PositionSource source,
-            String accountCurrency
+            String accountCurrency,
+            MarketProvider provider
     ) {
         if (brokerPositions.isEmpty()) {
             return List.of();
         }
 
         List<String> warnings = new ArrayList<>();
-        MarketLookup marketLookup = loadMarkets(brokerPositions, warnings);
+        MarketLookup marketLookup = loadMarkets(brokerPositions, provider, warnings);
         Map<UUID, MarketPriceFact> prices = loadPrices(marketLookup.marketIds(), warnings);
         Map<UUID, MarketPriceFact> safePrices = prices == null ? Map.of() : prices;
 
         return buildPositions(accountId, brokerPositions, marketLookup.bySymbol(), safePrices, equity,
-                calculatedAt, source, accountCurrency, marketLookup.available());
+                calculatedAt, source, accountCurrency, marketLookup.available(), provider);
     }
 
     private List<OpenPositionDashboardView> buildPositions(
@@ -83,7 +98,8 @@ public class PositionQueryService {
             Instant calculatedAt,
             PositionSource source,
             String accountCurrency,
-            boolean marketCatalogAvailable
+            boolean marketCatalogAvailable,
+            MarketProvider provider
     ) {
         return brokerPositions.stream().map(position -> {
             MarketResponse market = markets.get(position.symbol());
@@ -107,7 +123,9 @@ public class PositionQueryService {
                     price != null && price.tradable(),
                     position.openedAt(), price == null ? null : price.occurredAt(), calculatedAt,
                     source, valuationStatus(market, price, currentPrice, accountCurrency, marketCatalogAvailable),
-                    market == null ? null : market.getQuoteAsset()
+                    market == null ? null : market.getQuoteAsset(),
+                    provider == null ? null : provider.name(),
+                    provider == null ? null : position.dataAt()
             );
         }).toList();
     }
@@ -123,7 +141,7 @@ public class PositionQueryService {
                 .map(this::toPositionFact)
                 .toList();
         return findPositions(account.getAccountId(), positions, equity, calculatedAt,
-                PositionSource.TRADING_CORE, account.getBaseCurrency());
+                PositionSource.TRADING_CORE, account.getBaseCurrency(), null);
     }
 
     private PositionFact toPositionFact(Trade trade) {
@@ -171,12 +189,14 @@ public class PositionQueryService {
         };
     }
 
-    private MarketLookup loadMarkets(List<PositionFact> positions, List<String> warnings) {
+    private MarketLookup loadMarkets(List<PositionFact> positions, MarketProvider provider, List<String> warnings) {
         if (positions.isEmpty()) {
             return new MarketLookup(Map.of(), List.of(), true);
         }
         try {
             Map<String, List<MarketResponse>> bySymbol = marketDataClient.findAll().stream()
+                    .filter(market -> provider == null || (market.getProvider() == provider
+                            && market.getProductType() == InstrumentProductType.CFD))
                     .collect(Collectors.groupingBy(market -> normalize(market.getSymbol())));
             Map<String, MarketResponse> resolved = positions.stream()
                     .map(PositionFact::symbol)

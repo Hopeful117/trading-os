@@ -1,6 +1,9 @@
 package com.hope.trading.trading_core.controller;
 
+import com.hope.trading.trading_core.broker.apiClient.BrokerAccountSnapshotV2Client;
 import com.hope.trading.trading_core.broker.apiClient.BrokerApiClient;
+import com.hope.trading.trading_core.broker.dto.BrokerAccountSnapshotV2Dto;
+import com.hope.trading.trading_core.broker.dto.SnapshotCollectionAvailability;
 import com.hope.trading.trading_core.dashboard.integration.BrokerAccountFact;
 import com.hope.trading.trading_core.dashboard.integration.BrokerDashboardMapper;
 import com.hope.trading.trading_core.dashboard.model.OpenPositionDashboardView;
@@ -10,6 +13,7 @@ import com.hope.trading.trading_core.dashboard.service.PositionDataIntegrityExce
 import com.hope.trading.trading_core.dashboard.service.PositionDataUnavailableException;
 import com.hope.trading.trading_core.dashboard.service.PositionIntelligenceQueryService;
 import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountRepository;
+import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountService;
 import com.hope.trading.trading_core.brokeraccount.domain.BrokerAccount;
 import com.hope.trading.trading_core.brokeraccount.domain.ExecutionMode;
 import com.hope.trading.trading_core.dto.UserDto;
@@ -28,6 +32,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -37,12 +42,20 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 public class PositionController {
+    private static final String POSITIONS_UNAVAILABLE = "Authoritative position data unavailable";
+    /** An old empty snapshot does not prove that no position is open now. */
+    private static final String EMPTY_SNAPSHOT_TOO_OLD = "POSITION_SNAPSHOT_TOO_OLD";
+    private static final Duration EMPTY_SNAPSHOT_MAX_AGE = Duration.ofMinutes(5);
+    private static final List<String> OMITTED_POSITION_REASONS = List.of(
+            "SYMBOL_MAPPING_UNAVAILABLE", "POSITION_VOLUME_UNAVAILABLE", "POSITION_ENTRY_PRICE_UNAVAILABLE");
+
     private final AccountService accountService;
     private final BrokerApiClient brokerApiClient;
     private final BrokerDashboardMapper brokerMapper;
     private final PositionQueryService positionQueryService;
     private final PositionIntelligenceQueryService positionIntelligenceQueryService;
     private final BrokerAccountRepository brokerAccountRepository;
+    private final BrokerAccountSnapshotV2Client brokerAccountSnapshots;
 
     @GetMapping("/{accountId}/positions")
     public ResponseEntity<List<OpenPositionDashboardView>> findPositions(
@@ -68,12 +81,17 @@ public class PositionController {
             throw new IllegalStateException("Execution mode is unavailable");
         }
 
+        if (isCTrader(linkedBrokerAccount)) {
+            BrokerAccountSnapshotV2Dto snapshot = latestCTraderSnapshot(linkedBrokerAccount);
+            return ResponseEntity.ok(cTraderPositions(account, snapshot));
+        }
+
         BrokerAccountFact broker;
         try {
             broker = brokerMapper.toFact(brokerApiClient.getAccount());
         } catch (RuntimeException exception) {
             log.warn("Position query broker data unavailable accountId={}", accountId);
-            return ResponseEntity.ok(List.of());
+            throw new PositionDataUnavailableException(POSITIONS_UNAVAILABLE, exception);
         }
 
         BigDecimal balance = broker.balances()
@@ -103,12 +121,18 @@ public class PositionController {
             balance = paperBalance(account);
             equity = account.getEquity();
             positions = positionQueryService.findPaperPositions(account, equity, Instant.now());
+        } else if (linkedBrokerAccount.executionMode() == ExecutionMode.LIVE
+                && isCTrader(linkedBrokerAccount)) {
+            BrokerAccountSnapshotV2Dto snapshot = latestCTraderSnapshot(linkedBrokerAccount);
+            balance = snapshot.balances() == null ? null : snapshot.balances().get(account.getBaseCurrency());
+            equity = snapshot.account() == null ? null : snapshot.account().equity();
+            positions = cTraderPositions(account, snapshot);
         } else if (linkedBrokerAccount.executionMode() == ExecutionMode.LIVE) {
             BrokerAccountFact broker;
             try {
                 broker = brokerMapper.toFact(brokerApiClient.getAccount());
             } catch (RuntimeException exception) {
-                throw new PositionDataUnavailableException("Authoritative position data unavailable", exception);
+                throw new PositionDataUnavailableException(POSITIONS_UNAVAILABLE, exception);
             }
             balance = broker.balancesAvailable()
                     ? broker.balances().get(account.getBaseCurrency()) : null;
@@ -125,6 +149,46 @@ public class PositionController {
                 .orElseThrow(() -> new EntityNotFoundException("Open position not found"));
         return ResponseEntity.ok(positionIntelligenceQueryService.query(user.getUserId(), account, position,
                 balance, equity));
+    }
+
+    private boolean isCTrader(BrokerAccount brokerAccount) {
+        return BrokerAccountService.CTRADER_PROVIDER.equals(brokerAccount.providerRegistrationReference());
+    }
+
+    /** Reads the stored snapshot only: it neither calls cTrader nor uses the synchronization slot. */
+    private BrokerAccountSnapshotV2Dto latestCTraderSnapshot(BrokerAccount brokerAccount) {
+        BrokerAccountSnapshotV2Dto snapshot;
+        try {
+            snapshot = brokerAccountSnapshots.getLatestAccountSnapshot(brokerAccount.id());
+        } catch (RuntimeException exception) {
+            log.warn("Stored cTrader snapshot unavailable brokerAccountId={}", brokerAccount.id());
+            throw new PositionDataUnavailableException(POSITIONS_UNAVAILABLE, exception);
+        }
+        if (snapshot == null || !brokerAccount.id().equals(snapshot.brokerAccountId())
+                || snapshot.observedAt() == null || snapshot.positions() == null
+                || snapshot.positionAvailability() == SnapshotCollectionAvailability.UNAVAILABLE_OR_ABSENT
+                || snapshot.positionAvailability() == SnapshotCollectionAvailability.TRUNCATED
+                || omitsPositions(snapshot)) {
+            log.warn("Stored cTrader snapshot has no complete position list brokerAccountId={}", brokerAccount.id());
+            throw new PositionDataUnavailableException(POSITIONS_UNAVAILABLE);
+        }
+        if (snapshot.positions().isEmpty()
+                && snapshot.observedAt().isBefore(Instant.now().minus(EMPTY_SNAPSHOT_MAX_AGE))) {
+            throw new PositionDataUnavailableException(EMPTY_SNAPSHOT_TOO_OLD);
+        }
+        return snapshot;
+    }
+
+    /** Broker Service leaves out a position it cannot map and records why. */
+    private boolean omitsPositions(BrokerAccountSnapshotV2Dto snapshot) {
+        return snapshot.unavailabilityReasons() != null && snapshot.unavailabilityReasons().stream()
+                .anyMatch(reason -> reason != null && OMITTED_POSITION_REASONS.stream().anyMatch(reason::startsWith));
+    }
+
+    private List<OpenPositionDashboardView> cTraderPositions(Account account, BrokerAccountSnapshotV2Dto snapshot) {
+        BigDecimal equity = snapshot.account() == null ? null : snapshot.account().equity();
+        return positionQueryService.findCTraderPositions(account.getAccountId(),
+                brokerMapper.toPositionFacts(snapshot), equity, Instant.now(), account.getBaseCurrency());
     }
 
     private BigDecimal paperBalance(Account account) {

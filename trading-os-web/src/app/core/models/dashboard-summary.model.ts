@@ -49,6 +49,8 @@ export interface OpenPositionDashboardView {
   source: PositionSource;
   valuationStatus: PositionValuationStatus;
   quoteAsset: string | null;
+  provider?: string | null;
+  observedAt?: string | null;
 }
 
 export interface RiskRuleDashboardView {

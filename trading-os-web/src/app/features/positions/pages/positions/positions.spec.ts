@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { HttpErrorResponse } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { ActivatedRoute } from '@angular/router';
 import { Observable, of, throwError } from 'rxjs';
@@ -118,6 +119,42 @@ describe('Positions', () => {
   it('displays protection status', async () => {
     await create();
     expect(text()).toContain('Stop loss manquant');
+  });
+
+  it('shows a cTrader position as observed at the last synchronization, without a close button', async () => {
+    positionService.getPositions.mockReturnValue(
+      of([
+        {
+          ...positions[0],
+          symbol: 'EUR/USD',
+          stopLoss: 1.17432,
+          provider: 'CTRADER',
+          observedAt: '2026-12-27T22:20:00Z',
+        },
+      ]),
+    );
+    await create();
+
+    expect(text()).toContain('1.17432');
+    expect(text()).toContain('Non connu, à vérifier dans cTrader');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="position-observed-at"]').textContent,
+    ).toContain('12/27/26');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="ctrader-close-notice"]').textContent,
+    ).toContain('Fermez-la dans cTrader');
+    expect(fixture.nativeElement.querySelector('.btn-close-exposure')).toBeNull();
+    expect(text()).not.toContain('Kraken');
+  });
+
+  it('does not claim that no position is open when the last synchronization is too old', async () => {
+    positionService.getPositions.mockReturnValue(
+      throwError(() => new HttpErrorResponse({ status: 503, error: 'POSITION_SNAPSHOT_TOO_OLD' })),
+    );
+    await create();
+
+    expect(text()).toContain('La dernière synchronisation est trop ancienne');
+    expect(text()).not.toContain('Aucune position ouverte');
   });
 
   it('displays PnL with correct classes', async () => {
