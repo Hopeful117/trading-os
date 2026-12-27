@@ -39,7 +39,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Transactional
 public class BrokerAccountService {
-    private static final UUID CTRADER_PROVIDER = UUID.fromString("3d6c3f0a-8d2d-4f4d-9a4c-7a2e1b5c9012");
+    static final UUID CTRADER_PROVIDER = UUID.fromString("3d6c3f0a-8d2d-4f4d-9a4c-7a2e1b5c9012");
     private static final BigDecimal PAPER_STOP_DISTANCE_PERCENT = BigDecimal.ONE;
     private final BrokerAccountRepository repository;
     private final AccountRepository accountRepository;
@@ -145,7 +145,7 @@ public class BrokerAccountService {
                 profileReference.semanticVersion(), clock.instant(), "paper-account-provisioning");
         TradePlanningProfile profile = tradePlanningProfiles.create(ownerId,
                 new TradePlanningProfileService.Values(
-                        compatiblePaperRiskBudget(initialCapital, effectiveRiskProfile,
+                        compatibleRiskBudget(initialCapital, effectiveRiskProfile,
                                 PAPER_STOP_DISTANCE_PERCENT),
                         savedAccount.getBaseCurrency(),
                         TradePlanningProfile.EntryType.LIMIT,
@@ -162,7 +162,7 @@ public class BrokerAccountService {
         return requested == null ? SettlementModel.INVENTORY : requested;
     }
 
-    static BigDecimal compatiblePaperRiskBudget(BigDecimal initialCapital,
+    static BigDecimal compatibleRiskBudget(BigDecimal initialCapital,
                                                 EffectiveRiskRuleSet riskProfile,
                                                 BigDecimal stopDistancePercent) {
         BigDecimal maxPositionRisk = maximumRatio(riskProfile, RiskRuleIds.MAX_POSITION_RISK);

@@ -94,7 +94,7 @@ class BrokerAccountServiceTest {
                 rule("DAILY_DRAWDOWN", "0.05", RiskTypes.RuleCategory.ACCOUNT)),
                 java.util.Map.of("paper-policy", "1.0.0"));
 
-        assertThat(BrokerAccountService.compatiblePaperRiskBudget(
+        assertThat(BrokerAccountService.compatibleRiskBudget(
                 new BigDecimal("10000"), riskProfile, BigDecimal.ONE))
                 .isEqualByComparingTo("3");
     }

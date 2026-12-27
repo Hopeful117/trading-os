@@ -11,6 +11,7 @@ import com.hope.trading.trading_core.broker.dto.BrokerPositionSnapshotV2Dto;
 import com.hope.trading.trading_core.broker.dto.SnapshotCollectionAvailability;
 import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountRepository;
 import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountSnapshotIncompleteException;
+import com.hope.trading.trading_core.brokeraccount.application.ConnectedAccountPlanningProfileProvisioner;
 import com.hope.trading.trading_core.exception.EntityNotFoundException;
 import com.hope.trading.trading_core.helper.AccountMapper;
 import com.hope.trading.trading_core.helper.TradeStatus;
@@ -56,6 +57,7 @@ public class BrokerSynchronizationServiceImpl implements BrokerSynchronizationSe
     private final InstrumentFinancialContractResolver financialContracts;
     private final LiveCfdReconciliationService liveCfdReconciliation;
     private final PlatformTransactionManager transactionManager;
+    private final ConnectedAccountPlanningProfileProvisioner planningProfiles;
 
     @Override
     @Transactional
@@ -169,6 +171,7 @@ public class BrokerSynchronizationServiceImpl implements BrokerSynchronizationSe
             }
         }
         accountRepository.save(account);
+        planningProfiles.ensureProfile(ownerId, brokerAccount, account);
         return synchronizationResult(snapshot);
     }
 

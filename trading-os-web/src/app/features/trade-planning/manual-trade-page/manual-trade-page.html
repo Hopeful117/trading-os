@@ -14,7 +14,7 @@
   @if (view$ | async; as view) {
     @switch (view.status) {
       @case ('loading') {
-        <section class="state-card"><p>Loading PAPER accounts and markets…</p></section>
+        <section class="state-card"><p>Loading accounts and markets…</p></section>
       }
       @case ('error') {
         <section class="state-card error" data-testid="manual-loading-error">
@@ -25,10 +25,10 @@
       @case ('ready') {
         @if (view.accounts.length === 0) {
           <section class="state-card error" data-testid="manual-account-unavailable">
-            <h2>No ready PAPER account</h2>
+            <h2>No ready account</h2>
             <p>
-              Create a PAPER account and assign a trade-planning profile before preparing a manual
-              trade.
+              Create a PAPER account, or connect and synchronize a cTrader account, before preparing
+              a manual trade.
             </p>
             <a routerLink="/accounts" class="button secondary">Open accounts</a>
           </section>
@@ -40,12 +40,13 @@
             </div>
             <div class="field-grid">
               <label class="field"
-                ><span>Paper account</span>
+                ><span>Trading account</span>
                 <select formControlName="accountId" data-testid="manual-account-select">
                   <option value="">Select account</option>
                   @for (account of view.accounts; track account.accountId) {
                     <option [value]="account.accountId">
-                      {{ account.name }} · {{ account.baseCurrency }}
+                      {{ account.name }} · {{ account.baseCurrency }} ·
+                      {{ isBrokerAccount(account) ? 'cTrader' : 'PAPER' }}
                     </option>
                   }
                 </select>
@@ -54,7 +55,7 @@
                 ><span>Market</span>
                 <select formControlName="marketId" data-testid="manual-market-select">
                   <option value="">Select market</option>
-                  @for (market of view.markets; track market.marketId) {
+                  @for (market of selectableMarkets(view); track market.marketId) {
                     <option [value]="market.marketId">{{ market.symbol }}</option>
                   }
                 </select>
@@ -63,6 +64,18 @@
           </section>
 
           @if (selectedAccount(view); as account) {
+            @if (isBrokerAccount(account)) {
+              <section
+                class="state-card broker-warning"
+                data-testid="manual-broker-account-warning"
+              >
+                <p>
+                  Orders on this account are sent to cTrader, account
+                  {{ account.brokerAccount.externalAccountId }}. They are not simulated by Trading
+                  OS.
+                </p>
+              </section>
+            }
             @if (selectedMarket(view); as market) {
               <app-manual-trade-ticket [account]="account" [market]="market" />
             } @else {
@@ -72,7 +85,7 @@
             }
           } @else {
             <section class="state-card" data-testid="manual-account-selection-state">
-              <p>Select a PAPER account and a tradable market to open the manual trade ticket.</p>
+              <p>Select an account and a tradable market to open the manual trade ticket.</p>
             </section>
           }
         }

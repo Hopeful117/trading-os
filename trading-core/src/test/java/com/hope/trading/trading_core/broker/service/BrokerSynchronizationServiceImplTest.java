@@ -3,6 +3,7 @@ package com.hope.trading.trading_core.broker.service;
 import com.hope.trading.trading_core.broker.apiClient.BrokerApiClient;
 import com.hope.trading.trading_core.broker.apiClient.BrokerAccountSnapshotV2Client;
 import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountRepository;
+import com.hope.trading.trading_core.brokeraccount.application.ConnectedAccountPlanningProfileProvisioner;
 import com.hope.trading.trading_core.broker.dto.AccountBalanceDto;
 import com.hope.trading.trading_core.broker.dto.BrokerAccountDto;
 import com.hope.trading.trading_core.broker.dto.BrokerAccountFactsV2Dto;
@@ -67,6 +68,9 @@ class BrokerSynchronizationServiceImplTest {
     private final LiveCfdReconciliationService liveCfdReconciliation = mock(LiveCfdReconciliationService.class);
     private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
 
+    private final ConnectedAccountPlanningProfileProvisioner planningProfiles =
+            mock(ConnectedAccountPlanningProfileProvisioner.class);
+
     private BrokerSynchronizationServiceImpl service;
 
     private final UUID userId = UUID.randomUUID();
@@ -80,7 +84,7 @@ class BrokerSynchronizationServiceImplTest {
                 userRepository, accountRepository, tradeRepository,
                 new TradingCalculatorServiceImpl(), brokerApiClient, brokerAccountSnapshotV2Client,
                 accountMapper, brokerAccountRepository, financialContracts, liveCfdReconciliation,
-                transactionManager);
+                transactionManager, planningProfiles);
 
         user = new User();
         user.setUserId(userId);

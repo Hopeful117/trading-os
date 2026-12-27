@@ -107,6 +107,7 @@ class BrokerAccountProvisioningServiceTest {
         assertThat(created.getBrokerSnapshotCompleteness()).isEqualTo("INCOMPLETE");
         assertThat(fixture.brokerAccount.lastSynchronizedAt()).isEqualTo(NOW);
         verify(fixture.risk).assignProfile(any(), eq(PROFILE_ID), eq("1.0.0"), eq(NOW), any());
+        verify(fixture.planningProfiles).ensureProfile(fixture.ownerId, fixture.brokerAccount, created);
         // The cTrader cooldown refuses a second snapshot.
         verify(fixture.snapshots, times(1)).getAccountSnapshot(fixture.brokerAccount.id());
     }
@@ -152,6 +153,8 @@ class BrokerAccountProvisioningServiceTest {
         final UUID ownerId = UUID.randomUUID();
         final BrokerAccountSnapshotV2Client snapshots = mock(BrokerAccountSnapshotV2Client.class);
         final RiskPersistence risk = mock(RiskPersistence.class);
+        final ConnectedAccountPlanningProfileProvisioner planningProfiles =
+                mock(ConnectedAccountPlanningProfileProvisioner.class);
         final AtomicReference<Account> saved = new AtomicReference<>();
         final BrokerAccount brokerAccount;
         final BrokerAccountProvisioningService service;
@@ -185,7 +188,7 @@ class BrokerAccountProvisioningServiceTest {
             var synchronization = new BrokerSynchronizationServiceImpl(users, accounts, mock(TradeRepository.class),
                     new TradingCalculatorServiceImpl(), mock(BrokerApiClient.class), snapshots, new AccountMapper(),
                     brokerAccounts, mock(InstrumentFinancialContractResolver.class),
-                    mock(LiveCfdReconciliationService.class), transactions);
+                    mock(LiveCfdReconciliationService.class), transactions, planningProfiles);
             service = new BrokerAccountProvisioningService(brokerAccounts, accounts, users, snapshots,
                     synchronization, mock(AccountMapper.class), Clock.fixed(NOW, ZoneOffset.UTC), risk);
         }
