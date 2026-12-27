@@ -171,6 +171,24 @@ class MarketDataSecurityIntegrationTest {
     }
 
     @Test
+    void unavailableCanonicalReplayIsReportedAsAConflict() throws Exception {
+        org.mockito.Mockito.when(orderBookRetentionService.promoteCanonical(
+                        org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyInt(),
+                        org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenThrow(new com.hope.trading.market_data.exception.OrderBookReplayUnavailableException(
+                        "only an available replay can be promoted; status=UNAVAILABLE"));
+
+        mockMvc.perform(post("/internal/v1/order-book/retention/artifacts/canonical")
+                        .header("X-Service-Authorization", "Bearer " + serviceToken("market-intelligence"))
+                        .contentType("application/json")
+                        .content("{\"depth\":25}"))
+                .andExpect(status().isConflict())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.code").value("ORDER_BOOK_REPLAY_UNAVAILABLE"));
+    }
+
+    @Test
     void unauthorizedServiceCannotPromoteReplayArtifact() throws Exception {
         mockMvc.perform(post("/internal/v1/order-book/retention/artifacts")
                         .header("X-Service-Authorization", "Bearer " + serviceToken("other-service"))

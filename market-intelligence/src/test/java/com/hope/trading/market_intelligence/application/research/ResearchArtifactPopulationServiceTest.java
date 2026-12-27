@@ -2,6 +2,7 @@ package com.hope.trading.market_intelligence.application.research;
 
 import com.hope.trading.market_intelligence.adapter.marketdata.OrderBookRetentionClient;
 import com.hope.trading.market_intelligence.config.ResearchLifecycleProperties;
+import feign.FeignException;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -69,6 +70,19 @@ class ResearchArtifactPopulationServiceTest {
 
         assertThat(service.populate(CUTOFF)).isEqualTo(new ResearchArtifactPopulationService.PopulationResult(1, 1, 0, 0));
         verify(retention).promoteCanonical(any(OrderBookRetentionClient.CanonicalPromotionRequest.class));
+    }
+
+    @Test
+    void unavailableReplayIsSkippedAndRetriedInsteadOfCountedAsAFailure() {
+        ResearchLifecycleProperties properties = properties(true);
+        OrderBookRetentionClient retention = mock(OrderBookRetentionClient.class);
+        when(retention.isReusable(anyString())).thenReturn(false);
+        doThrow(mock(FeignException.Conflict.class)).doNothing().when(retention)
+                .promoteCanonical(any(OrderBookRetentionClient.CanonicalPromotionRequest.class));
+        ResearchArtifactPopulationService service = new ResearchArtifactPopulationService(properties, retention);
+
+        assertThat(service.populate(CUTOFF)).isEqualTo(new ResearchArtifactPopulationService.PopulationResult(1, 0, 1, 0));
+        assertThat(service.populate(CUTOFF)).isEqualTo(new ResearchArtifactPopulationService.PopulationResult(1, 1, 0, 0));
     }
 
     private ResearchLifecycleProperties properties(boolean enabled) {
