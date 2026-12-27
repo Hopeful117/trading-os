@@ -7,7 +7,15 @@ trader-user perspective.
 
 ## Date
 
-2026-08-23
+2026-08-23. Checklists (§7, §8, §17) re-audited 2026-12-27 against `ac34bc1`.
+Updated the same day for Stories 0249 and 0250.
+
+Sections 3 to 5 keep the August baseline as history. Where they differ from
+§7, §8 or §17, the re-audited sections apply. The re-audit read code and stored
+reports; it did not run the product or call any provider.
+
+V1 external execution is proven on a cTrader demo or FTMO account. Kraken
+execution is out of V1 closure scope (decision of 2026-12-27).
 
 ---
 
@@ -127,16 +135,21 @@ Primary scenario:
 - [x] Authentication through the product (login/register/guards).
 - [x] Account & broker-account management through the product.
 - [x] Market discovery with live data through the product.
-- [ ] All MI endpoints used by the journey reachable through the public
+- [x] All MI endpoints used by the journey reachable through the public
       Gateway (`/opportunities`, MI trade-plan endpoints) — no internal port
       access required.
-- [ ] UI: launch a market scan (select instruments/scope) without Postman.
-- [ ] UI: list active opportunities with status and validity window.
-- [ ] UI: open one opportunity and see its evidence/explanation.
-- [ ] UI: build/view a TradePlan from an opportunity.
-- [ ] UI: view the deterministic risk decision (approved/refused + reason).
-- [ ] UI: explicit human approve/reject/cancel action on the plan.
-- [ ] UI: observe execution result/state after the decision.
+- [x] Agent-requested plan approvals reachable through the Gateway
+      (`/api/v1/trade-plan-approvals/**`, Story 0250).
+- [x] UI: launch a market scan (select instruments/scope) without Postman
+      (Story 0048 PAPER run).
+- [x] UI: list active opportunities with status and validity window.
+- [ ] UI: open one opportunity and see its evidence/explanation. Implemented in
+      the Decision Workspace; to confirm in the closing walk-through.
+- [x] UI: build/view a TradePlan from an opportunity (Story 0048).
+- [x] UI: view the deterministic risk decision (approved/refused + reason).
+- [x] UI: explicit human approve/reject action on the plan (Story 0048).
+- [x] UI: observe execution result/state after the decision (Stories 0048,
+      0061, PAPER only).
 
 ### B — Market intelligence usability
 
@@ -145,8 +158,12 @@ Primary scenario:
 - [x] Multi-instrument scans supported (scope resolution implemented).
 - [x] Expired opportunities are transitioned out of ACTIVE by the expiration
       driver (STORY-0018).
-- [ ] Active opportunities consultable in the product, expired ones never
-      presented as active.
+- [x] Active opportunities consultable in the product, expired ones never
+      presented as active (expiry runs every 30 s by default, so an expired
+      opportunity can remain listed for that long).
+- [ ] At least one cTrader opportunity passes the Market Thesis gate and
+      becomes a TradePlan. The only recorded attempt was `NO_TRADE`
+      (2026-11-13).
 - [ ] Minimum explanation available per opportunity in the product (why it
       exists: observation, conditions, strategy metadata).
 
@@ -171,18 +188,37 @@ Honest current state:
 
 - [x] Every TradePlan passes through the Risk Domain before execution.
 - [x] A risk refusal actually blocks execution.
-- [ ] The trader sees the refusal/approval reason in the product.
+- [x] The trader sees the refusal/approval reason in the product.
+- [ ] Risk evaluation (T0) and execution-time revalidation (T1) both complete
+      on a cTrader account. Story 0249 lets T1 reuse the T0 margin for up to
+      4 min 45 s, then request a new one. To confirm in the demo run.
 - [x] No silent bypass path (execution requires validated plan state).
 
 ### E — Broker execution
 
-- [ ] Controlled E2E external execution PROVEN against a Kraken-compatible
-      environment (sandbox/demo), clearly identified in the run report.
+Adapter defects corrected by Story 0249 and covered by tests against a local
+fake cTrader server. The demo run below must confirm them with the real provider:
+
+- [x] An accepted order is recognised by its cTrader order id.
+- [x] An unclear answer after sending is `Unknown`, never a rejection.
+- [x] Reconciliation finds filled orders in the order history.
+- [x] A demo account without deals can submit its first order.
+
+Known limit: cTrader accepts MARKET orders only. LIMIT and STOP are refused
+before anything is sent, although the manual ticket offers LIMIT.
+
+Proof on a cTrader demo or FTMO account:
+
+- [ ] Controlled E2E external execution PROVEN on a cTrader demo or FTMO
+      account, clearly identified in the run report.
 - [ ] Success/failure behavior documented from that real run.
 - [ ] Idempotency verified under retry (same idempotency key → same outcome).
 - [ ] Unknown-outcome handling exercised (timeout → reconciliation path).
 - [ ] Reconciliation reachable automatically or via an explicit operational
-      procedure documented as acceptable for V1.
+      procedure documented as acceptable for V1. A manual "Check broker status"
+      action exists; no automatic job does.
+- [ ] Execution enabled deliberately for the run. `docker-compose.yml` sets
+      `CTRADER_SAFETY_EXECUTION_ENABLED` to `"false"`.
 
 Mocks and unit tests do NOT satisfy this section.
 
@@ -193,7 +229,7 @@ Mocks and unit tests do NOT satisfy this section.
 - [x] AI cannot bypass risk or human approval (AI not implemented; governance
       ADRs forbid it).
 - [ ] Confirmed after UI work: every order in the journey traces back to an
-      explicit human decision in the product.
+      explicit human decision in the product (PAPER done; cTrader pending).
 
 ### G — Runtime reliability
 
@@ -202,22 +238,22 @@ Mocks and unit tests do NOT satisfy this section.
 - [x] No hidden fallback to in-memory strategy catalogue (persistent source
       of truth; bootstrap failures visible).
 - [ ] External failures visible to the trader (analysis failure states
-      surfaced, not swallowed).
+      surfaced, not swallowed). Scan failure states exist in the UI; to
+      confirm in the closing walk-through.
 - [ ] Post-restart behavior acceptable and documented (catch-up semantics).
 - [ ] Mono-instance limitations documented as known V1 constraints if still
       present.
 
 ## 8. Closure blockers (journey order)
 
-1. **Gateway routing fix** — `/opportunities` and MI `/trade-plans` reachable
-   through the public Gateway. Without this, nothing else is visible.
-2. **Opportunity surfacing** — UI list + detail (evidence/explanation).
-3. **Scan UI** — trigger analysis from the product.
-4. **TradePlan + Risk decision UI** — opportunity → plan → risk reason →
-   explicit decision.
-5. **Execution surface + Kraken sandbox E2E proof** (including unknown
-   outcome and reconciliation procedure).
-6. **Strategy legitimacy human decision** (§C choice (a) or (b)).
+1. **T0 and T1 on cTrader** (§D): confirm both on the demo account.
+2. **One actionable cTrader opportunity or manual plan** reaching a risk
+   decision (§B).
+3. **cTrader demo E2E proof** (§E), including a rejection, a retry and an
+   unknown outcome.
+4. **Strategy legitimacy human decision** (§C choice (a) or (b)).
+5. **Closing walk-through and documentation**: evidence view, failure states,
+   restart behavior, mono-instance limits (§A, §G).
 
 ## 9. Important but non-blocking gaps
 
@@ -251,15 +287,15 @@ TradePlan/Risk UI story:
 DONE = opportunity → plan → risk decision usable from the UI.
 
 Broker E2E story:
-DONE = controlled external execution proven against a Kraken-compatible
-environment, including at least one unknown-outcome reconciliation drill.
+DONE = controlled external execution proven on a cTrader demo or FTMO
+account, including at least one unknown-outcome reconciliation drill.
 ```
 
 Unit tests alone never close integration/product stories.
 
 ## 12. External-validation requirements
 
-Any capability involving an external system (Kraken private API) is DONE only
+Any capability involving an external system (cTrader Open API) is DONE only
 when exercised against that system in a clearly identified environment
 (sandbox/demo), with outcomes recorded. Mock-based verification is engineering
 progress, never product closure.
@@ -305,17 +341,18 @@ polluting V1 closure and prevents "backend complete" from being mistaken for
 
 A journey is usable only when ALL of the following hold:
 
-- [ ] Trader logs in and sees accounts/dashboard (already true).
-- [ ] Trader launches a scan from the product.
-- [ ] Scan runs on real market data and persists opportunities.
-- [ ] Trader sees active opportunities (not expired ones) in the product.
+- [x] Trader logs in and sees accounts/dashboard (already true).
+- [x] Trader launches a scan from the product.
+- [x] Scan runs on real market data and persists opportunities.
+- [x] Trader sees active opportunities (not expired ones) in the product.
 - [ ] Trader can explain why each opportunity exists (evidence view).
-- [ ] Trader builds/views a TradePlan from an opportunity in the product.
-- [ ] Trader views the deterministic risk decision with its reason.
-- [ ] Trader approves, rejects or cancels explicitly.
-- [ ] Approved orders execute against a Kraken-compatible environment with
+- [x] Trader builds/views a TradePlan from an opportunity in the product.
+- [x] Trader views the deterministic risk decision with its reason.
+- [x] Trader approves or rejects explicitly.
+- [ ] Approved orders execute on a cTrader demo or FTMO account with
       proven success/failure/idempotency/unknown-outcome behavior.
-- [ ] Trader observes the resulting state (positions/trade records).
+- [ ] Trader observes the resulting state (positions/trade records). PAPER
+      done; cTrader pending.
 - [ ] Strategy-legitimacy human decision recorded (§C).
 - [ ] Known limitations documented (mono-instance, legacy exception if kept,
       reconciliation procedure if manual).
