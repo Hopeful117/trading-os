@@ -5,16 +5,16 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { combineLatest, Observable, catchError, map, of, shareReplay, startWith } from 'rxjs';
 
 import { Account } from '../../../core/models/account.model';
-import { BrokerAccount } from '../../../core/models/broker-account.model';
+import {
+  BrokerAccount,
+  CTRADER_PROVIDER_REGISTRATION_REFERENCE,
+} from '../../../core/models/broker-account.model';
 import { MarketResponse } from '../../../core/models/market-response';
 import { AccountService } from '../../../core/services/account.service';
 import { BrokerAccountService } from '../../../core/services/broker-account.service';
 import { MarketService } from '../../../core/services/market.service';
 import { tradeFlowErrorMessage } from '../../../core/utils/trade-flow-error';
-import {
-  ManualTradeAccountContext,
-  ManualTradeTicket,
-} from '../manual-trade-ticket/manual-trade-ticket';
+import { ManualTradeTicket } from '../manual-trade-ticket/manual-trade-ticket';
 
 type ManualAccount = Account & { brokerAccount: BrokerAccount };
 
@@ -54,7 +54,8 @@ export class ManualTradePage {
         }))
         .filter(
           (value): value is { account: Account; brokerAccount: BrokerAccount } =>
-            value.brokerAccount?.executionMode === 'PAPER' &&
+            value.brokerAccount !== undefined &&
+            this.supportsManualTrade(value.brokerAccount) &&
             value.account.tradePlanningProfileId !== null &&
             value.account.tradePlanningProfileId !== undefined,
         )
@@ -83,15 +84,33 @@ export class ManualTradePage {
     });
   }
 
-  selectedAccount(
-    view: Extract<ManualTradeView, { status: 'ready' }>,
-  ): ManualTradeAccountContext | null {
+  isBrokerAccount(account: ManualAccount): boolean {
+    return account.brokerAccount.executionMode === 'LIVE';
+  }
+
+  selectedAccount(view: Extract<ManualTradeView, { status: 'ready' }>): ManualAccount | null {
     const accountId = this.selectionForm.controls.accountId.value;
     return view.accounts.find((account) => account.accountId === accountId) ?? null;
   }
 
+  /** An order on a cTrader account must use the cTrader market, not another one with the same symbol. */
+  selectableMarkets(view: Extract<ManualTradeView, { status: 'ready' }>): MarketResponse[] {
+    const account = this.selectedAccount(view);
+    return account !== null && this.isBrokerAccount(account)
+      ? view.markets.filter((market) => market.provider === 'CTRADER')
+      : view.markets;
+  }
+
   selectedMarket(view: Extract<ManualTradeView, { status: 'ready' }>): MarketResponse | null {
     const marketId = this.selectionForm.controls.marketId.value;
-    return view.markets.find((market) => market.marketId === marketId) ?? null;
+    return this.selectableMarkets(view).find((market) => market.marketId === marketId) ?? null;
+  }
+
+  private supportsManualTrade(account: BrokerAccount): boolean {
+    return (
+      account.executionMode === 'PAPER' ||
+      (account.provider === CTRADER_PROVIDER_REGISTRATION_REFERENCE &&
+        account.connectionStatus === 'CONNECTED')
+    );
   }
 }
