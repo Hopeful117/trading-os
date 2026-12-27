@@ -189,6 +189,28 @@ class ExecutionIntentMapperTest {
     }
 
     @Test
+    void entityRoundtripKeepsTheReferencePriceNeededToProtectAMarketOrder() {
+        ExecutionIntent intent = ExecutionIntent.rehydrate(
+                new ExecutionIntentId(UUID.randomUUID()),
+                new TradePlanReference(UUID.randomUUID(), 4L),
+                new RiskApprovalReference(UUID.randomUUID(),
+                        RiskApprovalReference.Decision.APPROVED, Instant.parse("2026-01-15T10:00:00Z")),
+                new IdempotencyKey("market-order"), UUID.randomUUID(), UUID.randomUUID(),
+                new ExecutionParameters("EUR/USD", ExecutionParameters.Side.SELL,
+                        ExecutionParameters.OrderType.MARKET, new BigDecimal("1000"), null,
+                        new BigDecimal("1.0725"), java.util.List.of(new BigDecimal("1.0625")),
+                        new BigDecimal("3.27"), new BigDecimal("2.06"), new BigDecimal("1.06923")),
+                ExecutionStatus.VALIDATED, null,
+                Instant.parse("2026-01-15T09:00:00Z"), Instant.parse("2026-01-15T09:30:00Z"),
+                Instant.parse("2026-01-15T12:00:00Z"), 1L);
+
+        ExecutionIntentEntity entity = mapper.toEntity(intent, new ExecutionIntentEntity());
+
+        assertThat(entity.referencePrice).isEqualByComparingTo("1.06923");
+        assertThat(mapper.toDomain(entity).parameters().referencePrice()).isEqualByComparingTo("1.06923");
+    }
+
+    @Test
     void toEntityMutatesProvidedTargetInstance() {
         ExecutionIntent intent = buildIntent(null);
         ExecutionIntentEntity target = new ExecutionIntentEntity();

@@ -30,6 +30,7 @@ public final class ExecutionIntentMapper {
                 .map(java.math.BigDecimal::toPlainString).collect(java.util.stream.Collectors.joining(","));
         target.expectedMonetaryRisk = value.parameters().expectedMonetaryRisk();
         target.riskRewardRatio = value.parameters().riskRewardRatio();
+        target.referencePrice = value.parameters().referencePrice();
         target.status=value.status().name();
         target.activeAttemptId=value.activeAttemptId().map(ExecutionAttemptId::value).orElse(null);
         target.createdAt=value.createdAt(); target.updatedAt=value.updatedAt(); target.expiresAt=value.expiresAt();
