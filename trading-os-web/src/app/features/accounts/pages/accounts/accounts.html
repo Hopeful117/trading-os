@@ -64,16 +64,18 @@
           data-testid="initial-capital-input"
         />
       </label>
+    }
+    @if (!recoveryAccount() && requiresRiskProfile()) {
       @if (riskProfileState | async; as profileState) {
         @if (profileState.loading) {
           <output data-testid="risk-profile-loading"> Chargement des politiques de risque… </output>
         } @else if (profileState.error) {
           <p class="connection-message error" data-testid="risk-profile-error" role="alert">
-            Les politiques de risque PAPER sont indisponibles. Réessayez plus tard.
+            Les politiques de risque sont indisponibles. Réessayez plus tard.
           </p>
         } @else if (profileState.profiles.length === 0) {
           <p class="connection-message error" data-testid="risk-profile-empty" role="alert">
-            Aucune politique de risque PAPER valide n’est disponible. Un administrateur doit en
+            Aucune politique de risque valide n’est disponible. Un administrateur doit en
             provisionner une avant de créer un compte.
           </p>
         } @else {
@@ -100,12 +102,13 @@
           }
         }
       }
-    } @else if (!recoveryAccount() && isCTrader()) {
+    }
+    @if (!recoveryAccount() && isCTrader() && !isPaper()) {
       <p data-testid="ctrader-connection-help">
         La connexion cTrader ouvre l’autorisation officielle, puis vous permet de sélectionner
         explicitement le compte externe à lier.
       </p>
-    } @else {
+    } @else if (recoveryAccount() || !isPaper()) {
       <label>
         API key
         <input formControlName="apiKey" type="password" maxlength="256" autocomplete="off" />
@@ -126,7 +129,7 @@
     }
     <button
       type="submit"
-      [disabled]="lifecycleBusy() || (isPaper() && !riskProfileSelection.value)"
+      [disabled]="lifecycleBusy() || (requiresRiskProfile() && !riskProfileSelection.value)"
       data-testid="create-account-button"
     >
       {{

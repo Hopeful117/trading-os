@@ -286,11 +286,15 @@ describe('Accounts', () => {
       executionMode: 'LIVE',
       displayName: 'FTMO cTrader',
     });
+    component.riskProfileSelection.setValue('profile-1::1.0.0');
 
     component.connectBroker();
     await fixture.whenStable();
 
-    expect(brokerAccountService.createCTrader).toHaveBeenCalledWith('FTMO cTrader');
+    expect(brokerAccountService.createCTrader).toHaveBeenCalledWith('FTMO cTrader', {
+      profileId: 'profile-1',
+      semanticVersion: '1.0.0',
+    });
     expect(brokerAccountService.startCTraderAuthorization).toHaveBeenCalledWith(
       'ctrader-account-1',
     );
@@ -299,6 +303,60 @@ describe('Accounts', () => {
       'ctrader-oauth',
       'popup,width=720,height=800',
     );
+  });
+
+  it('requires a risk policy before connecting cTrader', () => {
+    component.riskProfileState = of({
+      profiles: [
+        {
+          profileId: 'profile-1',
+          semanticVersion: '1.0.0',
+          policyId: 'FTMO_2STEP_50K_RISK',
+          policyVersion: '1.0.0',
+          authority: 'PROP_FIRM',
+          createdAt: '2026-10-24T10:00:00Z',
+          provenance: 'test',
+          rules: [],
+        },
+      ],
+      loading: false,
+      error: false,
+    });
+    component.brokerForm.patchValue({ provider: 'CTRADER', displayName: 'FTMO cTrader' });
+    fixture.detectChanges();
+
+    const button = () =>
+      fixture.nativeElement.querySelector(
+        '[data-testid="create-account-button"]',
+      ) as HTMLButtonElement;
+    const select = fixture.nativeElement.querySelector(
+      '[data-testid="risk-profile-select"]',
+    ) as HTMLSelectElement;
+    expect(button().disabled).toBe(true);
+    expect(fixture.nativeElement.querySelector('[data-testid="initial-capital-input"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[formControlName="apiKey"]')).toBeNull();
+
+    component.connectBroker();
+    expect(brokerAccountService.createCTrader).not.toHaveBeenCalled();
+
+    select.value = 'profile-1::1.0.0';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(button().disabled).toBe(false);
+  });
+
+  it('explains why cTrader cannot be connected when no risk policy exists', () => {
+    component.brokerForm.controls.provider.setValue('CTRADER');
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="risk-profile-empty"]'),
+    ).not.toBeNull();
+  });
+
+  it('does not ask for a risk policy when connecting Kraken LIVE', () => {
+    expect(fixture.nativeElement.querySelector('[data-testid="risk-profile-empty"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[formControlName="apiKey"]')).not.toBeNull();
   });
 
   it('shows discovered cTrader accounts for explicit selection', () => {

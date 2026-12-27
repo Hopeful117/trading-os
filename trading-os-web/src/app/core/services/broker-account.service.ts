@@ -91,11 +91,15 @@ export class BrokerAccountService {
       );
   }
 
-  createCTrader(displayName: string): Observable<BrokerAccount> {
+  createCTrader(
+    displayName: string,
+    riskProfile: { profileId: string; semanticVersion: string },
+  ): Observable<BrokerAccount> {
     return this.http.post<BrokerAccount>(this.baseUrl, {
       provider: CTRADER_PROVIDER_REGISTRATION_REFERENCE,
       displayName,
       executionMode: 'LIVE',
+      riskProfile,
     });
   }
 
