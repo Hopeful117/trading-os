@@ -2,6 +2,7 @@ package com.hope.trading.broker_service.ctrader.authentication;
 
 import com.hope.trading.broker_service.security.BrokerPrincipal;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -21,9 +22,14 @@ import java.net.URI;
 @RequestMapping("/api/v1/broker-accounts")
 public class CTraderAuthenticationController {
     private final CTraderAuthenticationService service;
+    private final String accountsPage;
 
-    public CTraderAuthenticationController(CTraderAuthenticationService service) {
+    public CTraderAuthenticationController(
+            CTraderAuthenticationService service,
+            @Value("${trading-os.web-base-url}") String webBaseUrl) {
         this.service = service;
+        // The provider calls this service directly, so a relative redirect would stay on its port.
+        this.accountsPage = webBaseUrl.replaceAll("/+$", "") + "/accounts";
     }
 
     @PostMapping("/{accountId}/ctrader/authorization")
@@ -40,13 +46,13 @@ public class CTraderAuthenticationController {
         try {
             service.callback(state, code, error);
             return ResponseEntity.status(HttpStatus.SEE_OTHER)
-                    .location(URI.create("/accounts?ctrader=completed")).build();
+                    .location(URI.create(accountsPage + "?ctrader=completed")).build();
         } catch (CTraderAuthenticationException exception) {
             return ResponseEntity.status(HttpStatus.SEE_OTHER)
-                    .location(URI.create("/accounts?ctrader=failed")).build();
+                    .location(URI.create(accountsPage + "?ctrader=failed")).build();
         } catch (RuntimeException exception) {
             return ResponseEntity.status(HttpStatus.SEE_OTHER)
-                    .location(URI.create("/accounts?ctrader=failed")).build();
+                    .location(URI.create(accountsPage + "?ctrader=failed")).build();
         }
     }
 

@@ -13,7 +13,7 @@ import static org.mockito.Mockito.*;
 
 class CTraderAuthenticationControllerTest {
     private final CTraderAuthenticationService service = mock(CTraderAuthenticationService.class);
-    private final CTraderAuthenticationController controller = new CTraderAuthenticationController(service);
+    private final CTraderAuthenticationController controller = new CTraderAuthenticationController(service, "http://localhost:17085/");
     private final UUID ownerId = UUID.randomUUID();
     private final UUID accountId = UUID.randomUUID();
     private final UUID attemptId = UUID.randomUUID();
@@ -36,18 +36,18 @@ class CTraderAuthenticationControllerTest {
     void redirectsCallbackToCompletedOrFailedAccountPage() {
         var completed = controller.callback("state", "code", null);
         assertThat(completed.getStatusCode().value()).isEqualTo(303);
-        assertThat(completed.getHeaders().getLocation()).hasToString("/accounts?ctrader=completed");
+        assertThat(completed.getHeaders().getLocation()).hasToString("http://localhost:17085/accounts?ctrader=completed");
 
         doThrow(new CTraderAuthenticationException("invalid callback"))
                 .when(service).callback("bad-state", "code", null);
         var failed = controller.callback("bad-state", "code", null);
         assertThat(failed.getStatusCode().value()).isEqualTo(303);
-        assertThat(failed.getHeaders().getLocation()).hasToString("/accounts?ctrader=failed");
+        assertThat(failed.getHeaders().getLocation()).hasToString("http://localhost:17085/accounts?ctrader=failed");
 
         doThrow(new IllegalStateException("unexpected"))
                 .when(service).callback("runtime", "code", null);
         assertThat(controller.callback("runtime", "code", null).getHeaders().getLocation())
-                .hasToString("/accounts?ctrader=failed");
+                .hasToString("http://localhost:17085/accounts?ctrader=failed");
     }
 
     @Test
