@@ -36,6 +36,9 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
     private static final Duration MAX_READ_ONLY_OBSERVATION_DURATION = Duration.ofSeconds(30);
     private static final int EXPECTED_MARGIN_REQUEST = 2139;
     private static final int EXPECTED_MARGIN_RESPONSE = 2140;
+    /** Generic provider errors that do not say whether the request was processed. */
+    private static final java.util.Set<String> AMBIGUOUS_ERROR_CODES =
+            java.util.Set.of("UNKNOWN_ERROR", "TIMEOUT_ERROR");
     private static final Logger log = LoggerFactory.getLogger(JsonWebSocketCTraderOpenApiClient.class);
 
     private final CTraderProperties properties;
@@ -189,9 +192,11 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
                     throw new CTraderAuthenticationException(exception.getMessage(), exception);
                 }
             }
-            JsonNode response = requireAccountResponse(session.request(NEW_ORDER_REQUEST, EXECUTION_EVENT, payload), accountId);
-            String orderId = response.path("orderId").asText("");
-            if (orderId.isBlank()) throw new CTraderAuthenticationException("cTrader order response did not contain an order id");
+            JsonNode event = session.mutate(NEW_ORDER_REQUEST, payload, accountId);
+            String orderId = event.path("order").path("orderId").asText("");
+            if (orderId.isBlank()) {
+                throw new CTraderOutcomeUnknownException("cTrader order response did not contain an order id");
+            }
             return new CTraderOrderResponse(orderId);
         } catch (CTraderAuthenticationException exception) {
             throw exception;
@@ -222,13 +227,12 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
                     .put("ctidTraderAccountId", accountId)
                     .put("positionId", request.positionId())
                     .put("volume", providerVolume);
-            JsonNode response = requireAccountResponse(session.request(CLOSE_POSITION_REQUEST,
-                    EXECUTION_EVENT, payload), accountId);
+            JsonNode response = session.mutate(CLOSE_POSITION_REQUEST, payload, accountId);
             String externalOrderId = response.path("order").path("orderId").asText("");
             String dealId = response.path("deal").path("dealId").asText("");
             String correlationId = !dealId.isBlank() ? dealId : response.path("position").path("positionId").asText("");
             if (externalOrderId.isBlank() && correlationId.isBlank()) {
-                throw new CTraderAuthenticationException("cTrader close response did not contain execution identity");
+                throw new CTraderOutcomeUnknownException("cTrader close response did not contain execution identity");
             }
             return new CTraderClosePositionResponse(
                     externalOrderId.isBlank() ? correlationId : externalOrderId,
@@ -420,6 +424,50 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
             throw exception;
         } catch (Exception exception) {
             throw new CTraderAuthenticationException("cTrader read-only synchronization failed", exception);
+        }
+    }
+
+    @Override
+    public CTraderOrderLookup findOrders(CTraderToken token, String externalAccountId, String clientOrderId,
+                                         Instant from, Instant to) {
+        try (Session session = new Session(externalAccountId,
+                requestMetadata("ORDER_LOOKUP", "RECONCILIATION", "SAFETY_CRITICAL"))) {
+            validateEnvironment();
+            authenticateApplication(session);
+            long accountId = Long.parseLong(externalAccountId);
+            requireAccountResponse(session.request(ACCOUNT_AUTH_REQUEST, ACCOUNT_AUTH_RESPONSE,
+                    objectMapper.createObjectNode().put("ctidTraderAccountId", accountId)
+                            .put("accessToken", token.accessToken())), accountId);
+            JsonNode pending = requireAccountResponse(session.request(RECONCILE_REQUEST, RECONCILE_RESPONSE,
+                    objectMapper.createObjectNode().put("ctidTraderAccountId", accountId)), accountId);
+            JsonNode history = requireAccountResponse(session.request(ORDER_LIST_REQUEST, ORDER_LIST_RESPONSE,
+                    objectMapper.createObjectNode().put("ctidTraderAccountId", accountId)
+                            .put("fromTimestamp", from.toEpochMilli())
+                            .put("toTimestamp", to.toEpochMilli())), accountId);
+            // History is read last, so its status replaces the pending view of the same order.
+            Map<String, CTraderFoundOrder> matches = new java.util.LinkedHashMap<>();
+            collectMatches(pending, clientOrderId, matches);
+            collectMatches(history, clientOrderId, matches);
+            boolean pendingReadable = !pending.has("order") || pending.path("order").isArray();
+            boolean historyComplete = pendingReadable && history.path("order").isArray()
+                    && !history.path("hasMore").asBoolean(false);
+            return new CTraderOrderLookup(List.copyOf(matches.values()), historyComplete);
+        } catch (CTraderAuthenticationException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new CTraderAuthenticationException("cTrader order lookup failed", exception);
+        }
+    }
+
+    private void collectMatches(JsonNode response, String clientOrderId, Map<String, CTraderFoundOrder> matches) {
+        for (JsonNode order : response.path("order")) {
+            if (!clientOrderId.equals(order.path("clientOrderId").asText(null))
+                    || order.path("closingOrder").asBoolean(false)) continue;
+            String orderId = order.path("orderId").asText("");
+            if (orderId.isBlank()) {
+                throw new CTraderAuthenticationException("cTrader matching order has no identity");
+            }
+            matches.put(orderId, new CTraderFoundOrder(orderId, order.path("orderStatus").asText("UNKNOWN")));
         }
     }
 
@@ -729,6 +777,11 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
             JsonNode tradeData = order.path("tradeData");
             BigDecimal rawQuantity = decimal(tradeData.path("volume"));
             BigDecimal rawFilled = decimal(order.path("executedVolume"));
+            // executedVolume is optional; only an order known not to be filled may omit it.
+            if (rawFilled == null && !order.has("executedVolume")
+                    && isUnfilledStatus(order.path("orderStatus"))) {
+                rawFilled = BigDecimal.ZERO;
+            }
             if (rawQuantity == null || rawFilled == null || !order.has("orderId")) {
                 reasons.add("ORDER_FACTS_UNAVAILABLE:" + order.path("orderId").asText());
                 continue;
@@ -736,7 +789,7 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
             BigDecimal quantity = rawQuantity.divide(BigDecimal.valueOf(100), MathContext.DECIMAL64);
             BigDecimal filled = rawFilled.divide(BigDecimal.valueOf(100), MathContext.DECIMAL64);
             orders.add(new CTraderReadOnlyObservation.Order(order.path("orderId").asText(),
-                    tradeData.path("clientOrderId").asText(null), order.path("orderStatus").asText("UNKNOWN"),
+                    order.path("clientOrderId").asText(null), order.path("orderStatus").asText("UNKNOWN"),
                     quantity, filled, instant(order.path("utcLastUpdateTimestamp"), started)));
         }
 
@@ -862,7 +915,8 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
     }
 
     private CTraderReadOnlyObservation.CollectionState<JsonNode> dealCollectionState(JsonNode response) {
-        if (!response.has("deal") || !response.path("deal").isArray()) {
+        // As for other repeated fields, an omitted list is an empty one.
+        if (response.has("deal") && !response.path("deal").isArray()) {
             return CTraderReadOnlyObservation.CollectionState.unavailable();
         }
         List<JsonNode> values = new ArrayList<>();
@@ -870,6 +924,14 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
         return response.path("hasMore").asBoolean(false)
                 ? CTraderReadOnlyObservation.CollectionState.truncated(values)
                 : CTraderReadOnlyObservation.CollectionState.available(values);
+    }
+
+    private boolean isUnfilledStatus(JsonNode status) {
+        return switch (status.asText("")) {
+            case "1", "3", "4", "5", "ORDER_STATUS_ACCEPTED", "ORDER_STATUS_REJECTED",
+                 "ORDER_STATUS_EXPIRED", "ORDER_STATUS_CANCELLED" -> true;
+            default -> false;
+        };
     }
 
     private String providerText(JsonNode node, String field) {
@@ -1053,6 +1115,7 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
         private final String externalAccountId;
         private final long overallDeadlineNanos;
         private final CTraderRequestSafetyGuard.RequestMetadata metadata;
+        private boolean emitting;
 
         private Session(String externalAccountId) {
             this(externalAccountId, Long.MAX_VALUE,
@@ -1086,6 +1149,37 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
             }
         }
 
+        /**
+         * Sends one state-changing request. Returns only an accepting execution event. Throws
+         * {@link CTraderOutcomeUnknownException} unless cTrader refused the request or nothing was sent.
+         */
+        private JsonNode mutate(int requestType, ObjectNode payload, long accountId) {
+            emitting = false;
+            JsonNode event;
+            try {
+                event = requireAccountResponse(request(requestType, EXECUTION_EVENT, payload), accountId);
+            } catch (RuntimeException exception) {
+                if (!emitting) throw exception;
+                if (exception instanceof CTraderAuthenticationException failure && isExplicitRefusal(failure)) {
+                    throw refused(failure.diagnostic().providerErrorCode(), failure);
+                }
+                throw new CTraderOutcomeUnknownException("cTrader mutation outcome is unknown", exception);
+            }
+            String errorCode = safeDiagnosticText(event.path("errorCode").asText(""));
+            String executionType = event.path("executionType").asText("");
+            if (errorCode != null && !AMBIGUOUS_ERROR_CODES.contains(errorCode)) throw refused(errorCode, null);
+            return switch (executionType) {
+                case "7", "ORDER_REJECTED" -> throw refused("ORDER_REJECTED", null);
+                case "2", "3", "11", "ORDER_ACCEPTED", "ORDER_FILLED", "ORDER_PARTIAL_FILL" -> {
+                    if (errorCode != null) {
+                        throw new CTraderOutcomeUnknownException("cTrader mutation outcome is ambiguous");
+                    }
+                    yield event;
+                }
+                default -> throw new CTraderOutcomeUnknownException("cTrader execution type is not conclusive");
+            };
+        }
+
         private JsonNode request(int requestType, int responseType, ObjectNode payload) {
             safety.reserveRequest(externalAccountId, metadata.withPayloadType(requestType));
             String clientMsgId = UUID.randomUUID().toString();
@@ -1099,6 +1193,7 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
             if (sendTimeoutNanos <= 0) {
                 throw new CTraderAuthenticationException("cTrader Open API synchronization timed out");
             }
+            emitting = true;
             socket.sendText(message.toString(), true)
                     .orTimeout(sendTimeoutNanos, TimeUnit.NANOSECONDS)
                     .join();
@@ -1174,8 +1269,25 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
 
         @Override
         public void close() {
-            socket.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
+            try {
+                socket.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
+            } catch (RuntimeException exception) {
+                // The answer was already read; a failed goodbye must not replace it.
+                log.debug("ctrader_session_close_failed reason={}", exception.getClass().getSimpleName());
+            }
         }
+    }
+
+    private static boolean isExplicitRefusal(CTraderAuthenticationException failure) {
+        var diagnostic = failure.diagnostic();
+        return diagnostic != null && diagnostic.providerErrorCode() != null
+                && !Integer.valueOf(ACCOUNT_DISCONNECT_EVENT).equals(diagnostic.responsePayloadType())
+                && !AMBIGUOUS_ERROR_CODES.contains(diagnostic.providerErrorCode());
+    }
+
+    private static CTraderAuthenticationException refused(String errorCode, CTraderAuthenticationException cause) {
+        return new CTraderAuthenticationException("CTRADER_REFUSED_" + errorCode, cause,
+                cause == null ? null : cause.diagnostic());
     }
 
     CTraderAuthenticationException providerFailure(int requestType, JsonNode response,

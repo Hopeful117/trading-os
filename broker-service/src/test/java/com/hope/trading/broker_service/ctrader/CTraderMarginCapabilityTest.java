@@ -64,4 +64,63 @@ class CTraderMarginCapabilityTest {
         assertThat(preview.sourceId()).isEqualTo("CTRADER:EXPECTED_MARGIN");
         verify(client).expectedMargin(any(), any(), any(), any(), any());
     }
+
+    @Test
+    void reusesAMarginOnlyForTheSameOrderWithinTheFreshnessLimit() {
+        Instant start = Instant.parse("2026-11-03T12:00:00Z");
+        var clock = mock(Clock.class);
+        when(clock.instant()).thenReturn(start);
+        UUID accountId = UUID.randomUUID();
+        UUID otherAccountId = UUID.randomUUID();
+        var connections = mock(BrokerConnectionRepository.class);
+        when(connections.findByBrokerAccountId(accountId)).thenReturn(Optional.of(bound(accountId, "9001", start)));
+        when(connections.findByBrokerAccountId(otherAccountId))
+                .thenReturn(Optional.of(bound(otherAccountId, "9002", start)));
+        var secrets = mock(SecretReader.class);
+        when(secrets.read(any())).thenAnswer(invocation -> new PlainSecret(
+                CTraderTokenCodec.encode(new CTraderToken("access", "refresh", start.plusSeconds(3600)))));
+        var client = mock(CTraderOpenApiClient.class);
+        when(client.expectedMargin(any(), any(), any(), any(), any())).thenAnswer(call ->
+                new CTraderOpenApiClient.CTraderExpectedMargin(call.getArgument(2), call.getArgument(3),
+                        BigDecimal.TEN, "USD", clock.instant().toEpochMilli(), clock.instant()));
+        var capability = new CTraderMarginCapability(connections, secrets, client,
+                new CTraderProperties("client", "secret", "redirect", "auth", "demo", "token",
+                        "wss://demo.ctraderapi.com:5035", 60), clock,
+                new CTraderRequestSafetyGuard(mock(JdbcTemplate.class),
+                        new com.hope.trading.broker_service.ctrader.config.CTraderSafetyProperties(
+                                false, 1000, 700, 800, java.time.Duration.ofMinutes(20),
+                                java.time.Duration.ofMinutes(30)), clock));
+
+        var first = capability.preview(request(accountId, "EUR/USD", Side.BUY, "1000"));
+        when(clock.instant()).thenReturn(start.plusSeconds(280));
+        assertThat(capability.preview(request(accountId, "EUR/USD", Side.BUY, "1000.0"))).isEqualTo(first);
+        verifyCalls(client, 1);
+
+        capability.preview(request(accountId, "GBP/USD", Side.BUY, "1000"));
+        capability.preview(request(accountId, "EUR/USD", Side.SELL, "1000"));
+        capability.preview(request(accountId, "EUR/USD", Side.BUY, "2000"));
+        capability.preview(request(otherAccountId, "EUR/USD", Side.BUY, "1000"));
+        verifyCalls(client, 5);
+
+        when(clock.instant()).thenReturn(start.plusSeconds(285));
+        assertThat(capability.preview(request(accountId, "EUR/USD", Side.BUY, "1000")).observedAt())
+                .isEqualTo(start.plusSeconds(285));
+        verifyCalls(client, 6);
+    }
+
+    private static void verifyCalls(CTraderOpenApiClient client, int count) {
+        verify(client, org.mockito.Mockito.times(count)).expectedMargin(any(), any(), any(), any(), any());
+    }
+
+    private static MarginPreviewRequest request(UUID accountId, String instrument, Side side, String quantity) {
+        return new MarginPreviewRequest(accountId, instrument, side, new BigDecimal(quantity),
+                new BigDecimal("1.1"), null);
+    }
+
+    private static BrokerConnection bound(UUID accountId, String externalAccountId, Instant now) {
+        var connection = BrokerConnection.create(accountId, UUID.randomUUID(), BrokerProviderId.CTRADER, now);
+        connection.authenticate(UUID.randomUUID(), now);
+        connection.bindExternalAccount(externalAccountId, "demo", now);
+        return connection;
+    }
 }

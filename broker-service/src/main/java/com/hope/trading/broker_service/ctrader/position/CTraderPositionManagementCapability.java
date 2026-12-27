@@ -9,6 +9,7 @@ import com.hope.trading.broker_service.connection.domain.BrokerPermission;
 import com.hope.trading.broker_service.connection.domain.BrokerProviderId;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderAuthenticationException;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderOpenApiClient;
+import com.hope.trading.broker_service.ctrader.authentication.CTraderOutcomeUnknownException;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderToken;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderTokenCodec;
 import com.hope.trading.broker_service.ctrader.config.CTraderProperties;
@@ -97,10 +98,10 @@ public final class CTraderPositionManagementCapability implements PositionManage
                                 position.instrument(), quantity, clientRequestId(request.idempotencyKey())));
                 return new CloseAcknowledged(response.externalOrderId(), response.correlationId());
             }
+        } catch (CTraderOutcomeUnknownException exception) {
+            return new CloseUnknown("CTRADER_CLOSE_OUTCOME_UNKNOWN");
         } catch (CTraderAuthenticationException exception) {
-            return uncertain(exception)
-                    ? new CloseUnknown("CTRADER_CLOSE_OUTCOME_UNKNOWN")
-                    : new CloseRejected(null, safeCode(exception));
+            return new CloseRejected(null, safeCode(exception));
         } catch (RuntimeException exception) {
             return new CloseUnknown("CTRADER_CLOSE_OUTCOME_UNKNOWN");
         }
@@ -221,13 +222,6 @@ public final class CTraderPositionManagementCapability implements PositionManage
 
     private String clientRequestId(String key) {
         return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString();
-    }
-
-    private boolean uncertain(CTraderAuthenticationException exception) {
-        String message = exception.getMessage() == null ? "" : exception.getMessage().toLowerCase(Locale.ROOT);
-        return message.contains("timeout") || message.contains("transport")
-                || message.contains("submission failed") || message.contains("response is invalid")
-                || message.contains("unavailable");
     }
 
     private String safeCode(CTraderAuthenticationException exception) {

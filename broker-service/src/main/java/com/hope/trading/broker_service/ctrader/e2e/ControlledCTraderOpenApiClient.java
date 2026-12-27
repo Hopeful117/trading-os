@@ -3,6 +3,7 @@ package com.hope.trading.broker_service.ctrader.e2e;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderOpenApiClient;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderToken;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderAuthenticationException;
+import com.hope.trading.broker_service.ctrader.authentication.CTraderOutcomeUnknownException;
 import com.hope.trading.broker_service.ctrader.synchronization.CTraderReadOnlyObservation;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Primary;
@@ -26,6 +27,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class ControlledCTraderOpenApiClient implements CTraderOpenApiClient {
     private final AtomicInteger submissions = new AtomicInteger();
     private final Map<String, String> orders = new ConcurrentHashMap<>();
+    /** Filled orders are no longer pending, so only the order lookup reports them. */
+    private final Map<String, String> filled = new ConcurrentHashMap<>();
     private final String outcome;
 
     public ControlledCTraderOpenApiClient(
@@ -57,7 +60,11 @@ public final class ControlledCTraderOpenApiClient implements CTraderOpenApiClien
     public CTraderOrderResponse submitOrder(CTraderToken token, CTraderOrderRequest request) {
         if (!"ACCEPT".equals(outcome)) {
             if ("TIMEOUT".equals(outcome)) {
-                throw new CTraderAuthenticationException("controlled broker timeout");
+                throw new CTraderOutcomeUnknownException("controlled broker timeout");
+            }
+            if ("FILLED_ANSWER_LOST".equals(outcome)) {
+                filled.put(request.clientOrderId(), "e2e-order-" + submissions.incrementAndGet());
+                throw new CTraderOutcomeUnknownException("controlled broker lost the answer of a filled order");
             }
             if ("UNKNOWN".equals(outcome)) {
                 throw new IllegalStateException("controlled broker unknown outcome");
@@ -80,6 +87,19 @@ public final class ControlledCTraderOpenApiClient implements CTraderOpenApiClien
         }
         return new CTraderExpectedMargin(instrument, side, quantity.multiply(new BigDecimal("1000")),
                 "USD", 1L, Instant.now());
+    }
+
+    @Override
+    public CTraderOrderLookup findOrders(CTraderToken token, String externalAccountId, String clientOrderId,
+                                         Instant from, Instant to) {
+        requireAccount(externalAccountId);
+        if (filled.containsKey(clientOrderId)) {
+            return new CTraderOrderLookup(List.of(new CTraderFoundOrder(filled.get(clientOrderId), "FILLED")), true);
+        }
+        if (orders.containsKey(clientOrderId)) {
+            return new CTraderOrderLookup(List.of(new CTraderFoundOrder(orders.get(clientOrderId), "ACCEPTED")), true);
+        }
+        return new CTraderOrderLookup(List.of(), true);
     }
 
     @Override

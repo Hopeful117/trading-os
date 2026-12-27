@@ -23,6 +23,9 @@ public final class CTraderPayloadTypes {
     public static final int NEW_ORDER_REQUEST = 2106;
     public static final int CLOSE_POSITION_REQUEST = 2110;
     public static final int EXECUTION_EVENT = 2126;
+    public static final int ORDER_ERROR_EVENT = 2132;
+    public static final int ORDER_LIST_REQUEST = 2175;
+    public static final int ORDER_LIST_RESPONSE = 2176;
     public static final int SYMBOL_BY_ID_REQUEST = 2116;
     public static final int SYMBOL_BY_ID_RESPONSE = 2117;
     public static final int SUBSCRIBE_SPOTS_REQUEST = 2127;

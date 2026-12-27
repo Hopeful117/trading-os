@@ -6,6 +6,7 @@ import com.hope.trading.broker_service.connection.domain.BrokerConnection;
 import com.hope.trading.broker_service.connection.domain.BrokerPermission;
 import com.hope.trading.broker_service.connection.domain.BrokerProviderId;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderOpenApiClient;
+import com.hope.trading.broker_service.ctrader.authentication.CTraderOutcomeUnknownException;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderAuthenticationException;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderRequestSafetyGuard;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderToken;
@@ -167,7 +168,7 @@ class CTraderPositionManagementCapabilityTest {
     void classifiesProviderFailuresAndInvalidScopesSafely() {
         givenConnectedConnection();
         givenObservation(position("42", "EURUSD", "2"));
-        when(client.closePosition(any(), any())).thenThrow(new CTraderAuthenticationException("transport timeout"));
+        when(client.closePosition(any(), any())).thenThrow(new CTraderOutcomeUnknownException("transport timeout"));
         var unknown = capability().executeClose(new BrokerModels.ExecuteCloseRequest(
                 ACCOUNT, "CTRADER|1001|42|EURUSD|2|" + NOW, BigDecimal.ONE, "close-key"));
         assertThat(unknown).isInstanceOf(BrokerModels.CloseUnknown.class)
