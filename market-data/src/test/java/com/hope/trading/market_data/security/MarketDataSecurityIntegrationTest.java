@@ -274,6 +274,26 @@ class MarketDataSecurityIntegrationTest {
                 .andExpect(status().isOk());
     }
 
+    @Test
+    void cTraderAuthorizationStatusRequiresServiceCredential() throws Exception {
+        mockMvc.perform(get("/api/v1/ctrader/authorization/00000000-0000-0000-0000-000000000001"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void serviceCredentialCanReachCTraderAuthorizationStatus() throws Exception {
+        // cTrader is disabled in this profile: 404 proves the request passed the security chain.
+        mockMvc.perform(get("/api/v1/ctrader/authorization/00000000-0000-0000-0000-000000000001")
+                        .header("X-Service-Authorization", "Bearer " + serviceToken()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void cTraderAuthorizationCallbackStaysReachableWithoutServiceCredential() throws Exception {
+        mockMvc.perform(get("/api/v1/ctrader/authorization/callback"))
+                .andExpect(status().isNotFound());
+    }
+
     private String serviceToken() {
         return serviceToken("trading-core");
     }
