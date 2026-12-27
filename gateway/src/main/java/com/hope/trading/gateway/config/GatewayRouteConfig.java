@@ -67,6 +67,10 @@ public class GatewayRouteConfig {
                          .path("/api/v1/agent/**")
                          .uri(uriFor.apply("trading-core", "lb://trading-core"))
                  )
+                .route("trade-plan-approvals", r -> r
+                        .path("/api/v1/trade-plan-approvals/**")
+                        .uri(uriFor.apply("trading-core", "lb://trading-core"))
+                )
                 .route("execution-authorizations", r -> r
                         .path("/api/v1/execution-authorizations/**")
                         .uri(uriFor.apply("trading-core", "lb://trading-core"))

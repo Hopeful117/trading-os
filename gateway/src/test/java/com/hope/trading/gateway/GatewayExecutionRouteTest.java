@@ -90,6 +90,20 @@ class GatewayExecutionRouteTest {
     }
 
     @Test
+    void tradePlanApprovalRouteDoesNotCatchTheAgentPath() {
+        Route route = route("trade-plan-approvals");
+        String id = "11111111-1111-1111-1111-111111111111";
+
+        assertThat(route).isNotNull();
+        assertThat(route.getUri()).isEqualTo(URI.create("lb://trading-core"));
+        assertThat(matches(route, HttpMethod.GET, "/api/v1/trade-plan-approvals/" + id)).isTrue();
+        assertThat(matches(route, HttpMethod.GET, "/api/v1/agent/trade-plan-approvals/" + id))
+                .as("agent requests must keep using the agent route").isFalse();
+        assertThat(matches(route("agent-business-read"), HttpMethod.GET,
+                "/api/v1/agent/trade-plan-approvals/" + id)).isTrue();
+    }
+
+    @Test
     void challengeCatalogRouteForwardsToTradingCore() {
         Route route = route("challenge-lifecycle");
 

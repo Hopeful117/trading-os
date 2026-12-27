@@ -163,6 +163,36 @@ class GatewayDownstreamRoutingIntegrationTest {
     }
 
     @Test
+    void tradePlanApprovalReviewAndDecisionsRouteToTradingCore() throws Exception {
+        String path = "/api/v1/trade-plan-approvals/" + UUID.randomUUID();
+
+        assertThat(send("GET", path).statusCode()).isEqualTo(200);
+        assertThat(send("POST", path + "/approve").statusCode()).isEqualTo(200);
+        assertThat(send("POST", path + "/reject").statusCode()).isEqualTo(200);
+
+        assertThat(tradingCoreRequests).containsExactly(
+                "GET " + path, "POST " + path + "/approve", "POST " + path + "/reject");
+        assertThat(tradingCoreAuthorizationHeaders).hasSize(3)
+                .allSatisfy(header -> assertThat(header).startsWith("Bearer "));
+        assertThat(intelligenceRequests).isEmpty();
+    }
+
+    @Test
+    void unauthenticatedTradePlanApprovalIsRejectedBeforeDownstreamRouting() throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create("http://127.0.0.1:" + gatewayPort
+                        + "/api/v1/trade-plan-approvals/" + UUID.randomUUID() + "/approve"))
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build();
+
+        HttpResponse<String> response = client.send(request,
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(response.statusCode()).isIn(401, 403);
+        assertThat(tradingCoreRequests).isEmpty();
+    }
+
+    @Test
     void humanAgentManagementRoutesToTradingCore() throws Exception {
         HttpResponse<String> response = send("GET", "/api/v1/agents");
 
