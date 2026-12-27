@@ -592,6 +592,46 @@ class JsonWebSocketCTraderOpenApiClientTest {
     }
 
     @Test
+    void executionContractReadsTheNumericDistanceUnitSentByTheProvider() throws Exception {
+        var points = client.executionContract(symbolWithDistance("1", 10));
+        assertThat(points.relativeStopLoss(new BigDecimal("1.06967"), new BigDecimal("1.0725"), "SELL"))
+                .isEqualTo(283L);
+        assertThat(points.relativeTakeProfit(new BigDecimal("1.06967"), new BigDecimal("1.0625"), "SELL"))
+                .isEqualTo(717L);
+        assertThatThrownBy(() -> points.relativeStopLoss(
+                new BigDecimal("1.06967"), new BigDecimal("1.06976"), "SELL"))
+                .hasMessage("CTRADER_BELOW_MIN_STOP_LOSS_DISTANCE");
+
+        var percentage = client.executionContract(symbolWithDistance("2", 100));
+        assertThatThrownBy(() -> percentage.relativeStopLoss(
+                new BigDecimal("1.06967"), new BigDecimal("1.0725"), "SELL"))
+                .hasMessage("CTRADER_BELOW_MIN_STOP_LOSS_DISTANCE");
+    }
+
+    @Test
+    void executionContractStillRefusesAnUnknownOrMissingDistanceUnit() throws Exception {
+        var unknown = client.executionContract(symbolWithDistance("3", 0));
+        assertThatThrownBy(() -> unknown.relativeStopLoss(
+                new BigDecimal("1.06967"), new BigDecimal("1.0725"), "SELL"))
+                .hasMessage("CTRADER_DISTANCE_UNIT_UNSUPPORTED");
+        var missing = client.executionContract(symbolWithDistance("null", 0));
+        assertThatThrownBy(() -> missing.relativeStopLoss(
+                new BigDecimal("1.06967"), new BigDecimal("1.0725"), "SELL"))
+                .hasMessage("CTRADER_DISTANCE_UNIT_UNAVAILABLE");
+    }
+
+    private JsonWebSocketCTraderOpenApiClient.ResolvedSymbol symbolWithDistance(
+            String unit, int distance) throws Exception {
+        return new JsonWebSocketCTraderOpenApiClient.ResolvedSymbol(1,
+                mapper.readTree("{\"symbolName\":\"EURUSD\"}"),
+                mapper.readTree("""
+                {"digits":5,"pipPosition":4,"lotSize":10000000,"minVolume":100000,
+                "maxVolume":10000000000,"stepVolume":100000,"slDistance":%d,"tpDistance":%d,
+                "distanceSetIn":%s}
+                """.formatted(distance, distance, unit)));
+    }
+
+    @Test
     void resolvesOneExactOrSeparatorNormalizedProviderSymbol() throws Exception {
         assertThat(client.selectListedSymbol(mapper.readTree(
                 "{\"symbol\":[{\"symbolId\":1,\"symbolName\":\"EURUSD\"}]}"), "eurusd")

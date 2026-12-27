@@ -120,10 +120,11 @@ public record CTraderExecutionInstrumentContract(
         if (distanceSetIn == null) {
             throw new IllegalArgumentException("CTRADER_DISTANCE_UNIT_UNAVAILABLE");
         }
+        // The JSON transport sends ProtoOASymbolDistanceType as its number.
         BigDecimal minimum = switch (distanceSetIn.toUpperCase(java.util.Locale.ROOT)) {
-            case "POINTS", "SYMBOL_DISTANCE_IN_POINTS" ->
+            case "1", "POINTS", "SYMBOL_DISTANCE_IN_POINTS" ->
                     BigDecimal.valueOf(minimumDistance).movePointLeft(digits);
-            case "PERCENTAGE", "SYMBOL_DISTANCE_IN_PERCENTAGE" ->
+            case "2", "PERCENTAGE", "SYMBOL_DISTANCE_IN_PERCENTAGE" ->
                     referencePrice.multiply(BigDecimal.valueOf(minimumDistance))
                             .movePointLeft(4);
             default -> throw new IllegalArgumentException("CTRADER_DISTANCE_UNIT_UNSUPPORTED");
