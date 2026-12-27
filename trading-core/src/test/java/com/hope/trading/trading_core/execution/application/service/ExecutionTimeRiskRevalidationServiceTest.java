@@ -214,8 +214,12 @@ class ExecutionTimeRiskRevalidationServiceTest {
         assertThat(outcome.reasonCode()).isEqualTo("CONTEXT_UNAVAILABLE");
     }
 
-    @Test
-    void completePaperT1RevalidationApprovesWithZeroBalancesIgnored() {
+    private ExecutionTimeRiskRevalidationService completePaperService(List<RiskFactsProvider.ClosedTrade> deals) {
+        return completePaperService(deals, new BigDecimal("10000"));
+    }
+
+    private ExecutionTimeRiskRevalidationService completePaperService(
+            List<RiskFactsProvider.ClosedTrade> deals, BigDecimal currentBalance) {
         RiskFactsProvider facts = mock(RiskFactsProvider.class);
         Account account = Account.builder().accountId(accountId).brokerAccountId(intent.brokerAccountId())
                 .user(com.hope.trading.trading_core.model.User.builder().userId(intent.initiatorId()).build())
@@ -234,10 +238,10 @@ class ExecutionTimeRiskRevalidationServiceTest {
         when(tradePlans.loadReady(tradePlanId, 1)).thenReturn(readyPlan());
          when(facts.load(any(), any(), any(), any(), any(), any())).thenReturn(new RiskFactsProvider.Snapshot(
                 intent.brokerAccountId(), 1, now, true, List.of(),
-                Map.of("USD", new BigDecimal("10000"), "ETH", BigDecimal.ZERO),
-                 new RiskFactsProvider.Account("USD", new BigDecimal("10000"), new BigDecimal("10000"), BigDecimal.ZERO, null,
-                         paperEquity()),
-                List.of(), List.of(), List.of(), "paper-facts"));
+                Map.of("USD", currentBalance, "ETH", BigDecimal.ZERO),
+                 new RiskFactsProvider.Account("USD", currentBalance, currentBalance, BigDecimal.ZERO, null,
+                         paperEquity(currentBalance)),
+                List.of(), deals, List.of(), "paper-facts"));
          when(market.value(any(), any(), any(), any())).thenAnswer(invocation -> {
             List<MarketValuationPort.Instrument> instruments = invocation.getArgument(2);
             List<MarketValuationPort.Asset> assets = invocation.getArgument(3);
@@ -274,9 +278,36 @@ class ExecutionTimeRiskRevalidationServiceTest {
         when(persistence.component(any(), any(), any(), any(), any())).thenReturn(1L);
         when(persistence.context(any(), any(), any())).thenReturn(1L);
 
-        ExecutionTimeRiskRevalidationService completeService = new ExecutionTimeRiskRevalidationService(
+        return new ExecutionTimeRiskRevalidationService(
                 accounts, brokerAccounts, tradePlans, facts, market, requiredMargins, persistence, clock,
                 transactionManager, lifecycle, new RiskProfileValidator());
+    }
+
+    @Test
+    void openingDealOfTheSameRiskDayDoesNotBlockTheNextExecution() {
+        var openingDeal = new RiskFactsProvider.ClosedTrade(
+                "deal-1", "EUR/USD", "USD", new BigDecimal("-0.03"), null, now);
+
+        var outcome = completePaperService(List.of(openingDeal)).evaluateAndPersist(intent, now);
+
+        assertThat(outcome.approved()).as("decision=%s reason=%s", outcome.decision(), outcome.reasonCode()).isTrue();
+    }
+
+    @Test
+    void lossRealizedEarlierInTheRiskDayStillRejectsTheNextExecution() {
+        var closingDeal = new RiskFactsProvider.ClosedTrade(
+                "deal-2", "EUR/USD", "USD", new BigDecimal("-0.03"), new BigDecimal("-1500"), now);
+
+        var outcome = completePaperService(List.of(closingDeal), new BigDecimal("8500"))
+                .evaluateAndPersist(intent, now);
+
+        assertThat(outcome.approved()).isFalse();
+        assertThat(outcome.decision()).isEqualTo(com.hope.trading.risk.domain.RiskTypes.RiskDecision.REJECTED);
+    }
+
+    @Test
+    void completePaperT1RevalidationApprovesWithZeroBalancesIgnored() {
+        ExecutionTimeRiskRevalidationService completeService = completePaperService(List.of());
 
         ExecutionTimeRiskRevalidationService.T1Outcome outcome = completeService.evaluateAndPersist(intent, now);
 
@@ -475,7 +506,11 @@ class ExecutionTimeRiskRevalidationServiceTest {
     }
 
     private RiskFactsProvider.EquityFact paperEquity() {
-        return new RiskFactsProvider.EquityFact(new BigDecimal("10000"), "USD",
+        return paperEquity(new BigDecimal("10000"));
+    }
+
+    private RiskFactsProvider.EquityFact paperEquity(BigDecimal equity) {
+        return new RiskFactsProvider.EquityFact(equity, "USD",
                 com.hope.trading.trading_core.risk.application.port.RiskFactRequirements.EquityProvenance.BROKER_DERIVED,
                 "AVAILABLE", now, now, true, true, true, "PAPER_ACCOUNT_STATE", "PAPER_MARK_TO_MARKET", List.of());
     }

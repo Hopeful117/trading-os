@@ -284,7 +284,9 @@ public class ExecutionTimeRiskRevalidationService {
         Optional<Money> accountStartingBalance = Optional.ofNullable(startingBalance)
                 .map(value -> new Money(positiveOrZero(value, "BROKER_STARTING_BALANCE_INVALID")
                         .multiply(accountRate), currency));
-        ClosedPnl dailyClosed = closedPnl(brokerSnapshot, currency, riskDay);
+        ClosedPnl dailyClosed = requirements.closedDeals()
+                ? closedPnl(brokerSnapshot, currency, riskDay)
+                : new ClosedPnl(Optional.empty(), List.of());
         Optional<BigDecimal> dailyClosedPnl = dailyClosed.amount();
 
         List<PositionSnapshot> positions = positions(brokerSnapshot.positions(), current, currency, accountRate,
@@ -515,8 +517,9 @@ public class ExecutionTimeRiskRevalidationService {
             String reason = structuralFailure == null ? "BROKER_RISK_INTERVAL_INVALID" : structuralFailure;
             throw unavailable(reason);
         }
-        if (snapshot.closedTrades().stream().anyMatch(t -> t == null || t.closedAt() == null
-                || !riskDay.contains(t.closedAt()) || t.closedAt().isAfter(snapshot.observedAt()))
+        if (requirements.closedDeals() && snapshot.closedTrades().stream().anyMatch(t -> t == null
+                || t.closedAt() == null || !riskDay.contains(t.closedAt())
+                || t.closedAt().isAfter(snapshot.observedAt()))
                 || snapshot.ledgerEntries().stream().anyMatch(e -> e == null || e.occurredAt() == null
                 || !riskDay.contains(e.occurredAt()) || e.occurredAt().isAfter(snapshot.observedAt()))) {
             throw unavailable("BROKER_RISK_INTERVAL_INVALID");
