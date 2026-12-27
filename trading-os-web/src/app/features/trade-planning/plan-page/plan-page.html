@@ -89,17 +89,22 @@
           <section class="facts-grid">
             <div class="fact">
               <span class="label">Entry price</span>
-              <span class="value">{{ view.plan.entryPrice | number: '1.2-2' }}</span>
+              <span class="value">
+                <ng-container
+                  [ngTemplateOutlet]="entryPrice"
+                  [ngTemplateOutletContext]="{ $implicit: view.plan }"
+                />
+              </span>
             </div>
             <div class="fact">
               <span class="label">Stop loss</span>
-              <span class="value loss">{{ view.plan.stopLoss | number: '1.2-2' }}</span>
+              <span class="value loss">{{ view.plan.stopLoss | number: priceFormat }}</span>
             </div>
             <div class="fact">
               <span class="label">Take profits</span>
               <span class="value">
                 @for (tp of view.plan.takeProfits; track $index) {
-                  {{ tp | number: '1.2-2'
+                  {{ tp | number: priceFormat
                   }}{{ $index < view.plan.takeProfits.length - 1 ? ', ' : '' }}
                 }
               </span>
@@ -211,8 +216,7 @@
               <div>
                 <h2>Market context</h2>
                 <p>
-                  {{ view.market?.symbol }} ·
-                  {{ view.market?.productType === 'LINEAR_PERPETUAL' ? 'Futures' : 'Spot' }} ·
+                  {{ view.market?.symbol }} · {{ productTypeLabel(view.market?.productType) }} ·
                   {{ view.market?.marketState?.tradingStatus }}
                 </p>
               </div>
@@ -311,17 +315,22 @@
           <section class="facts-grid">
             <div class="fact">
               <span class="label">Entry price</span>
-              <span class="value">{{ view.plan.entryPrice | number: '1.2-2' }}</span>
+              <span class="value">
+                <ng-container
+                  [ngTemplateOutlet]="entryPrice"
+                  [ngTemplateOutletContext]="{ $implicit: view.plan }"
+                />
+              </span>
             </div>
             <div class="fact">
               <span class="label">Stop loss</span>
-              <span class="value loss">{{ view.plan.stopLoss | number: '1.2-2' }}</span>
+              <span class="value loss">{{ view.plan.stopLoss | number: priceFormat }}</span>
             </div>
             <div class="fact">
               <span class="label">Take profits</span>
               <span class="value">
                 @for (tp of view.plan.takeProfits; track $index) {
-                  {{ tp | number: '1.2-2'
+                  {{ tp | number: priceFormat
                   }}{{ $index < view.plan.takeProfits.length - 1 ? ', ' : '' }}
                 }
               </span>
@@ -389,6 +398,11 @@
               </p>
             </div>
           </header>
+
+          <ng-container
+            [ngTemplateOutlet]="orderReadback"
+            [ngTemplateOutletContext]="{ $implicit: view.plan }"
+          />
 
           <section class="risk-summary">
             <h2>Risk evaluation</h2>
@@ -459,6 +473,11 @@
               </p>
             </div>
           </header>
+
+          <ng-container
+            [ngTemplateOutlet]="orderReadback"
+            [ngTemplateOutletContext]="{ $implicit: view.plan }"
+          />
 
           <section class="risk-summary">
             <h2>Existing execution intent</h2>
@@ -607,7 +626,7 @@
                   <div class="fact">
                     <span class="label">Average price</span>
                     <span class="value">{{
-                      view.execution.averageFillPrice | number: '1.2-2'
+                      view.execution.averageFillPrice | number: priceFormat
                     }}</span>
                   </div>
                 }
@@ -804,3 +823,56 @@
     }
   }
 </div>
+
+<ng-template #entryPrice let-plan>
+  @if (plan.entryType === 'MARKET') {
+    At market
+  } @else {
+    {{ plan.entryPrice === null ? 'Unavailable' : (plan.entryPrice | number: priceFormat) }}
+  }
+</ng-template>
+
+<ng-template #orderReadback let-plan>
+  <section class="order-readback" data-testid="order-readback">
+    <h2>Order to send</h2>
+    <div class="facts-grid">
+      <div class="fact">
+        <span class="label">Order type</span>
+        <span class="value">{{ plan.entryType }}</span>
+      </div>
+      <div class="fact">
+        <span class="label">Quantity</span>
+        <span class="value">{{ plan.quantity | number: '1.0-10' }}</span>
+      </div>
+      <div class="fact">
+        <span class="label">Entry price</span>
+        <span class="value">
+          <ng-container
+            [ngTemplateOutlet]="entryPrice"
+            [ngTemplateOutletContext]="{ $implicit: plan }"
+          />
+        </span>
+      </div>
+      <div class="fact">
+        <span class="label">Stop loss</span>
+        <span class="value loss">{{ plan.stopLoss | number: priceFormat }}</span>
+      </div>
+      <div class="fact">
+        <span class="label">Take profits</span>
+        <span class="value">
+          @for (tp of plan.takeProfits; track $index) {
+            {{ tp | number: priceFormat }}{{ $index < plan.takeProfits.length - 1 ? ', ' : '' }}
+          }
+        </span>
+      </div>
+      <div class="fact">
+        <span class="label">Account</span>
+        <span class="value">{{ plan.tradingAccountId }}</span>
+      </div>
+      <div class="fact">
+        <span class="label">Expires</span>
+        <span class="value">{{ plan.expiresAt | date: 'MMM d, HH:mm' }}</span>
+      </div>
+    </div>
+  </section>
+</ng-template>

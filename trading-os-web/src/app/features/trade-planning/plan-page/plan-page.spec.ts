@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Observable, of, throwError } from 'rxjs';
+import { map, Observable, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { RiskDecisionResponse, TradePlanResponse } from '../../../core/models/trade-plan.model';
@@ -260,6 +260,128 @@ describe('PlanPage', () => {
       fixture.nativeElement.querySelector('[data-testid="execution-ready-state"]'),
     ).toBeTruthy();
     expect(fixture.nativeElement.querySelector('[data-testid="execute-button"]')).toBeTruthy();
+  });
+
+  const eurUsdPlan = (status: string, version = 1): TradePlanResponse => ({
+    ...fakePlan(status, version),
+    instrument: 'EUR/USD',
+    entryPrice: null,
+    stopLoss: 1.17432,
+    takeProfits: [1.18125, 1.18567],
+    quantity: 1000,
+    tradingAccountId: 'ftmo-account',
+  });
+
+  const useEurUsdCfdMarket = () =>
+    TestBed.overrideProvider(MarketService, {
+      useValue: {
+        ...marketServiceMock,
+        findAll: () =>
+          marketServiceMock
+            .findAll()
+            .pipe(map(([market]) => [{ ...market, symbol: 'EUR/USD', productType: 'CFD' }])),
+      },
+    });
+
+  const readback = () =>
+    Array.from<Element>(
+      fixture.nativeElement.querySelectorAll('[data-testid="order-readback"] .fact'),
+    ).map((fact) =>
+      Array.from(fact.children)
+        .map((child) => child.textContent?.replace(/\s+/g, ' ').trim())
+        .join(': '),
+    );
+
+  it('reads the complete order back with exact prices before Execute Trade', () => {
+    configureMocks(of(eurUsdPlan('ACCEPTED')));
+    fixture = TestBed.createComponent(PlanPage);
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('[data-testid="evaluate-risk-button"]').click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[data-testid="execute-button"]')).toBeTruthy();
+    expect(readback()).toEqual([
+      'Order type: MARKET',
+      'Quantity: 1,000',
+      'Entry price: At market',
+      'Stop loss: 1.17432',
+      'Take profits: 1.18125, 1.18567',
+      'Account: ftmo-account',
+      expect.stringContaining('Expires: Jan'),
+    ]);
+  });
+
+  it('reads the order back before continuing an authorized execution', () => {
+    configureMocks(of(eurUsdPlan('READY_TO_EXECUTE', 4)));
+    TestBed.overrideProvider(ExecutionService, {
+      useValue: {
+        list: () =>
+          of([{ id: 'exec-1', tradePlanId: 'tp-1', tradePlanVersion: 4, status: 'CREATED' }]),
+        getExecution: () => of({ id: 'exec-1', status: 'CREATED' }),
+      },
+    });
+    fixture = TestBed.createComponent(PlanPage);
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="resume-authorized-execution-button"]'),
+    ).toBeTruthy();
+    expect(readback()).toContain('Stop loss: 1.17432');
+  });
+
+  it.each([
+    ['PROPOSED', 'proposal-state'],
+    ['ACCEPTED', 'accepted-state'],
+  ])('keeps every entered price decimal on a %s plan', (status, testId) => {
+    configureMocks(of(eurUsdPlan(status)));
+    useEurUsdCfdMarket();
+    fixture = TestBed.createComponent(PlanPage);
+    fixture.detectChanges();
+    const text = fixture.nativeElement.querySelector(`[data-testid="${testId}"]`).textContent;
+
+    expect(text).toContain('1.17432');
+    expect(text).toContain('1.18125');
+    expect(text).toContain('At market');
+  });
+
+  it('shows the exact entry price of a limit plan', () => {
+    configureMocks(of({ ...eurUsdPlan('ACCEPTED'), entryType: 'LIMIT', entryPrice: 1.17654 }));
+    fixture = TestBed.createComponent(PlanPage);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('1.17654');
+    expect(fixture.nativeElement.textContent).not.toContain('At market');
+  });
+
+  it('keeps the average fill price exact', () => {
+    configureMocks(of(eurUsdPlan('EXECUTED')));
+    const execution = {
+      id: 'exec-1',
+      tradePlanId: 'tp-1',
+      tradePlanVersion: 1,
+      status: 'COMPLETED',
+      filledQuantity: 1000,
+      averageFillPrice: 1.17651,
+      totalFees: null,
+    };
+    TestBed.overrideProvider(ExecutionService, {
+      useValue: { list: () => of([execution]), getExecution: () => of(execution) },
+    });
+    fixture = TestBed.createComponent(PlanPage);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('1.17651');
+  });
+
+  it('labels a CFD market as CFD', () => {
+    configureMocks(of(eurUsdPlan('PROPOSED')));
+    useEurUsdCfdMarket();
+    fixture = TestBed.createComponent(PlanPage);
+    fixture.detectChanges();
+    const context = fixture.nativeElement.querySelector('[data-testid="market-context"]');
+
+    expect(context.textContent).toContain('CFD');
+    expect(context.textContent).not.toContain('Spot');
   });
 
   it('accepts before evaluating risk and uses the accepted plan version', () => {
