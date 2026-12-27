@@ -1,4 +1,5 @@
 import { AsyncPipe, CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { RouterLink } from '@angular/router';
@@ -141,14 +142,14 @@ export class Positions {
                 closeResults: this.closeResultStates(selectedAccountId),
               };
             }),
-            catchError(() =>
+            catchError((error: unknown) =>
               of({
                 accountsState,
                 selectedAccountId,
                 accountSelectionError,
                 positions: this.lastPositionsByAccount.get(selectedAccountId) ?? [],
                 positionsLoading: false,
-                positionsError: 'Les données des positions sont temporairement indisponibles.',
+                positionsError: this.positionsErrorMessage(error),
                 closeStates: this.closeStates,
                 closeResults: this.closeResultStates(selectedAccountId),
               }),
@@ -266,6 +267,17 @@ export class Positions {
         // Keep current state on error
       },
     });
+  }
+
+  private positionsErrorMessage(error: unknown): string {
+    return error instanceof HttpErrorResponse && error.error === 'POSITION_SNAPSHOT_TOO_OLD'
+      ? 'La dernière synchronisation est trop ancienne pour confirmer qu’aucune position n’est ouverte. Synchronisez le compte ou vérifiez dans cTrader.'
+      : 'Les données des positions sont temporairement indisponibles.';
+  }
+
+  /** cTrader positions come from the last synchronization and are closed in cTrader. */
+  isCTrader(position: OpenPositionDashboardView): boolean {
+    return position.provider === 'CTRADER';
   }
 
   pnlClass(value: number | null): string {
