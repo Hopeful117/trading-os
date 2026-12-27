@@ -2,6 +2,7 @@ package com.hope.trading.trading_core.dashboard.integration;
 
 import com.hope.trading.trading_core.broker.dto.BrokerAccountDto;
 import com.hope.trading.trading_core.broker.dto.BrokerAccountSnapshotV2Dto;
+import com.hope.trading.trading_core.broker.dto.BrokerPositionPnlSnapshotV2Dto;
 import com.hope.trading.trading_core.broker.dto.BrokerPositionSnapshotV2Dto;
 import com.hope.trading.trading_core.dto.Position;
 import com.hope.trading.trading_core.helper.TradeType;
@@ -12,6 +13,7 @@ import java.math.MathContext;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @Component
 public class BrokerDashboardMapper {
@@ -54,6 +56,24 @@ public class BrokerDashboardMapper {
                 equity, complete && equity != null, positions,
                 snapshot.observedAt(), PositionPnlTreatment.ADDITIVE
         );
+    }
+
+    /**
+     * Positions of a stored snapshot. The snapshot carries neither the opening time nor the take profit,
+     * so both stay unknown.
+     */
+    public List<PositionFact> toPositionFacts(BrokerAccountSnapshotV2Dto snapshot) {
+        return snapshot.positions().stream().map(position -> {
+            PositionFact fact = toPositionFact(position);
+            BigDecimal netPnl = snapshot.positionPnls().stream()
+                    .filter(pnl -> position.brokerPositionReference().equals(pnl.brokerPositionReference()))
+                    .map(BrokerPositionPnlSnapshotV2Dto::netUnrealizedPnl)
+                    .filter(Objects::nonNull)
+                    .findFirst().orElse(null);
+            return new PositionFact(fact.positionId(), fact.symbol(), fact.side(), fact.quantity(),
+                    fact.entryPrice(), fact.stopLoss(), null, netPnl, fact.margin(), null,
+                    null, snapshot.observedAt());
+        }).toList();
     }
 
     private PositionFact toPositionFact(BrokerPositionSnapshotV2Dto position) {

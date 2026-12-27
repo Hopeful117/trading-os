@@ -140,6 +140,8 @@
                 <span class="protection-value">
                   @if (position.takeProfit !== null) {
                     {{ position.takeProfit | number: '1.2-8' }}
+                  } @else if (isCTrader(position)) {
+                    Non connu, à vérifier dans cTrader
                   } @else {
                     —
                   }
@@ -168,6 +170,8 @@
                   {{ position.riskAmount | currency: position.quoteAsset ?? undefined }}
                   @if (position.riskPercentage !== null) {
                     · {{ position.riskPercentage | number: '1.2-2' }} %
+                  } @else if (isCTrader(position)) {
+                    · part du capital indisponible
                   } @else {
                     · conversion compte indisponible
                   }
@@ -180,6 +184,13 @@
                   {{ position.openedAt ? (position.openedAt | date: 'short') : '—' }}
                 </span>
               </div>
+
+              @if (position.observedAt) {
+                <div class="detail" data-testid="position-observed-at">
+                  <span class="detail-label">Position observée</span>
+                  <span class="detail-value">{{ position.observedAt | date: 'short' }}</span>
+                </div>
+              }
 
               <div class="detail">
                 <span class="detail-label">Prix à</span>
@@ -200,7 +211,11 @@
               >
                 Comprendre la position
               </a>
-              @if (position.source === 'BROKER' || position.source === 'TRADING_CORE') {
+              @if (isCTrader(position)) {
+                <p class="close-elsewhere" data-testid="ctrader-close-notice">
+                  Position lue lors de la dernière synchronisation. Fermez-la dans cTrader.
+                </p>
+              } @else if (position.source === 'BROKER' || position.source === 'TRADING_CORE') {
                 @if (!getCloseState(position.positionId, position.accountId).showConfirmation) {
                   <button
                     class="btn-close-exposure"
