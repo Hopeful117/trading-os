@@ -443,10 +443,12 @@ class PaperCfdDeterministicLifecycleIntegrationTest {
         riskPersistence.assignProfile(accountId, PAPER_STANDARD_PROFILE, "1.0.0", NOW.minusSeconds(30),
                 "STORY_0192");
 
-        when(contracts.resolve("EUR/USD")).thenReturn(new InstrumentFinancialContract("EUR/USD",
+        var contract = new InstrumentFinancialContract("EUR/USD",
                 InstrumentProductType.CFD, new CurrencyCode("EUR"), new CurrencyCode("USD"),
                 QuantityUnit.UNDERLYING_UNITS, BigDecimal.ONE, 5, 0, BigDecimal.ONE, BigDecimal.ONE,
-                new FinancialContractProvenance("story-0192", 1L, NOW.minusSeconds(30))));
+                new FinancialContractProvenance("story-0192", 1L, NOW.minusSeconds(30)));
+        when(contracts.resolve("EUR/USD")).thenReturn(contract);
+        when(contracts.resolve(eq("EUR/USD"), any(), eq(InstrumentProductType.CFD))).thenReturn(contract);
         when(riskFacts.load(any(), any(), any(), any(), any(), any())).thenReturn(new RiskFactsProvider.Snapshot(
                 brokerAccountId, 1, NOW, true, List.of(), Map.of("USD", decimal("10000")),
                 new RiskFactsProvider.Account("USD", decimal("100000"), decimal("100000"), BigDecimal.ZERO,
