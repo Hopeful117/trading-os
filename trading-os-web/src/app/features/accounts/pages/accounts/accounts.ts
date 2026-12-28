@@ -3,6 +3,7 @@ import { Component, signal } from '@angular/core';
 import { AccountService } from '../../../../core/services/account.service';
 import { Account, AutomaticSynchronizationStatus } from '../../../../core/models/account.model';
 import { AccountCard } from '../../components/account-card/account-card';
+import { AccountRiskPolicy } from '../../components/account-risk-policy/account-risk-policy';
 import {
   catchError,
   combineLatest,
@@ -52,7 +53,7 @@ export type ConnectionFeedback =
 
 @Component({
   selector: 'app-accounts',
-  imports: [AccountCard, AsyncPipe, DatePipe, ReactiveFormsModule],
+  imports: [AccountCard, AccountRiskPolicy, AsyncPipe, DatePipe, ReactiveFormsModule],
   templateUrl: './accounts.html',
   styleUrl: './accounts.scss',
 })

@@ -158,6 +158,22 @@ public class RiskPersistence {
         entityManager.flush();
     }
 
+    /** The caller keeps the trace of the previous policy and holds the lock of the broker account. */
+    @Transactional
+    public void replaceAssignedProfile(UUID accountId, UUID profileId, String semanticVersion,
+                                       Instant assignedAt, String provenance) {
+        AccountRiskProfileAssignmentEntity value =
+                entityManager.find(AccountRiskProfileAssignmentEntity.class, accountId);
+        if (value == null) {
+            throw new IllegalStateException("Account has no assigned risk profile");
+        }
+        value.profileId = profileId;
+        value.profileSemanticVersion = semanticVersion;
+        value.assignedAt = assignedAt;
+        value.provenance = provenance;
+        entityManager.flush();
+    }
+
     private Profile profile(RiskProfileEntity profile, Instant assignedAt, String assignmentProvenance) {
         List<ProfileRule> rules = entityManager.createQuery(
                         "select r from RiskProfileRuleEntity r where r.profileId=:id and r.profileSemanticVersion=:version",

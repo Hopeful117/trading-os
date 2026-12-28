@@ -115,6 +115,12 @@ public class BrokerAccount {
         this.updatedAt = synchronizedAt;
     }
 
+    public void changeRiskProfile(UUID profileId, String semanticVersion, Instant now) {
+        this.riskProfileId = Objects.requireNonNull(profileId, "risk profile is required");
+        this.riskProfileSemanticVersion = Objects.requireNonNull(semanticVersion, "risk profile version is required");
+        this.updatedAt = Objects.requireNonNull(now, "now is required");
+    }
+
     public void markInvalidCredentials(Instant now) {
         transitionTo(BrokerConnectionStatus.INVALID_CREDENTIALS, now);
     }

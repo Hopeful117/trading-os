@@ -14,7 +14,11 @@ import {
   CTRADER_PROVIDER_REGISTRATION_REFERENCE,
   KRAKEN_PROVIDER_REGISTRATION_REFERENCE,
 } from '../models/broker-account.model';
-import { RiskProfileCatalogEntry } from '../models/risk-profile.model';
+import {
+  AccountRiskPolicyView,
+  RiskPolicyReference,
+  RiskProfileCatalogEntry,
+} from '../models/risk-profile.model';
 
 @Injectable({ providedIn: 'root' })
 export class BrokerAccountService {
@@ -49,6 +53,24 @@ export class BrokerAccountService {
   eligibleRiskProfiles(): Observable<RiskProfileCatalogEntry[]> {
     return this.http.get<RiskProfileCatalogEntry[]>(
       `${environment.gatewayUrl}v1/risk-profiles/eligible`,
+    );
+  }
+
+  accountRiskPolicy(brokerAccountId: string): Observable<AccountRiskPolicyView> {
+    return this.http.get<AccountRiskPolicyView>(`${this.baseUrl}/${brokerAccountId}/risk-policy`);
+  }
+
+  changeAccountRiskPolicy(
+    brokerAccountId: string,
+    change: {
+      expectedCurrent: RiskPolicyReference;
+      newPolicy: RiskPolicyReference;
+      reason: string;
+    },
+  ): Observable<AccountRiskPolicyView> {
+    return this.http.post<AccountRiskPolicyView>(
+      `${this.baseUrl}/${brokerAccountId}/risk-policy/changes`,
+      { ...change, confirmed: true },
     );
   }
 

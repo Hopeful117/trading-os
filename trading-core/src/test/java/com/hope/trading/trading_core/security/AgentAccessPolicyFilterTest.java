@@ -67,6 +67,17 @@ class AgentAccessPolicyFilterTest {
         SecurityContextHolder.clearContext();
     }
 
+    @Test
+    void refusesTheRiskPolicyOfAnAccount() throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(agentAuthentication());
+        String policy = "/broker-accounts/" + UUID.randomUUID() + "/risk-policy";
+
+        assertThat(statusOf("GET", "/api/v1" + policy)).isEqualTo(403);
+        assertThat(statusOf("POST", "/api/v1" + policy + "/changes")).isEqualTo(403);
+        assertThat(statusOf("POST", "/api/v1/agent" + policy + "/changes")).isEqualTo(403);
+        SecurityContextHolder.clearContext();
+    }
+
     private int statusOf(String method, String path) throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
         filter.doFilter(new MockHttpServletRequest(method, path), response, mock(FilterChain.class));

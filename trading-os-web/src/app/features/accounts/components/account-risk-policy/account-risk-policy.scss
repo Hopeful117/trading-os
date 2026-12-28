@@ -1,0 +1,95 @@
+.risk-policy {
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 0.5rem;
+  color: #cbd5e1;
+  font-size: 0.85rem;
+}
+
+h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.95rem;
+}
+
+ul {
+  margin: 0.35rem 0 0.75rem;
+  padding-left: 1.1rem;
+}
+
+form,
+label {
+  display: grid;
+  gap: 0.4rem;
+}
+
+form {
+  gap: 0.75rem;
+}
+
+input,
+select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.5rem;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 0.4rem;
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.3rem 0.4rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+  font-weight: 400;
+  text-align: left;
+}
+
+.changed td {
+  color: #bae6fd;
+  font-weight: 600;
+}
+
+.note {
+  margin: 0;
+  color: #94a3b8;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.secondary-button {
+  padding: 0.4rem 0.7rem;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  border-radius: 0.4rem;
+  background: transparent;
+  color: #bae6fd;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.secondary-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.message.success {
+  color: #86efac;
+}
+
+.message.error {
+  color: #fca5a5;
+}
+
+details {
+  margin-top: 0.75rem;
+}

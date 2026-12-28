@@ -1,0 +1,132 @@
+@if (state | async; as state) {
+  <section class="risk-policy" data-testid="account-risk-policy">
+    <h3>Politique de risque</h3>
+    @if (state.view; as view) {
+      <p>
+        <strong data-testid="current-risk-policy"
+          >{{ view.current.policyId }} v{{ view.current.semanticVersion }}</strong
+        >
+      </p>
+
+      @if (!editing()) {
+        <ul data-testid="current-risk-limits">
+          @for (rule of rules; track rule.ruleId) {
+            <li>
+              {{ rule.label }} :
+              {{ (limit(view.current, rule.ruleId) | percent: '1.0-2') ?? 'aucune limite' }}
+            </li>
+          }
+        </ul>
+        <button
+          type="button"
+          class="secondary-button"
+          data-testid="change-risk-policy-button"
+          (click)="edit()"
+        >
+          Changer la politique
+        </button>
+      } @else {
+        <form [formGroup]="form" autocomplete="off">
+          <label>
+            Nouvelle politique
+            <select formControlName="policy" data-testid="new-risk-policy-select">
+              <option value="">Sélectionner une politique</option>
+              @for (policy of policies | async; track key(policy)) {
+                @if (key(policy) !== key(view.current)) {
+                  <option [value]="key(policy)">
+                    {{ policy.policyId }} v{{ policy.semanticVersion }}
+                  </option>
+                }
+              }
+            </select>
+          </label>
+          @if ((policies | async) === null) {
+            <p class="message error" role="alert">
+              Les politiques disponibles n’ont pas pu être lues.
+            </p>
+          }
+          @let next = selected | async;
+          @if (next) {
+            <table data-testid="risk-policy-comparison">
+              <thead>
+                <tr>
+                  <th scope="col">Limite</th>
+                  <th scope="col">Actuelle</th>
+                  <th scope="col">Nouvelle</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (rule of rules; track rule.ruleId) {
+                  <tr
+                    [class.changed]="limit(view.current, rule.ruleId) !== limit(next, rule.ruleId)"
+                  >
+                    <th scope="row">{{ rule.label }}</th>
+                    <td>{{ (limit(view.current, rule.ruleId) | percent: '1.0-2') ?? 'aucune' }}</td>
+                    <td>{{ (limit(next, rule.ruleId) | percent: '1.0-2') ?? 'aucune' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+          <label>
+            Raison du changement
+            <input
+              formControlName="reason"
+              maxlength="500"
+              autocomplete="off"
+              data-testid="risk-policy-reason"
+            />
+          </label>
+          <p class="note">
+            La nouvelle politique s’applique dès la prochaine évaluation du risque. Les résultats
+            passés ne changent pas et aucun ordre n’est envoyé.
+          </p>
+          <div class="actions">
+            <button
+              type="button"
+              class="secondary-button"
+              data-testid="confirm-risk-policy-button"
+              [disabled]="saving() || form.invalid || !next"
+              (click)="next && confirm(view.current, next)"
+            >
+              {{ saving() ? 'Changement…' : 'Confirmer le changement' }}
+            </button>
+            <button type="button" class="secondary-button" [disabled]="saving()" (click)="cancel()">
+              Annuler
+            </button>
+          </div>
+        </form>
+      }
+
+      @if (view.changes.length > 0) {
+        <details data-testid="risk-policy-history">
+          <summary>Historique ({{ view.changes.length }})</summary>
+          <ul>
+            @for (change of view.changes; track change.id) {
+              <li>
+                {{ change.changedAt | date: 'dd/MM/yyyy HH:mm' }}, {{ change.changedBy }} :
+                {{ change.previous.policyId }} v{{ change.previous.semanticVersion }} remplacée par
+                {{ change.next.policyId }} v{{ change.next.semanticVersion }}. {{ change.reason }}
+              </li>
+            }
+          </ul>
+        </details>
+      }
+    } @else if (state.error) {
+      <p class="message error" data-testid="risk-policy-error" role="alert">
+        La politique de risque de ce compte n’a pas pu être lue.
+      </p>
+    }
+    @if (feedback(); as result) {
+      <p
+        class="message"
+        [class.success]="result.kind === 'success'"
+        [class.error]="result.kind === 'error'"
+        data-testid="risk-policy-feedback"
+        role="status"
+      >
+        {{ result.message }}
+      </p>
+    }
+  </section>
+}
