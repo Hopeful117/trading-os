@@ -40,6 +40,12 @@ public class AgentPlanPreparationEntity {
     private BigDecimal referencePrice;
     @Column(nullable = false, updatable = false, precision = 38, scale = 18)
     private BigDecimal monetaryRisk;
+    /** The amount the trader accepts to lose, when the request gave one instead of a quantity (ADR-106). */
+    @Column(updatable = false, precision = 38, scale = 18)
+    private BigDecimal riskAmount;
+    /** Empty for a preparation older than ADR-106: its quantity is the one of the request. */
+    @Column(updatable = false, precision = 38, scale = 18)
+    private BigDecimal quantity;
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private Status status;
@@ -54,7 +60,8 @@ public class AgentPlanPreparationEntity {
 
     AgentPlanPreparationEntity(UUID id, UUID expectedPlanId, UUID agentId, UUID credentialId, UUID grantId, UUID ownerUserId,
                                UUID brokerAccountId, UUID tradingAccountId, String idempotencyKey, String requestDigest,
-                               BigDecimal referencePrice, BigDecimal monetaryRisk, Instant createdAt) {
+                               BigDecimal referencePrice, BigDecimal monetaryRisk, BigDecimal riskAmount,
+                               BigDecimal quantity, Instant createdAt) {
         this.id = id;
         this.tradePlanId = expectedPlanId;
         this.agentId = agentId;
@@ -67,6 +74,8 @@ public class AgentPlanPreparationEntity {
         this.requestDigest = requestDigest;
         this.referencePrice = referencePrice;
         this.monetaryRisk = monetaryRisk;
+        this.riskAmount = riskAmount;
+        this.quantity = quantity;
         this.createdAt = createdAt;
         this.status = Status.CREATING;
     }
@@ -88,6 +97,8 @@ public class AgentPlanPreparationEntity {
     public String requestDigest() { return requestDigest; }
     public BigDecimal referencePrice() { return referencePrice; }
     public BigDecimal monetaryRisk() { return monetaryRisk; }
+    public BigDecimal riskAmount() { return riskAmount; }
+    public BigDecimal quantity() { return quantity; }
     public Status status() { return status; }
     public UUID tradePlanId() { return tradePlanId; }
     public Long tradePlanVersion() { return tradePlanVersion; }

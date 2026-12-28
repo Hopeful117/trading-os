@@ -1,7 +1,7 @@
-"""Prepare one proposed Trade Plan from a discussion with the trader (ADR-105).
+"""Prepare one proposed Trade Plan from a discussion with the trader (ADR-105, ADR-106).
 
-The tool sends the intention only. Trading OS reads the price and calculates the planned risk, and the
-proposal has no effect until the trader decides on it.
+The tool sends the intention only. Trading OS reads the price, calculates the planned risk and, from an
+amount to risk, the quantity. The proposal has no effect until the trader decides on it.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.client import GatewayClientError, client_from_environment, web_url
 
 Price = Annotated[Decimal, Field(gt=0, max_digits=24, decimal_places=12)]
+RiskAmount = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=2)]
 Condition = Annotated[str, Field(min_length=1, max_length=300)]
 
 
@@ -32,7 +33,6 @@ def prepare_trade_plan(
     market_id: Annotated[UUID, Field(description="Canonical market UUID of a CFD, from list_markets.")],
     direction: Annotated[Literal["LONG", "SHORT"], Field(description="Direction agreed with the trader.")],
     entry_type: Annotated[Literal["MARKET", "LIMIT"], Field(description="Order type.")],
-    quantity: Annotated[Price, Field(description="Quantity in units of the base asset, not in lots.")],
     stop_loss: Annotated[Price, Field(description="Stop-loss price. Trading OS calculates the planned risk from it.")],
     stop_rationale: Annotated[str, Field(min_length=1, max_length=500, description="Why the stop is there.")],
     take_profits: Annotated[list[PlanTarget], Field(min_length=1, max_length=5, description="Take-profit levels.")],
@@ -43,13 +43,20 @@ def prepare_trade_plan(
                                                               description="What would invalidate the idea.")],
     idempotency_key: Annotated[str, Field(min_length=1, max_length=200,
                                           description="Stable key. Reuse it only to retry the same request.")],
+    quantity: Annotated[Price | None, Field(description="Quantity in units of the base asset, not in lots. "
+                                                        "Give either quantity or risk_amount, never both.")] = None,
+    risk_amount: Annotated[RiskAmount | None, Field(
+        description="Amount the trader accepts to lose at the stop loss, in the account currency. Trading OS "
+                    "calculates the quantity. Only an amount the trader stated: never choose or suggest it.")] = None,
     entry_price: Annotated[Price | None, Field(description="Required for LIMIT, forbidden for MARKET.")] = None,
     management_rules: Annotated[list[Condition] | None, Field(max_length=10,
                                                               description="Optional management rules.")] = None,
 ) -> str:
     """Create one proposed Trade Plan with the values the trader agreed to in the conversation.
 
-    Trading OS supplies the current price and the planned risk; there is no field for them. The plan is
+    Trading OS supplies the current price and the planned risk; there is no field for them. Give either the
+    quantity or the amount the trader accepts to lose. Trading OS rounds the calculated quantity down and
+    refuses an amount it cannot respect: tell the trader why and let them choose another one. The plan is
     marked as prepared by the agent, accepts nothing and places no order. Show the returned values to the
     trader before calling decide_trade_plan. After a timeout, retry with the same idempotency_key.
     """
@@ -59,7 +66,8 @@ def prepare_trade_plan(
         "direction": direction,
         "entryType": entry_type,
         "entryPrice": None if entry_price is None else _number(entry_price),
-        "quantity": _number(quantity),
+        "quantity": None if quantity is None else _number(quantity),
+        "riskAmount": None if risk_amount is None else _number(risk_amount),
         "stopLoss": _number(stop_loss),
         "stopRationale": stop_rationale,
         "takeProfits": [{"price": _number(target.price), "allocationPercent": _number(target.allocation_percent)}
