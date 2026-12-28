@@ -753,9 +753,7 @@ export class PlanPage implements OnDestroy {
         const selectedMarketId = marketId ?? plan.originContext?.marketId ?? null;
         const market = selectedMarketId
           ? markets.find((candidate) => candidate.marketId === selectedMarketId)
-          : markets.find(
-              (candidate) => candidate.symbol.toUpperCase() === plan.instrument.toUpperCase(),
-            );
+          : markets.find((candidate) => this.isPlanMarket(candidate, plan));
         if (!market) throw new Error(`Market data is unavailable for ${plan.instrument}.`);
         return market;
       }),
@@ -779,6 +777,16 @@ export class PlanPage implements OnDestroy {
           })),
         ),
       ),
+    );
+  }
+
+  /** Several providers and product types share a symbol, so the plan's exact market must match. */
+  private isPlanMarket(market: MarketResponse, plan: TradePlanResponse): boolean {
+    return (
+      market.symbol.toUpperCase() === plan.instrument.toUpperCase() &&
+      (!plan.instrumentProvider ||
+        market.provider.toUpperCase() === plan.instrumentProvider.toUpperCase()) &&
+      (!plan.instrumentProductType || market.productType === plan.instrumentProductType)
     );
   }
 
