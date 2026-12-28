@@ -70,6 +70,7 @@ public class AgentPlanPreparationService {
     private final MarketService markets;
     private final InstrumentFinancialContractMapper contracts;
     private final ReadOnlyMarketValuationPort valuation;
+    private final MarketValuationPort priceAcquisition;
     private final CfdRiskProjectionService cfdRisk;
     private final PositionLimitsService positionLimits;
     private final ManualTradePlanOrchestrationService manualPlans;
@@ -81,7 +82,7 @@ public class AgentPlanPreparationService {
             AgentPlanPreparationRepository preparations, AgentAuthorizationService authorization,
             AgentIdentityRepository agents, BrokerAccountRepository brokerAccounts, AccountRepository accounts,
             MarketService markets, InstrumentFinancialContractMapper contracts, ReadOnlyMarketValuationPort valuation,
-            CfdRiskProjectionService cfdRisk, PositionLimitsService positionLimits,
+            MarketValuationPort priceAcquisition, CfdRiskProjectionService cfdRisk, PositionLimitsService positionLimits,
             ManualTradePlanOrchestrationService manualPlans,
             OpportunityTradePlanOrchestrationService plans, ObjectMapper mapper, Clock clock) {
         this.preparations = preparations;
@@ -92,6 +93,7 @@ public class AgentPlanPreparationService {
         this.markets = markets;
         this.contracts = contracts;
         this.valuation = valuation;
+        this.priceAcquisition = priceAcquisition;
         this.cfdRisk = cfdRisk;
         this.positionLimits = positionLimits;
         this.manualPlans = manualPlans;
@@ -185,10 +187,8 @@ public class AgentPlanPreparationService {
         InstrumentFinancialContract contract = contract(market);
         if (request.quantity() != null) requireAllowedQuantity(contract, request.quantity());
         MarketValuationPort.Snapshot snapshot = snapshot(request, account, market);
-        MarketValuationPort.Fact price = snapshot.facts().stream()
-                .filter(fact -> PROPOSED.equals(fact.id()) && "AVAILABLE".equals(fact.status())
-                        && fact.sourcePrice() != null)
-                .findFirst().orElseThrow(() -> failure(422, "RECENT_PRICE_UNAVAILABLE"));
+        MarketValuationPort.Fact price = recentPrice(snapshot)
+                .orElseThrow(() -> failure(422, "RECENT_PRICE_UNAVAILABLE"));
         // A limit order is measured from its own price, a market order from the current one.
         BigDecimal reference = request.entryPrice() == null ? price.sourcePrice() : request.entryPrice();
         requireCoherentPrices(request, contract, reference);
@@ -243,18 +243,34 @@ public class AgentPlanPreparationService {
         }
     }
 
-    /** Reads the prices Trading OS already has. It never asks a provider for a new one. */
+    /**
+     * Reads the prices Trading OS already has. Without a recent one, for example after a restart, it asks the
+     * provider once, with the same age limit and deadline as the official risk evaluation.
+     */
     private MarketValuationPort.Snapshot snapshot(Request request, Account account, MarketResponse market) {
+        List<MarketValuationPort.Instrument> instruments = List.of(new MarketValuationPort.Instrument(PROPOSED,
+                market.getSymbol(), request.direction() == Direction.LONG
+                ? MarketValuationPort.PriceUse.CONSERVATIVE_BUY : MarketValuationPort.PriceUse.CONSERVATIVE_SELL,
+                market.getProvider().name(), market.getProductType().name()));
+        MarketValuationPort.Snapshot known;
         try {
-            return valuation.valueReadOnly(account.getBaseCurrency(), clock.instant(),
-                    List.of(new MarketValuationPort.Instrument(PROPOSED, market.getSymbol(),
-                            request.direction() == Direction.LONG ? MarketValuationPort.PriceUse.CONSERVATIVE_BUY
-                                    : MarketValuationPort.PriceUse.CONSERVATIVE_SELL,
-                            market.getProvider().name(), market.getProductType().name())),
-                    List.of(), MarketValuationPort.FreshnessRequirement.t0());
+            known = valuation.valueReadOnly(account.getBaseCurrency(), clock.instant(), instruments, List.of(),
+                    MarketValuationPort.FreshnessRequirement.t0());
         } catch (RuntimeException unavailable) {
             throw failure(503, "MARKET_DATA_UNAVAILABLE");
         }
+        if (recentPrice(known).isPresent()) return known;
+        try {
+            return priceAcquisition.value(account.getBaseCurrency(), clock.instant(), instruments, List.of(),
+                    MarketValuationPort.FreshnessRequirement.t0());
+        } catch (RuntimeException notAcquired) {
+            throw failure(422, "RECENT_PRICE_UNAVAILABLE");
+        }
+    }
+
+    private static Optional<MarketValuationPort.Fact> recentPrice(MarketValuationPort.Snapshot snapshot) {
+        return snapshot.facts().stream().filter(fact -> PROPOSED.equals(fact.id())
+                && "AVAILABLE".equals(fact.status()) && fact.sourcePrice() != null).findFirst();
     }
 
     private static void requireAllowedQuantity(InstrumentFinancialContract contract, BigDecimal quantity) {
