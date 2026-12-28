@@ -411,6 +411,7 @@
                 : 'Synchroniser le compte'
             }}
           </button>
+          <app-account-risk-policy [brokerAccountId]="account.brokerAccountId" />
           @if (synchronizationByAccount?.[account.brokerAccountId]; as status) {
             <p
               class="synchronization-status"

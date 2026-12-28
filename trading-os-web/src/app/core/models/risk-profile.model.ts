@@ -17,3 +17,28 @@ export interface RiskProfileCatalogEntry {
   provenance: string;
   rules: RiskProfileRuleSummary[];
 }
+
+export interface RiskPolicyReference {
+  profileId: string;
+  semanticVersion: string;
+}
+
+export interface NamedRiskPolicy extends RiskPolicyReference {
+  policyId: string | null;
+}
+
+export interface AccountRiskPolicyChange {
+  id: string;
+  previous: NamedRiskPolicy;
+  next: NamedRiskPolicy;
+  changedBy: string;
+  reason: string;
+  changedAt: string;
+}
+
+export interface AccountRiskPolicyView {
+  brokerAccountId: string;
+  assignedAt: string;
+  current: RiskProfileCatalogEntry;
+  changes: AccountRiskPolicyChange[];
+}

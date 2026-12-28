@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Accounts } from './accounts';
 import { AccountService } from '../../../../core/services/account.service';
-import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
+import { BehaviorSubject, NEVER, of, Subject, throwError } from 'rxjs';
 import { BrokerAccountService } from '../../../../core/services/broker-account.service';
 import { Account } from '../../../../core/models/account.model';
 import { BrokerAccount } from '../../../../core/models/broker-account.model';
@@ -19,6 +19,7 @@ describe('Accounts', () => {
     list: ReturnType<typeof vi.fn>;
     getReadOnlyStatus: ReturnType<typeof vi.fn>;
     eligibleRiskProfiles: ReturnType<typeof vi.fn>;
+    accountRiskPolicy: ReturnType<typeof vi.fn>;
     createPaper: ReturnType<typeof vi.fn>;
     createAndConnect: ReturnType<typeof vi.fn>;
     connectExisting: ReturnType<typeof vi.fn>;
@@ -64,6 +65,7 @@ describe('Accounts', () => {
       list: vi.fn(() => brokerAccounts),
       getReadOnlyStatus: vi.fn(),
       eligibleRiskProfiles: vi.fn(() => of([])),
+      accountRiskPolicy: vi.fn(() => NEVER),
       createPaper: vi.fn(() => of({ executionMode: 'PAPER' })),
       createAndConnect: vi.fn(() => of({ outcome: 'VALID', safeMessage: 'Connexion réussie.' })),
       connectExisting: vi.fn(() => of({ outcome: 'VALID', safeMessage: 'Connexion réussie.' })),

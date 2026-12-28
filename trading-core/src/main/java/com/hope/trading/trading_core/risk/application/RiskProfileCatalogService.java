@@ -18,7 +18,7 @@ public class RiskProfileCatalogService {
         return persistence.profiles().stream()
                 .filter(profile -> isSelectableAuthority(profile.authority()))
                 .filter(this::isEligible)
-                .map(this::toResponse)
+                .map(this::describe)
                 .sorted(Comparator.comparing(RiskProfileCatalogResponse::policyId)
                         .thenComparing(RiskProfileCatalogResponse::semanticVersion)
                         .thenComparing(RiskProfileCatalogResponse::profileId))
@@ -38,7 +38,7 @@ public class RiskProfileCatalogService {
         }
     }
 
-    private RiskProfileCatalogResponse toResponse(RiskPersistence.Profile profile) {
+    public RiskProfileCatalogResponse describe(RiskPersistence.Profile profile) {
         List<RiskProfileCatalogResponse.RuleSummary> rules = profile.rules().stream()
                 .map(rule -> new RiskProfileCatalogResponse.RuleSummary(
                         rule.ruleId(), rule.ruleVersion(), rule.category(), rule.severity(),
