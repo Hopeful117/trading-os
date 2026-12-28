@@ -1,4 +1,14 @@
 <div class="plan-page">
+  @if (agentPreparation$ | async; as preparation) {
+    <p class="client-decision" data-testid="agent-preparation">
+      @if (preparation.unavailable) {
+        Trading OS could not check whether an agent prepared this plan.
+      } @else {
+        <strong>Prepared by the agent {{ preparation.agentName ?? 'unknown' }}</strong>
+        on {{ preparation.preparedAt | date: 'MMM d, y, HH:mm' }}. Its texts are not verified.
+      }
+    </p>
+  }
   @if (clientDecision$ | async; as decided) {
     <p class="client-decision" data-testid="client-decision">
       <strong>{{ decided.decision === 'ACCEPT' ? 'Accepted' : 'Rejected' }} in a form</strong>

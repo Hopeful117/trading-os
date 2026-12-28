@@ -20,6 +20,8 @@ import com.hope.trading.trading_core.risk.application.RiskEvaluationException;
 import com.hope.trading.trading_core.risk.application.RiskEvaluationModels;
 import com.hope.trading.trading_core.risk.application.TradePlanRiskEvaluationService;
 import com.hope.trading.trading_core.security.AgentPrincipal;
+import com.hope.trading.trading_core.tradeplanning.agentpreparation.AgentPlanPreparationDtos.PreparationRecord;
+import com.hope.trading.trading_core.tradeplanning.agentpreparation.AgentPlanPreparationService;
 import com.hope.trading.trading_core.tradeplanning.application.AnalysisTradePlanGenerationException;
 import com.hope.trading.trading_core.tradeplanning.application.OpportunityTradePlanOrchestrationService;
 import com.hope.trading.trading_core.tradeplanning.clientdecision.ClientDecisionEntity.Decision;
@@ -66,9 +68,10 @@ class ClientDecisionServiceTest {
     private final OpportunityTradePlanOrchestrationService plans = mock(OpportunityTradePlanOrchestrationService.class);
     private final AccountFactsRefreshService refresh = mock(AccountFactsRefreshService.class);
     private final TradePlanRiskEvaluationService risk = mock(TradePlanRiskEvaluationService.class);
+    private final AgentPlanPreparationService preparations = mock(AgentPlanPreparationService.class);
     private final MovableClock clock = new MovableClock();
     private final ClientDecisionService service = new ClientDecisionService(forms, authorization,
-            mock(AgentIdentityRepository.class), brokerAccounts, accounts, users, plans, refresh, risk,
+            mock(AgentIdentityRepository.class), brokerAccounts, accounts, users, plans, refresh, risk, preparations,
             new ObjectMapper().registerModule(new JavaTimeModule()), clock);
 
     private final UUID ownerId = UUID.randomUUID();
@@ -117,6 +120,17 @@ class ClientDecisionServiceTest {
         assertThat(form.content().takeProfits()).containsExactly("1.0625");
         assertThat(form.content().quantity()).isEqualTo("1000");
         verify(plans, never()).decide(any(), any(), anyLong(), any());
+    }
+
+    @Test
+    void namesTheAgentThatPreparedThePlan() {
+        when(preparations.recordOf(ownerId, planId)).thenReturn(Optional.of(new PreparationRecord("Claude", NOW)));
+        assertThat(open().content().preparedBy()).isEqualTo("Claude");
+    }
+
+    @Test
+    void doesNotNameAnAgentForAPlanOfTheTrader() {
+        assertThat(open().content().preparedBy()).isNull();
     }
 
     @Test

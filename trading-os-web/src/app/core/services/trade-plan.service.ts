@@ -9,6 +9,7 @@ import {
   TradeScenarioProjection,
   TradePlanResponse,
   TradePlanApprovalResponse,
+  TradePlanAgentPreparation,
   TradePlanClientDecision,
 } from '../models/trade-plan.model';
 
@@ -61,6 +62,13 @@ export class TradePlanService {
   getPlan(planId: string, version: number): Observable<TradePlanResponse> {
     return this.http.get<TradePlanResponse>(
       `${environment.gatewayUrl}v1/trade-plans/${planId}/versions/${version}`,
+    );
+  }
+
+  /** Null when the plan was not prepared by an agent. */
+  getAgentPreparation(planId: string): Observable<TradePlanAgentPreparation | null> {
+    return this.http.get<TradePlanAgentPreparation | null>(
+      `${environment.gatewayUrl}v1/trade-plans/${planId}/agent-preparation`,
     );
   }
 

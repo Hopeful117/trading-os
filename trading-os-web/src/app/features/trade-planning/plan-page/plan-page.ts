@@ -22,6 +22,7 @@ import {
 
 import {
   RiskDecisionResponse,
+  TradePlanAgentPreparation,
   TradePlanClientDecision,
   TradePlanResponse,
   TradeScenarioProjection,
@@ -193,6 +194,18 @@ export class PlanPage implements OnDestroy {
       return planId ? this.tradePlanService.getClientDecision(planId) : of(null);
     }),
     catchError(() => of(null)),
+  );
+
+  /** When it cannot be read, the page says so: the trader must not take the plan for their own. */
+  readonly agentPreparation$: Observable<
+    (Partial<TradePlanAgentPreparation> & { unavailable?: boolean }) | null
+  > = this.route.paramMap.pipe(
+    take(1),
+    switchMap((params) => {
+      const planId = params.get('planId');
+      return planId ? this.tradePlanService.getAgentPreparation(planId) : of(null);
+    }),
+    catchError(() => of({ unavailable: true })),
   );
 
   private destroyed = false;

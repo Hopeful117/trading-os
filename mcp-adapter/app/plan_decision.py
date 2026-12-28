@@ -144,6 +144,7 @@ def _message(form: dict[str, Any]) -> str:
     return "\n".join([
         "Accepter ou rejeter ce plan. Accepter calcule le risque et ne passe aucun ordre.",
         "",
+        *([f"Préparé par l'agent {_plain(plan['preparedBy'])}, pas saisi par toi"] if plan.get("preparedBy") else []),
         f"Compte : {_plain(plan['accountName'])} ({_plain(plan['externalAccountId'])}), mode {mode}",
         f"Marché : {_plain(plan['instrument'])} ({_plain(plan['productType'])})",
         f"Sens : {_plain(plan['direction'])}",

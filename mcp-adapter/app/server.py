@@ -10,6 +10,7 @@ from pydantic import Field
 
 from app.client import GatewayClientError, client_from_environment, web_url
 from app.plan_decision import decide_trade_plan
+from app.plan_preparation import prepare_trade_plan
 
 
 mcp = MCPServer("trading-os-research")
@@ -461,6 +462,7 @@ def get_historical_dataset_export_status(
 
 
 mcp.tool()(decide_trade_plan)
+mcp.tool()(prepare_trade_plan)
 
 
 def main() -> None:

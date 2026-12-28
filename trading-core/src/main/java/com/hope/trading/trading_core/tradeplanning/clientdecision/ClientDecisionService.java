@@ -20,6 +20,7 @@ import com.hope.trading.trading_core.risk.application.RiskEvaluationException;
 import com.hope.trading.trading_core.risk.application.RiskEvaluationModels;
 import com.hope.trading.trading_core.risk.application.TradePlanRiskEvaluationService;
 import com.hope.trading.trading_core.security.AgentPrincipal;
+import com.hope.trading.trading_core.tradeplanning.agentpreparation.AgentPlanPreparationService;
 import com.hope.trading.trading_core.tradeplanning.application.AnalysisTradePlanGenerationException;
 import com.hope.trading.trading_core.tradeplanning.application.OpportunityTradePlanOrchestrationService;
 import com.hope.trading.trading_core.tradeplanning.clientdecision.ClientDecisionDtos.Content;
@@ -44,6 +45,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -65,6 +67,7 @@ public class ClientDecisionService {
     private final OpportunityTradePlanOrchestrationService plans;
     private final AccountFactsRefreshService refresh;
     private final TradePlanRiskEvaluationService risk;
+    private final AgentPlanPreparationService preparations;
     private final ObjectMapper mapper;
     private final Clock clock;
 
@@ -72,7 +75,8 @@ public class ClientDecisionService {
                                  AgentIdentityRepository agents, BrokerAccountRepository brokerAccounts,
                                  AccountRepository accounts, UserRepository users,
                                  OpportunityTradePlanOrchestrationService plans, AccountFactsRefreshService refresh,
-                                 TradePlanRiskEvaluationService risk, ObjectMapper mapper, Clock clock) {
+                                 TradePlanRiskEvaluationService risk, AgentPlanPreparationService preparations,
+                                 ObjectMapper mapper, Clock clock) {
         this.forms = forms;
         this.authorization = authorization;
         this.agents = agents;
@@ -82,6 +86,7 @@ public class ClientDecisionService {
         this.plans = plans;
         this.refresh = refresh;
         this.risk = risk;
+        this.preparations = preparations;
         this.mapper = mapper;
         this.clock = clock;
     }
@@ -202,7 +207,8 @@ public class ClientDecisionService {
                 plan.takeProfits() == null ? List.of()
                         : plan.takeProfits().stream().map(ClientDecisionService::text).toList(),
                 text(plan.monetaryRisk()), text(plan.riskReward()), account.getBaseCurrency(), plan.expiresAt(),
-                plan.origin(), plan.thesis()));
+                plan.origin(), plan.thesis(), preparations.recordOf(ownerId, planId)
+                        .map(record -> Objects.requireNonNullElse(record.agentName(), "?")).orElse(null)));
     }
 
     /** A plan of another owner is reported like a missing one. */

@@ -1,0 +1,75 @@
+package com.hope.trading.trading_core.tradeplanning.agentpreparation;
+
+import com.hope.trading.trading_core.agent.operation.application.AgentOperationException;
+import com.hope.trading.trading_core.dto.UserDto;
+import com.hope.trading.trading_core.security.AgentPrincipal;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+@RestController
+public class AgentPlanPreparationController {
+    private final AgentPlanPreparationService service;
+
+    public AgentPlanPreparationController(AgentPlanPreparationService service) {
+        this.service = service;
+    }
+
+    @PostMapping("/api/v1/agent/trade-plans/manual")
+    public ResponseEntity<AgentPlanPreparationDtos.Prepared> prepare(
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @Valid @RequestBody AgentPlanPreparationDtos.Request request, Authentication authentication,
+            @RequestHeader(value = "X-Correlation-ID", required = false) String correlationId) {
+        if (authentication == null || !(authentication.getPrincipal() instanceof AgentPrincipal agent)) {
+            throw new AgentOperationException(403, "AGENT_AUTHENTICATION_REQUIRED");
+        }
+        return ResponseEntity.ok(service.prepare(agent, request, idempotencyKey, correlationId));
+    }
+
+    /** No content when the plan was not prepared by an agent. */
+    @GetMapping("/api/v1/trade-plans/{planId}/agent-preparation")
+    public ResponseEntity<AgentPlanPreparationDtos.PreparationRecord> recordOf(@PathVariable UUID planId,
+                                                                              Authentication authentication) {
+        if (authentication == null || !(authentication.getPrincipal() instanceof UserDto user)) {
+            throw new AgentOperationException(403, "HUMAN_AUTHENTICATION_REQUIRED");
+        }
+        return service.recordOf(user.getUserId(), planId).map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+}
+
+@RestControllerAdvice(assignableTypes = AgentPlanPreparationController.class)
+class AgentPlanPreparationRequestHandler {
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    ResponseEntity<ProblemDetail> invalid(MethodArgumentNotValidException failure) {
+        return problem(failure.getFieldErrors().stream()
+                .map(error -> error.getField() + ": " + error.getDefaultMessage())
+                .sorted().collect(Collectors.joining("; ")));
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<ProblemDetail> unreadable(HttpMessageNotReadableException failure) {
+        return problem("The request could not be read");
+    }
+
+    private static ResponseEntity<ProblemDetail> problem(String detail) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
+        problem.setProperty("code", "INVALID_PLAN_REQUEST");
+        return ResponseEntity.badRequest().body(problem);
+    }
+}

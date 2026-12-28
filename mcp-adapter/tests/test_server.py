@@ -47,6 +47,7 @@ async def test_server_exposes_bounded_tools(fake_client):
 
     assert {tool.name for tool in tools.tools} == {
         "list_markets",
+        "prepare_trade_plan",
         "get_active_scan",
         "start_market_scan",
         "get_market_thesis",
@@ -487,6 +488,7 @@ async def test_server_starts_over_stdio():
 
     assert {tool.name for tool in tools.tools} == {
         "list_markets",
+        "prepare_trade_plan",
         "get_active_scan",
         "start_market_scan",
             "get_market_thesis",

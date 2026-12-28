@@ -92,6 +92,12 @@ export interface RiskDecisionResponse {
   metrics?: Record<string, number>;
 }
 
+/** Which agent prepared the plan for the trader (ADR-105). */
+export interface TradePlanAgentPreparation {
+  agentName: string | null;
+  preparedAt: string;
+}
+
 /** A decision the trader took in a form of an agent's client, such as Claude. */
 export interface TradePlanClientDecision {
   decision: 'ACCEPT' | 'REJECT';

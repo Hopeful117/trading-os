@@ -19,6 +19,7 @@ Direct application tools:
 - `get_authorized_account`
 - `get_authorized_account_status`
 - `get_authorized_positions`
+- `prepare_trade_plan`
 - `decide_trade_plan`
 
 Specialized research tools:
@@ -29,6 +30,13 @@ Specialized research tools:
 - `inspect_historical_research_readiness`
 - `request_historical_dataset_export`
 - `get_historical_dataset_export_status`
+
+`prepare_trade_plan` creates one proposed Trade Plan on a CFD market from a
+discussion with the trader (ADR-105). It has no field for the current price or the
+planned risk: Trading OS reads the first and calculates the second, and returns the
+stored values with the link to the plan page. The plan is marked as prepared by the
+agent. The tool accepts nothing and places no order. It needs the `plans:create`
+permission on the exact broker account and a stable `idempotency_key`.
 
 `decide_trade_plan` shows the trader a form in which they accept or reject one
 proposed Trade Plan (ADR-104). The tool has no argument for the decision: only

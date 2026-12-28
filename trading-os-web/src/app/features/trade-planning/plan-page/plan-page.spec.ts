@@ -141,6 +141,7 @@ describe('PlanPage', () => {
     const tradePlanService = {
       getPlan: () => plan$,
       getClientDecision: () => of(null),
+      getAgentPreparation: () => of(null),
       getLatestRiskEvaluation: () => of(null),
       decide: () => decide$,
       evaluateRisk: () => risk$,
@@ -205,6 +206,34 @@ describe('PlanPage', () => {
       open(throwError(() => new Error('down')));
       expect(banner()).toBeNull();
       expect(fixture.nativeElement.querySelector('[data-testid="accepted-state"]')).toBeTruthy();
+    });
+  });
+
+  describe('plan prepared by an agent', () => {
+    const banner = () => fixture.nativeElement.querySelector('[data-testid="agent-preparation"]');
+    const open = (preparation$: Observable<unknown>) => {
+      configureMocks();
+      vi.spyOn(TestBed.inject(TradePlanService), 'getAgentPreparation').mockReturnValue(
+        preparation$ as never,
+      );
+      fixture = TestBed.createComponent(PlanPage);
+      fixture.detectChanges();
+    };
+
+    it('names the agent', () => {
+      open(of({ agentName: 'Claude', preparedAt: '2026-12-28T10:00:00Z' }));
+      expect(banner().textContent).toContain('Prepared by the agent Claude');
+    });
+
+    it('shows nothing for a plan of the trader', () => {
+      open(of(null));
+      expect(banner()).toBeNull();
+    });
+
+    it('says when it could not be checked', () => {
+      open(throwError(() => new Error('down')));
+      expect(banner().textContent).toContain('could not check');
+      expect(fixture.nativeElement.querySelector('[data-testid="proposal-state"]')).toBeTruthy();
     });
   });
 
@@ -522,6 +551,7 @@ describe('PlanPage', () => {
           useValue: {
             getPlan: () => of(fakePlan('PROPOSED', 1)),
             getClientDecision: () => of(null),
+            getAgentPreparation: () => of(null),
             getLatestRiskEvaluation: () => of(null),
             decide,
             evaluateRisk,
@@ -564,6 +594,7 @@ describe('PlanPage', () => {
           useValue: {
             getPlan: () => of(fakePlan('PROPOSED', 1)),
             getClientDecision: () => of(null),
+            getAgentPreparation: () => of(null),
             getLatestRiskEvaluation: () => of(null),
             decide,
             evaluateRisk,
@@ -628,6 +659,7 @@ describe('PlanPage', () => {
           useValue: {
             getPlan: () => of(plan),
             getClientDecision: () => of(null),
+            getAgentPreparation: () => of(null),
             getLatestRiskEvaluation: () => of(null),
             decide: () => of(plan),
             evaluateRisk: () => of(fakeRiskDecision('APPROVED')),
@@ -698,6 +730,7 @@ describe('PlanPage', () => {
     const tradePlanService = {
       getPlan: () => of(plan),
       getClientDecision: () => of(null),
+      getAgentPreparation: () => of(null),
       getLatestRiskEvaluation: () => of(null),
       decide: () => of(plan),
       evaluateRisk,
@@ -744,6 +777,7 @@ describe('PlanPage', () => {
           useValue: {
             getPlan: () => of(plan),
             getClientDecision: () => of(null),
+            getAgentPreparation: () => of(null),
             getLatestRiskEvaluation: () => of(null),
           },
         },
@@ -779,6 +813,7 @@ describe('PlanPage', () => {
           useValue: {
             getPlan: () => of(plan),
             getClientDecision: () => of(null),
+            getAgentPreparation: () => of(null),
             getLatestRiskEvaluation: () => of(null),
           },
         },
@@ -826,6 +861,7 @@ describe('PlanPage', () => {
           useValue: {
             getPlan: () => of(plan),
             getClientDecision: () => of(null),
+            getAgentPreparation: () => of(null),
             getLatestRiskEvaluation: () => of(null),
           },
         },
@@ -861,6 +897,7 @@ describe('PlanPage', () => {
           useValue: {
             getPlan: () => of(plan),
             getClientDecision: () => of(null),
+            getAgentPreparation: () => of(null),
             getLatestRiskEvaluation: () => of(null),
           },
         },
@@ -912,6 +949,7 @@ describe('PlanPage', () => {
     const tradePlanService = {
       getPlan: () => of(fakePlan('PROPOSED')),
       getClientDecision: () => of(null),
+      getAgentPreparation: () => of(null),
       getLatestRiskEvaluation: () => of(null),
       decide,
       evaluateRisk: () => of(fakeRiskDecision('APPROVED')),

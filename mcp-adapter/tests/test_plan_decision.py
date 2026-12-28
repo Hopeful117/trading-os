@@ -25,6 +25,7 @@ class FakeGateway:
         self.timeouts: list[float | None] = []
         self.answer_seconds = 240.0
         self.thesis = "Tendance baissière"
+        self.prepared_by: str | None = None
         self.open_error: GatewayClientError | None = None
         self.decision_error: GatewayClientError | None = None
         self.deadline = datetime.now(timezone.utc)
@@ -44,7 +45,7 @@ class FakeGateway:
                     "productType": "CFD", "direction": "SHORT", "entryType": "MARKET", "entryPrice": "1.0686",
                     "quantity": "1000", "stopLoss": "1.0725", "takeProfits": ["1.0625"], "monetaryRisk": "3.9",
                     "riskReward": "1.56", "currency": "USD", "planExpiresAt": "2099-01-01T00:00:00Z",
-                    "origin": "MANUAL", "thesis": self.thesis,
+                    "origin": "MANUAL", "thesis": self.thesis, "preparedBy": self.prepared_by,
                 },
             })
         assert path == f"/api/v1/agent/trade-plan-decision-forms/{FORM}/decision"
@@ -171,6 +172,22 @@ async def test_plan_text_cannot_imitate_the_form(gateway, mode):
     assert line.count("«") == line.count("»") == 1
     assert "\u202e" not in line
     assert "[…]" in line
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("agent", ["Claude", None])
+async def test_shows_which_agent_prepared_the_plan(gateway, mode, agent):
+    gateway.prepared_by = agent
+    shown = []
+
+    async def answer(context, params):
+        shown.append(params)
+        return ElicitResult(action="cancel")
+
+    async with Client(server.mcp, mode=mode, elicitation_callback=answer) as client:
+        await client.call_tool("decide_trade_plan", ARGUMENTS)
+
+    assert ("Préparé par l'agent Claude" in shown[0].message) == (agent is not None)
 
 
 @pytest.mark.asyncio
