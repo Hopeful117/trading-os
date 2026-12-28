@@ -13,6 +13,7 @@ import com.hope.trading.trading_core.agent.repository.ResearchScopeRepository;
 import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountRepository;
 import com.hope.trading.trading_core.market_data.apiClient.MarketDataClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -21,6 +22,10 @@ import java.time.Instant;
 import java.util.UUID;
 import java.util.Set;
 
+/**
+ * Each decision runs in its own transaction: its audit event stays when the caller only reads, or when the caller
+ * refuses and its own transaction is rolled back.
+ */
 @Service
 public class AgentAuthorizationService {
     private final AgentIdentityRepository agents;
@@ -60,7 +65,7 @@ public class AgentAuthorizationService {
         this.clock = clock;
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Decision authorize(UUID agentId, AgentPermission permission, AgentResourceType resourceType,
                               UUID resourceId, String correlationId) {
         Instant now = clock.instant();
@@ -89,14 +94,14 @@ public class AgentAuthorizationService {
                 grant == null ? null : grant.grantVersion(), agent == null ? null : agent.version());
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Decision authorizeResearch(UUID agentId, UUID credentialId, Integer credentialVersion,
                                       UUID scopeId, Set<UUID> marketIds, String correlationId) {
         return authorizeResearch(agentId, credentialId, credentialVersion, AgentPermission.RESEARCH_RUN,
                 scopeId, marketIds, null, null, null, 0, 0, 0, 0, correlationId);
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Decision authorizeActiveScan(UUID agentId, UUID credentialId, Integer credentialVersion,
                                         UUID brokerAccountId, String correlationId) {
         Decision base = authorize(agentId, AgentPermission.SCANS_RUN,
@@ -112,7 +117,7 @@ public class AgentAuthorizationService {
                 base.ownerUserId(), credentialId, credentialVersion);
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Decision authorizeHistoricalResearch(UUID agentId, UUID credentialId, Integer credentialVersion,
                                                  AgentPermission permission, UUID scopeId, Set<UUID> marketIds,
                                                 Instant startCutoff, Instant endCutoff, String datasetProfile,
@@ -126,7 +131,7 @@ public class AgentAuthorizationService {
                 durationSeconds, correlationId);
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Decision authorizeHistoricalResearchForBrokerAccount(UUID agentId, UUID credentialId,
                                                                 Integer credentialVersion, UUID brokerAccountId,
                                                                 Set<UUID> marketIds, Instant startCutoff,

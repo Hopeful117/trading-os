@@ -44,7 +44,7 @@ public class TradePlanApprovalService {
         PlanTransport plan = plans.load(agent.ownerUserId(), input.tradePlanId(), input.tradePlanVersion());
         var evaluation = validEvaluation(input, plan);
         var decision = authorization.authorize(agent.agentId(), AgentPermission.TRADE_PLAN_APPROVAL_REQUEST,
-                AgentResourceType.BROKER_ACCOUNT, plan.tradingAccountId(), correlationId);
+                AgentResourceType.BROKER_ACCOUNT, brokerAccountId(plan.tradingAccountId(), agent.ownerUserId()), correlationId);
         if (!decision.allowed()) throw failure(403, "APPROVAL_NOT_AUTHORIZED");
         var existing = challenges.findByAgentIdAndIdempotencyKey(agent.agentId(), idempotencyKey);
         if (existing.isPresent()) {
@@ -120,9 +120,17 @@ public class TradePlanApprovalService {
         return evaluation;
     }
 
+    /** Grants name the broker account, and a plan names its trading account. Without a link, the authorization is refused. */
+    private UUID brokerAccountId(UUID tradingAccountId, UUID ownerUserId) {
+        return accounts.findById(tradingAccountId)
+                .filter(account -> account.getUser() != null && ownerUserId.equals(account.getUser().getUserId()))
+                .map(com.hope.trading.trading_core.model.Account::getBrokerAccountId)
+                .orElse(null);
+    }
+
     private void authorize(AgentPrincipal agent, TradePlanApprovalChallengeEntity challenge, AgentPermission permission, String correlationId) {
         var result = authorization.authorize(agent.agentId(), permission, AgentResourceType.BROKER_ACCOUNT,
-                challenge.tradingAccountId(), correlationId);
+                brokerAccountId(challenge.tradingAccountId(), agent.ownerUserId()), correlationId);
         if (!result.allowed()) throw readNotAuthorized("de lire l’état de cette approbation");
     }
 
