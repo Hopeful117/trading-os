@@ -8,6 +8,7 @@ import com.hope.trading.market_data.ctrader.authentication.CTraderTokenStore;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
 import tools.jackson.databind.JsonNode;
@@ -25,10 +26,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.TimeUnit;
@@ -41,11 +45,19 @@ import static com.hope.trading.ctrader.openapi.protocol.CTraderPayloadTypes.*;
 @ConditionalOnProperty(name = "ctrader.market-data.enabled", havingValue = "true")
 @Slf4j
 public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
+    private static final int HEARTBEAT_EVENT = 51;
+    private static final String HEARTBEAT = "{\"payloadType\":" + HEARTBEAT_EVENT + ",\"payload\":{}}";
+    /** cTrader closes a connection that sends nothing: it asks for a heartbeat at least every 10 seconds. */
+    private static final Duration HEARTBEAT_INTERVAL = Duration.ofSeconds(8);
+    /** The connection can stay open while the account session behind it has ended: token, application or account. */
+    private static final Set<Integer> SESSION_ENDED_EVENTS = Set.of(2147, 2148, 2164);
     private final CTraderMarketDataProperties properties;
     private final CTraderTokenLifecycleService tokenLifecycle;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient = HttpClient.newHttpClient();
     private final WebSocketConnector webSocketConnector;
+    private final Duration heartbeatInterval;
+    private final ScheduledThreadPoolExecutor heartbeats = heartbeatExecutor();
 
     @Autowired
     public JsonWebSocketCTraderOpenApiClient(CTraderMarketDataProperties properties,
@@ -58,10 +70,34 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
                                       CTraderTokenLifecycleService tokenLifecycle,
                                       ObjectMapper objectMapper,
                                       WebSocketConnector webSocketConnector) {
+        this(properties, tokenLifecycle, objectMapper, webSocketConnector, HEARTBEAT_INTERVAL);
+    }
+
+    JsonWebSocketCTraderOpenApiClient(CTraderMarketDataProperties properties,
+                                      CTraderTokenLifecycleService tokenLifecycle,
+                                      ObjectMapper objectMapper,
+                                      WebSocketConnector webSocketConnector,
+                                      Duration heartbeatInterval) {
         this.properties = properties;
         this.tokenLifecycle = tokenLifecycle;
         this.objectMapper = objectMapper;
         this.webSocketConnector = webSocketConnector == null ? this::connectWebSocket : webSocketConnector;
+        this.heartbeatInterval = heartbeatInterval;
+    }
+
+    private static ScheduledThreadPoolExecutor heartbeatExecutor() {
+        ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(2, task -> {
+            Thread thread = new Thread(task, "ctrader-heartbeat");
+            thread.setDaemon(true);
+            return thread;
+        });
+        executor.setRemoveOnCancelPolicy(true);
+        return executor;
+    }
+
+    @PreDestroy
+    void stopHeartbeats() {
+        heartbeats.shutdownNow();
     }
 
     @FunctionalInterface
@@ -291,6 +327,7 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
             }
             log.info("CTRADER_OPEN_STREAM_EXIT diagnosticId={} accountId={} environment={} durationMs={}",
                     diagnosticId, accountId, properties.environment(), elapsedMillis(startedNanos));
+            session.startHeartbeat();
             return new Stream(session, accountId);
         } catch (MarketDataProviderException exception) {
             closeQuietly(session);
@@ -546,7 +583,11 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
         private final Runnable termination;
         private final CTraderEventDispatcher eventDispatcher;
         private final AtomicBoolean terminationSignalled = new AtomicBoolean();
+        private final Object sendLock = new Object();
+        private final Listener listener;
         private volatile WebSocket socket;
+        private ScheduledFuture<?> heartbeat;
+        private boolean heartbeatStopped;
 
         private Session() { this(node -> { }, () -> { }); }
 
@@ -555,6 +596,8 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
             this.termination = termination;
             this.eventDispatcher = new CTraderEventDispatcher("ctrader-events-" + sessionId,
                     events, this::signalTermination);
+            this.listener = new Listener(messages, eventDispatcher::dispatch, this::signalTermination, diagnosticId,
+                    sessionId, endpointHost(), endpointPort());
             log.info("CTRADER_SESSION_CREATE diagnosticId={} sessionId={} host={} port={} environment={}",
                     diagnosticId, sessionId, endpointHost(), endpointPort(), properties.environment());
             try {
@@ -562,9 +605,7 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
                 if (!"wss".equalsIgnoreCase(URI.create(properties.websocketEndpoint()).getScheme())) {
                     throw new IllegalStateException("cTrader websocket endpoint must use WSS");
                 }
-                socket = webSocketConnector.connect(URI.create(properties.websocketEndpoint()), properties.requestTimeout(),
-                                new Listener(messages, eventDispatcher::dispatch, this::signalTermination, diagnosticId, sessionId,
-                                        endpointHost(), endpointPort()))
+                socket = webSocketConnector.connect(URI.create(properties.websocketEndpoint()), properties.requestTimeout(), listener)
                         .orTimeout(properties.requestTimeout().toMillis(), TimeUnit.MILLISECONDS).join();
                 log.info("CTRADER_SESSION_CREATED diagnosticId={} sessionId={} host={} port={} durationMs={}",
                         diagnosticId, sessionId, endpointHost(), endpointPort(), elapsedMillis(startedNanos));
@@ -577,8 +618,38 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
             }
         }
 
+        private synchronized void startHeartbeat() {
+            if (heartbeatStopped) return;
+            heartbeat = heartbeats.scheduleWithFixedDelay(this::sendHeartbeat, heartbeatInterval.toMillis(),
+                    heartbeatInterval.toMillis(), TimeUnit.MILLISECONDS);
+        }
+
+        private synchronized void stopHeartbeat() {
+            heartbeatStopped = true;
+            if (heartbeat != null) heartbeat.cancel(false);
+        }
+
+        private void sendHeartbeat() {
+            try {
+                send(HEARTBEAT);
+            } catch (RuntimeException exception) {
+                log.warn("CTRADER_HEARTBEAT_FAILURE diagnosticId={} sessionId={} errorType={} message={}",
+                        diagnosticId, sessionId, exception.getClass().getSimpleName(), exception.getMessage());
+                signalTermination();
+            }
+        }
+
+        /** A WebSocket refuses a message while the previous one is still being sent. */
+        private void send(String text) {
+            synchronized (sendLock) {
+                socket.sendText(text, true)
+                        .orTimeout(properties.requestTimeout().toMillis(), TimeUnit.MILLISECONDS).join();
+            }
+        }
+
         private void signalTermination() {
             if (!terminationSignalled.compareAndSet(false, true)) return;
+            stopHeartbeat();
             eventDispatcher.close();
             WebSocket current = socket;
             try {
@@ -603,8 +674,7 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
             try {
                 log.info("CTRADER_REQUEST_SEND_START diagnosticId={} sessionId={} requestPayloadType={} clientMsgId={}",
                         diagnosticId, sessionId, requestType, clientMessageId);
-                socket.sendText(message.toString(), true)
-                        .orTimeout(properties.requestTimeout().toMillis(), TimeUnit.MILLISECONDS).join();
+                send(message.toString());
                 log.info("CTRADER_REQUEST_SEND_COMPLETE diagnosticId={} sessionId={} requestPayloadType={} clientMsgId={} durationMs={}",
                         diagnosticId, sessionId, requestType, clientMessageId, elapsedMillis(startedNanos));
             } catch (RuntimeException exception) {
@@ -672,10 +742,12 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
         }
 
         @Override public void close() {
+            stopHeartbeat();
             eventDispatcher.close();
             WebSocket current = socket;
             if (current != null && !current.isOutputClosed()) {
-                current.sendClose(WebSocket.NORMAL_CLOSURE, "done").join();
+                current.sendClose(WebSocket.NORMAL_CLOSURE, "done")
+                        .orTimeout(properties.requestTimeout().toMillis(), TimeUnit.MILLISECONDS).join();
             }
         }
     }
@@ -755,6 +827,8 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
             session.request(UNSUBSCRIBE_DEPTH_QUOTES_REQUEST, UNSUBSCRIBE_DEPTH_QUOTES_RESPONSE,
                     depthSubscriptionPayload(objectMapper, accountId, symbolIds));
         }
+        @Override public Duration silence() { return session.listener.silence(); }
+
         @Override public void close() { session.close(); }
 
         private ObjectNode accountPayload() { return objectMapper.createObjectNode().put("ctidTraderAccountId", accountId); }
@@ -796,6 +870,7 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
         private final String host;
         private final int port;
         private final StringBuilder text = new StringBuilder();
+        private volatile long lastReceivedNanos = System.nanoTime();
 
         Listener(BlockingQueue<String> messages, Consumer<JsonNode> events, Runnable termination,
                  String diagnosticId, String sessionId, String host, int port) {
@@ -808,6 +883,8 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
             this.port = port;
         }
 
+        Duration silence() { return Duration.ofNanos(System.nanoTime() - lastReceivedNanos); }
+
         @Override public void onOpen(WebSocket webSocket) {
             log.info("CTRADER_CONNECT_SUCCESS diagnosticId={} sessionId={} host={} port={}",
                     diagnosticId, sessionId, host, port);
@@ -815,6 +892,7 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
         }
 
         @Override public java.util.concurrent.CompletionStage<?> onText(WebSocket socket, CharSequence data, boolean last) {
+            lastReceivedNanos = System.nanoTime();
             text.append(data);
             if (last) {
                 String value = text.toString();
@@ -833,7 +911,11 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
                                 payload.path("timestamp").asLong(0),
                                 payload.has("bid"), payload.has("ask"));
                         events.accept(node);
-                    } else {
+                    } else if (SESSION_ENDED_EVENTS.contains(payloadType)) {
+                        log.warn("CTRADER_SESSION_ENDED_BY_PROVIDER diagnosticId={} sessionId={} payloadType={}",
+                                diagnosticId, sessionId, payloadType);
+                        termination.run();
+                    } else if (payloadType != HEARTBEAT_EVENT) {
                         enqueueOrTerminate(value);
                     }
                 } catch (RuntimeException exception) {

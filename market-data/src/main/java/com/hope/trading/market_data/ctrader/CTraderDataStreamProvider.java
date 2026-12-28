@@ -4,6 +4,7 @@ import com.hope.trading.market_data.brokerclient.MarketDataStreamProvider;
 import com.hope.trading.market_data.ctrader.authentication.CTraderMarketDataProperties;
 import com.hope.trading.market_data.helper.MarketProvider;
 import com.hope.trading.market_data.helper.MarketStateBuilder;
+import com.hope.trading.market_data.helper.MarketSubscriptionKey;
 import com.hope.trading.market_data.helper.TradingStatus;
 import com.hope.trading.market_data.model.Market;
 import com.hope.trading.market_data.model.MarketStreamRequest;
@@ -49,6 +50,8 @@ import java.util.UUID;
 public class CTraderDataStreamProvider implements MarketDataStreamProvider {
     private static final int MAX_RECONNECT_ATTEMPTS = 3;
     private static final Duration SYMBOL_METADATA_MAX_AGE = Duration.ofMinutes(5);
+    /** Without other messages cTrader sends a heartbeat about every 30 seconds. */
+    private static final Duration MAX_CONNECTION_SILENCE = Duration.ofSeconds(45);
     private static final Duration[] RECONNECT_DELAYS = {
             Duration.ofSeconds(1), Duration.ofSeconds(5), Duration.ofSeconds(15)
     };
@@ -60,16 +63,15 @@ public class CTraderDataStreamProvider implements MarketDataStreamProvider {
     private final CTraderMarketDataProperties properties;
     private final MarketStateBuilder marketStateBuilder;
     private final Duration[] reconnectDelays;
-    private final Map<String, ActiveSubscription> desired = new ConcurrentHashMap<>();
-    private final Map<String, OhlcEvent> forming = new ConcurrentHashMap<>();
+    private final Map<MarketSubscriptionKey, ActiveSubscription> desired = new ConcurrentHashMap<>();
+    private final Map<MarketSubscriptionKey, OhlcEvent> forming = new ConcurrentHashMap<>();
     private final Set<Long> subscribedSpots = ConcurrentHashMap.newKeySet();
     private final Set<String> subscribedTrendbars = ConcurrentHashMap.newKeySet();
     private final Set<Long> subscribedDepths = ConcurrentHashMap.newKeySet();
     private final Map<Long, DepthBook> depthBooks = new ConcurrentHashMap<>();
     private final Map<OrderBookKey, Object> orderBookLifecycleLocks = new ConcurrentHashMap<>();
     private final AtomicInteger reconnectAttempts = new AtomicInteger();
-    private final Map<String, Instant> lastProviderEvents = new ConcurrentHashMap<>();
-    private final Map<String, Instant> lastProviderObservations = new ConcurrentHashMap<>();
+    private final Map<MarketSubscriptionKey, Instant> lastProviderObservations = new ConcurrentHashMap<>();
     private final Map<Long, CTraderOpenApiClient.CTraderSymbol> symbolMetadata = new ConcurrentHashMap<>();
     private final Map<Long, Instant> symbolMetadataObservedAt = new ConcurrentHashMap<>();
     private final CTraderMarketStateResolver marketStateResolver;
@@ -150,7 +152,9 @@ public class CTraderDataStreamProvider implements MarketDataStreamProvider {
             log.info("CTRADER_OPEN_STREAM_EXIT diagnosticId={} accountId=unknown environment={} generation={} durationMs={}",
                     diagnosticId, properties.environment(), generation,
                     elapsedMillis(startedNanos));
-            return resubscribe();
+            Mono<Void> resubscribed = resubscribe();
+            refreshDesiredMarketStates();
+            return resubscribed;
         } catch (RuntimeException exception) {
             invalidateFailedConnection(generation);
             log.warn("CTRADER_OPEN_STREAM_ERROR diagnosticId={} accountId=unknown environment={} generation={} durationMs={} errorType={} message={}",
@@ -209,12 +213,12 @@ public class CTraderDataStreamProvider implements MarketDataStreamProvider {
             ActiveSubscription removed = desired.remove(key(market, request));
             if (removed != null) {
                 forming.remove(key(market, request));
-                lastProviderEvents.remove(key(market, request));
                 lastProviderObservations.remove(key(market, request));
             }
-            if (removed != null && request.type() == MarketStreamType.ORDER_BOOK
-                    && noOtherDepthDemand(symbolId(market))) {
+            if (removed != null && request.type() == MarketStreamType.ORDER_BOOK) {
                 clearOrderBook(market, request.parameters().depth());
+                DepthBook book = depthBooks.get(symbolId(market));
+                if (book != null) book.forget(new OrderBookKey(market.getMarketId(), request.parameters().depth()));
             }
         })).then(Mono.fromRunnable(this::reconcileAfterDemandChange));
     }
@@ -252,7 +256,6 @@ public class CTraderDataStreamProvider implements MarketDataStreamProvider {
         boolean restartRequired = false;
         for (Market market : markets) {
             desired.remove(key(market, request));
-            lastProviderEvents.remove(key(market, request));
             lastProviderObservations.remove(key(market, request));
             if ((request.type() == MarketStreamType.TICKER || request.type() == MarketStreamType.OHLC
                     || request.type() == MarketStreamType.ORDER_BOOK)
@@ -399,8 +402,7 @@ public class CTraderDataStreamProvider implements MarketDataStreamProvider {
                 .toList();
         matching.forEach(active -> {
             Instant received = clock.instant();
-            String eventKey = key(active.market(), active.request());
-            lastProviderEvents.put(eventKey, received);
+            MarketSubscriptionKey eventKey = key(active.market(), active.request());
             lastProviderObservations.put(eventKey,
                     spot.occurredAt() == null ? received : spot.occurredAt());
             refreshMarketStateFromBroker(active.market());
@@ -436,14 +438,14 @@ public class CTraderDataStreamProvider implements MarketDataStreamProvider {
             int depth = active.request().parameters().depth();
             OrderBookKey key = new OrderBookKey(active.market().getMarketId(), depth);
             synchronized (orderBookLifecycleLocks.computeIfAbsent(key, ignored -> new Object())) {
-                if (!book.ready(depth)) {
+                if (!book.ready(key)) {
                     if (!book.initialObservation()) continue;
                     OrderBookDelta snapshot = new OrderBookDelta(active.market().getMarketId(), MarketProvider.CTRADER,
                             active.market().getSymbol(), active.market().getProviderSymbol(), depth,
                             OrderBookDeltaType.SNAPSHOT, book.levels(true, depth), book.levels(false, depth),
                             observedAt, null, null);
                     if (!orderBookEvidenceCaptureService.acceptLocalSnapshot(snapshot)) continue;
-                    book.markReady(depth);
+                    book.markReady(key);
                     orderBookEventPublisher.publish(orderBookStateService.initialize(snapshot));
                     continue;
                 }
@@ -474,15 +476,14 @@ public class CTraderDataStreamProvider implements MarketDataStreamProvider {
     }
 
     private void publishTrendbar(ActiveSubscription active, CTraderOpenApiClient.CTraderLiveTrendbarEvent event) {
-        String eventKey = key(active.market(), active.request());
+        MarketSubscriptionKey eventKey = key(active.market(), active.request());
         Instant received = clock.instant();
-        lastProviderEvents.put(eventKey, received);
         lastProviderObservations.put(eventKey,
                 event.occurredAt() == null ? received : event.occurredAt());
         OhlcInterval interval = OhlcInterval.fromMinutes(active.request().parameters().interval());
         Instant open = Instant.ofEpochSecond(event.trendbar().timestamp());
         Instant close = open.plus(interval.getDuration());
-        String key = key(active.market(), active.request());
+        MarketSubscriptionKey key = key(active.market(), active.request());
         OhlcEvent previous = forming.get(key);
         if (previous != null && open.isBefore(previous.openTime())) return;
         if (previous != null && open.equals(previous.openTime())
@@ -602,27 +603,39 @@ public class CTraderDataStreamProvider implements MarketDataStreamProvider {
     }
 
     @Scheduled(fixedDelayString = "${ctrader.market-data.freshness-check-delay:PT5S}")
-    public void refreshScheduledFreshness() {
-        refreshFreshness(Duration.ofSeconds(30));
+    public void refreshScheduledMarketStates() {
+        refreshMarketStates(MAX_CONNECTION_SILENCE);
     }
 
-    /** Marks provider silence as unavailable without asserting a local trading schedule. */
-    public synchronized void refreshFreshness(Duration silenceAfter) {
-        Instant boundary = clock.instant().minus(silenceAfter);
-        Map<UUID, List<ActiveSubscription>> subscriptionsByMarket = desired.values().stream()
-                .collect(java.util.stream.Collectors.groupingBy(active -> active.market().getMarketId()));
-        subscriptionsByMarket.values().forEach(subscriptions -> {
-            Market market = subscriptions.getFirst().market();
-            refreshMarketStateFromBroker(market);
-            boolean fresh = subscriptions.stream().anyMatch(active -> {
-                Instant last = lastProviderEvents.get(key(active.market(), active.request()));
-                return last != null && !last.isBefore(boundary);
-            });
-            if (!fresh && market.getMarketState().getTradingStatus() == TradingStatus.OPEN) {
-                market.setMarketState(marketStateBuilder.buildUnknownState());
-                tickerPublisher.persistMarketState(market);
-            }
-        });
+    /**
+     * Applies the schedule while the connection is alive (ADR-109). A quiet market keeps its state: only its price
+     * becomes old. A connection that no longer receives anything is replaced.
+     */
+    public synchronized void refreshMarketStates(Duration maxConnectionSilence) {
+        CTraderOpenApiClient.CTraderStream current = stream;
+        if (current != null && current.silence().compareTo(maxConnectionSilence) > 0) {
+            log.warn("CTRADER_CONNECTION_SILENT silenceMs={} desiredSubscriptions={}",
+                    current.silence().toMillis(), desired.size());
+            handleTermination(connectionGeneration);
+            closeSilentConnection(current);
+            return;
+        }
+        refreshDesiredMarketStates();
+    }
+
+    private void closeSilentConnection(CTraderOpenApiClient.CTraderStream silent) {
+        try {
+            silent.close();
+        } catch (RuntimeException exception) {
+            log.warn("CTRADER_SILENT_CONNECTION_CLOSE_ERROR errorType={} message={}",
+                    exception.getClass().getSimpleName(), exception.getMessage());
+        }
+    }
+
+    private void refreshDesiredMarketStates() {
+        Map<UUID, Market> markets = new HashMap<>();
+        desired.values().forEach(active -> markets.putIfAbsent(active.market().getMarketId(), active.market()));
+        markets.values().forEach(this::refreshMarketStateFromBroker);
     }
 
     private void markUnavailable() {
@@ -663,7 +676,10 @@ public class CTraderDataStreamProvider implements MarketDataStreamProvider {
                 return;
             }
         }
-        market.setMarketState(marketStateResolver.resolve(symbol, lastProviderObservationForMarket(market)));
+        MarketState scheduled = marketStateResolver.resolve(symbol, lastProviderObservationForMarket(market));
+        // An open schedule proves nothing without a connection.
+        market.setMarketState(stream == null && scheduled.getTradingStatus() == TradingStatus.OPEN
+                ? marketStateBuilder.buildUnknownState() : scheduled);
         tickerPublisher.persistMarketState(market);
     }
 
@@ -674,11 +690,6 @@ public class CTraderDataStreamProvider implements MarketDataStreamProvider {
                 .filter(Objects::nonNull)
                 .max(Instant::compareTo)
                 .orElse(null);
-    }
-
-    public boolean isFresh(Market market, MarketStreamRequest request, Duration silenceAfter) {
-        Instant last = lastProviderEvents.get(key(market, request));
-        return last != null && !last.isBefore(clock.instant().minus(silenceAfter));
     }
 
     private Mono<Void> resubscribe() {
@@ -727,9 +738,9 @@ public class CTraderDataStreamProvider implements MarketDataStreamProvider {
         return java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos);
     }
 
-    private String key(Market market, MarketStreamRequest request) {
-        return market.getProvider() + ":" + market.getProviderSymbol() + ":" + request.type() + ":"
-                + (request.parameters() == null ? "" : request.parameters().interval());
+    /** Two markets can share a provider symbol, so a subscription is identified by its market. */
+    private MarketSubscriptionKey key(Market market, MarketStreamRequest request) {
+        return new MarketSubscriptionKey(market.getMarketId(), request.type(), request.parameters());
     }
 
     private String period(Integer minutes) {
@@ -773,7 +784,7 @@ public class CTraderDataStreamProvider implements MarketDataStreamProvider {
 
     private static final class DepthBook {
         private final Map<Long, Quote> quotes = new HashMap<>();
-        private final Set<Integer> readyDepths = new java.util.HashSet<>();
+        private final Set<OrderBookKey> readyBooks = new java.util.HashSet<>();
         private boolean initialObservation;
         private Map<BigDecimal, BigDecimal> previousBids = Map.of();
         private Map<BigDecimal, BigDecimal> previousAsks = Map.of();
@@ -795,8 +806,9 @@ public class CTraderDataStreamProvider implements MarketDataStreamProvider {
             return new Change(changed(previousBids, aggregate(true)), changed(previousAsks, aggregate(false)));
         }
 
-        private boolean ready(int depth) { return readyDepths.contains(depth); }
-        private void markReady(int depth) { readyDepths.add(depth); }
+        private boolean ready(OrderBookKey key) { return readyBooks.contains(key); }
+        private void markReady(OrderBookKey key) { readyBooks.add(key); }
+        private void forget(OrderBookKey key) { readyBooks.remove(key); }
         // cTrader exposes no completeness marker; a same-event two-sided observation is the
         // explicit local capture boundary, never a claim of provider-complete depth.
         private boolean initialObservation() { return initialObservation && !aggregate(true).isEmpty()

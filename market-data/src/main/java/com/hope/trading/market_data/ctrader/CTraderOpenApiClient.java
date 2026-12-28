@@ -1,5 +1,6 @@
 package com.hope.trading.market_data.ctrader;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -99,6 +100,10 @@ public interface CTraderOpenApiClient {
 
         void subscribeLiveTrendbar(long symbolId, String period);
         void unsubscribeLiveTrendbar(long symbolId, String period);
+
+        /** Time since the provider last sent anything on this connection, heartbeats included. */
+        Duration silence();
+
         @Override void close();
     }
 }

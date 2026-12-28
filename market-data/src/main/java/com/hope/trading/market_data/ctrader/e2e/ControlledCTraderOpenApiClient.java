@@ -77,6 +77,9 @@ public class ControlledCTraderOpenApiClient implements CTraderOpenApiClient {
             public void unsubscribeLiveTrendbar(long symbolId, String period) { }
 
             @Override
+            public java.time.Duration silence() { return java.time.Duration.ZERO; }
+
+            @Override
             public void close() { }
         };
     }
