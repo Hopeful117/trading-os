@@ -3,6 +3,8 @@ package com.hope.trading.trading_core.dashboard.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hope.trading.trading_core.broker.apiClient.BrokerApiClient;
 import com.hope.trading.trading_core.broker.apiClient.BrokerAccountSnapshotV2Client;
+import com.hope.trading.trading_core.broker.dto.BrokerAccountSnapshotV2Dto;
+import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountService;
 import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountRepository;
 import com.hope.trading.trading_core.brokeraccount.domain.ExecutionMode;
 import com.hope.trading.trading_core.challenge.application.ChallengeInstanceRepository;
@@ -145,7 +147,7 @@ public class DashboardQueryService {
         try {
             if (account.getBrokerAccountId() != null) {
                 return brokerMapper.toFact(
-                        brokerAccountSnapshotV2Client.getAccountSnapshot(account.getBrokerAccountId()),
+                        accountSnapshot(account.getBrokerAccountId()),
                         account.getBroker(), account.getBaseCurrency()
                 );
             }
@@ -156,6 +158,19 @@ public class DashboardQueryService {
             }
             throw exception;
         }
+    }
+
+    /**
+     * A cTrader account is read as it was last synchronized: the dashboard is polled, and must not use
+     * the limited cTrader requests that synchronization, risk and orders need.
+     */
+    private BrokerAccountSnapshotV2Dto accountSnapshot(UUID brokerAccountId) {
+        boolean cTrader = Optional.ofNullable(brokerAccounts.findById(brokerAccountId))
+                .flatMap(found -> found)
+                .filter(found -> BrokerAccountService.CTRADER_PROVIDER.equals(found.providerRegistrationReference()))
+                .isPresent();
+        return cTrader ? brokerAccountSnapshotV2Client.getLatestAccountSnapshot(brokerAccountId)
+                : brokerAccountSnapshotV2Client.getAccountSnapshot(brokerAccountId);
     }
 
     private boolean isSnapshotDeferred(FeignException exception) {

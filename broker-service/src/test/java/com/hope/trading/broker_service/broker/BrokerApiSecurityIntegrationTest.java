@@ -13,6 +13,7 @@ import com.hope.trading.broker_service.broker.application.service.BrokerOperatio
 import com.hope.trading.broker_service.broker.application.service.BrokerOperationServices.GetTechnicalCapabilitiesService;
 import com.hope.trading.broker_service.broker.application.service.BrokerOperationServices.PreviewMarginService;
 import com.hope.trading.broker_service.broker.infrastructure.persistence.HistoricalFeeScheduleRepository;
+import com.hope.trading.broker_service.broker.domain.capability.SnapshotTrigger;
 import com.hope.trading.broker_service.broker.domain.exception.BrokerExceptions.BrokerAuthorizationException;
 import com.hope.trading.broker_service.broker.domain.model.BrokerModels.*;
 import org.junit.jupiter.api.Test;
@@ -126,7 +127,7 @@ class BrokerApiSecurityIntegrationTest {
     @Test void accountSnapshotV2UsesAuthenticatedOwner() throws Exception {
         UUID account = UUID.randomUUID();
         UUID owner = UUID.fromString("11111111-1111-1111-1111-111111111111");
-        when(accountSnapshotsV2.get(owner, account)).thenReturn(new BrokerAccountSnapshotV2(
+        when(accountSnapshotsV2.get(owner, account, SnapshotTrigger.USER_REQUEST)).thenReturn(new BrokerAccountSnapshotV2(
                 account, com.hope.trading.broker_service.connection.domain.BrokerProviderId.KRAKEN,
                 "external-1", Map.of("USD", new java.math.BigDecimal("1000")), List.of(),
                 Instant.parse("2026-10-23T10:00:00Z")));
@@ -137,7 +138,20 @@ class BrokerApiSecurityIntegrationTest {
                 .andExpect(jsonPath("$.brokerAccountId").value(account.toString()))
                 .andExpect(jsonPath("$.externalAccountId").value("external-1"))
                 .andExpect(jsonPath("$.balances.USD").value(1000));
-        verify(accountSnapshotsV2).get(owner, account);
+        verify(accountSnapshotsV2).get(owner, account, SnapshotTrigger.USER_REQUEST);
+    }
+    @Test void accountSnapshotV2AcceptsAnAutomaticTriggerOnlyFromAKnownList() throws Exception {
+        UUID account = UUID.randomUUID();
+        UUID owner = UUID.fromString("11111111-1111-1111-1111-111111111111");
+        mvc.perform(get("/internal/v2/broker-accounts/{id}/snapshot", account)
+                .queryParam("trigger", "AUTOMATIC")
+                .header("X-Service-Authorization", "Bearer " + serviceToken(owner)))
+                .andExpect(status().isOk());
+        verify(accountSnapshotsV2).get(owner, account, SnapshotTrigger.AUTOMATIC);
+        mvc.perform(get("/internal/v2/broker-accounts/{id}/snapshot", account)
+                .queryParam("trigger", "OTHER")
+                .header("X-Service-Authorization", "Bearer " + serviceToken(owner)))
+                .andExpect(status().isBadRequest());
     }
     @Test void technicalCapabilitiesRequiresDelegatedActor() throws Exception {
         mvc.perform(get("/internal/v1/broker-accounts/{id}/capabilities",UUID.randomUUID())

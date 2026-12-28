@@ -231,6 +231,19 @@ button {
   color: #fca5a5;
 }
 
+.synchronization-status {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin-top: 0.5rem;
+  color: #94a3b8;
+  font-size: 0.8rem;
+}
+
+.synchronization-status.paused {
+  color: #fcd34d;
+}
+
 @media (max-width: 767px) {
   .broker-connect,
   .broker-list {

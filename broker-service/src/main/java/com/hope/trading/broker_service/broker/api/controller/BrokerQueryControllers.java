@@ -1,6 +1,7 @@
 package com.hope.trading.broker_service.broker.api.controller;
 
 import com.hope.trading.broker_service.broker.application.service.BrokerOperationServices.*;
+import com.hope.trading.broker_service.broker.domain.capability.SnapshotTrigger;
 import com.hope.trading.broker_service.broker.domain.model.BrokerModels.*;
 import com.hope.trading.broker_service.security.BrokerPrincipal;
 import com.hope.trading.broker_service.connection.domain.BrokerProviderRegistrationCatalog;
@@ -41,9 +42,10 @@ public final class BrokerQueryControllers {
         @GetMapping("/{id}/snapshot")
         public ResponseEntity<BrokerAccountSnapshotV2> get(
                 @PathVariable UUID id,
+                @RequestParam(defaultValue = "USER_REQUEST") SnapshotTrigger trigger,
                 @AuthenticationPrincipal BrokerPrincipal principal) {
             requireDelegatedActor(principal);
-            return ResponseEntity.ok(service.get(principal.userId(), id));
+            return ResponseEntity.ok(service.get(principal.userId(), id, trigger));
         }
     }
 

@@ -64,6 +64,12 @@
           <p>Processing decision…</p>
         </div>
       }
+      @case ('refreshingAccount') {
+        <div class="state-card" data-testid="refreshing-account-state">
+          <span class="spinner"></span>
+          <p>Checking that the account data is recent…</p>
+        </div>
+      }
       @case ('evaluatingRisk') {
         <div class="state-card" data-testid="evaluating-risk-state">
           <span class="spinner"></span>

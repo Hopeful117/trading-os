@@ -231,6 +231,29 @@ class DashboardQueryServiceTest {
     }
 
     @Test
+    void readsTheStoredSnapshotOfACTraderAccountWithoutAskingTheProvider() {
+        BrokerAccount cTrader = BrokerAccount.create(UUID.randomUUID(),
+                com.hope.trading.trading_core.brokeraccount.application.BrokerAccountService.CTRADER_PROVIDER,
+                ExecutionMode.LIVE, "FTMO", Instant.now());
+        account.setBrokerAccountId(cTrader.id());
+        when(brokerAccounts.findById(cTrader.id())).thenReturn(java.util.Optional.of(cTrader));
+        Instant observedAt = Instant.now().minusSeconds(1200);
+        when(brokerSnapshotClient.getLatestAccountSnapshot(cTrader.id())).thenReturn(
+                new BrokerAccountSnapshotV2Dto(
+                        cTrader.id(), UUID.randomUUID(), "external-1",
+                        Map.of("USD", new BigDecimal("1000")), List.of(), observedAt,
+                        new BrokerAccountFactsV2Dto("USD", new BigDecimal("1000"),
+                                new BigDecimal("998"), new BigDecimal("100"), new BigDecimal("898")),
+                        List.of(), List.of(), "COMPLETE", "FRESH", observedAt, observedAt, List.of()));
+
+        DashboardSummary result = service.findDashboard(account.getAccountId(), "alice");
+
+        assertThat(result.freshness().brokerDataStale()).isTrue();
+        assertThat(result.freshness().brokerDataAt()).isEqualTo(observedAt);
+        verify(brokerSnapshotClient, never()).getAccountSnapshot(any());
+    }
+
+    @Test
     void propagatesMachineReadableSnapshotDeferralFromBrokerService() {
         UUID brokerAccountId = UUID.randomUUID();
         account.setBrokerAccountId(brokerAccountId);

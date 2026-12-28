@@ -407,10 +407,21 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
     @Override
     public CTraderReadOnlyObservation readOnlyObservation(CTraderToken token, String externalAccountId,
                                                            java.time.Instant from, java.time.Instant to) {
+        return readOnlyObservation(token, externalAccountId, from, to, "SYNCHRONIZATION");
+    }
+
+    @Override
+    public CTraderReadOnlyObservation automaticReadOnlyObservation(CTraderToken token, String externalAccountId,
+                                                                   Instant from, Instant to) {
+        return readOnlyObservation(token, externalAccountId, from, to, CTraderRequestSafetyGuard.AUTOMATIC_TRIGGER);
+    }
+
+    private CTraderReadOnlyObservation readOnlyObservation(CTraderToken token, String externalAccountId,
+                                                           Instant from, Instant to, String trigger) {
         Instant started = Instant.now();
         try (Session session = new Session(externalAccountId,
                 System.nanoTime() + MAX_READ_ONLY_OBSERVATION_DURATION.toNanos(),
-                requestMetadata("ACCOUNT_SNAPSHOT", "SYNCHRONIZATION", "REQUIRED"))) {
+                requestMetadata("ACCOUNT_SNAPSHOT", trigger, "REQUIRED"))) {
             validateEnvironment();
             authenticateApplication(session);
             long accountId = Long.parseLong(externalAccountId);

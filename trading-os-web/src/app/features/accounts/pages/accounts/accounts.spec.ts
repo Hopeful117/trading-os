@@ -13,6 +13,7 @@ describe('Accounts', () => {
     getAccounts: ReturnType<typeof vi.fn>;
     synchronize: ReturnType<typeof vi.fn>;
     synchronizeAccount: ReturnType<typeof vi.fn>;
+    automaticSynchronization: ReturnType<typeof vi.fn>;
   };
   let brokerAccountService: {
     list: ReturnType<typeof vi.fn>;
@@ -38,6 +39,7 @@ describe('Accounts', () => {
     accounts = new BehaviorSubject<Account[]>([]);
     brokerAccounts = new BehaviorSubject<BrokerAccount[]>([]);
     accountService = {
+      automaticSynchronization: vi.fn(() => of([])),
       getAccounts: vi.fn(() => accounts),
       synchronize: vi.fn(() => of('Accounts synchronized successfully')),
       synchronizeAccount: vi.fn(() =>
@@ -792,5 +794,54 @@ describe('Accounts', () => {
     component.connectBroker();
 
     expect(brokerAccountService.createPaper).not.toHaveBeenCalled();
+  });
+
+  it('explains the state of the automatic synchronization', () => {
+    const status = (state: 'ACTIVE' | 'PAUSED' | 'DISABLED', reason: string | null) =>
+      component.synchronizationLabel({
+        brokerAccountId: 'ctrader-account-1',
+        state,
+        reason,
+        lastSynchronizedAt: null,
+        nextSynchronizationAt: null,
+      });
+
+    expect(status('ACTIVE', null)).toBe('Synchronisation automatique active.');
+    expect(status('ACTIVE', 'LAST_ATTEMPT_FAILED')).toContain('a échoué');
+    expect(status('PAUSED', 'AUTHORIZATION_REQUIRED')).toContain('Reconnectez le compte');
+    expect(status('PAUSED', 'DAILY_LIMIT_REACHED')).toContain('Le bouton reste utilisable');
+    expect(status('DISABLED', null)).toContain('désactivée');
+  });
+
+  it('shows the last synchronization and the reason of a pause under the account', async () => {
+    accountService.getAccounts.mockReturnValue(
+      of([{ accountId: 'account-1', brokerAccountId: 'ctrader-account-1', name: 'FTMO' }]),
+    );
+    accountService.automaticSynchronization.mockReturnValue(
+      of([
+        {
+          brokerAccountId: 'ctrader-account-1',
+          state: 'PAUSED',
+          reason: 'AUTHORIZATION_REQUIRED',
+          lastSynchronizedAt: '2026-12-28T10:00:00Z',
+          nextSynchronizationAt: null,
+        },
+      ]),
+    );
+    brokerAccountService.list.mockReturnValue(
+      of([brokerAccount('ctrader-account-1', 'CONNECTED')]),
+    );
+
+    const page = TestBed.createComponent(Accounts);
+    await page.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    page.detectChanges();
+
+    const status = page.nativeElement.querySelector(
+      '[data-testid="automatic-synchronization-status"]',
+    );
+    expect(status.textContent).toContain('Dernière synchronisation');
+    expect(status.textContent).toContain('28/12/2026');
+    expect(status.textContent).toContain('Synchronisation automatique en pause');
   });
 });

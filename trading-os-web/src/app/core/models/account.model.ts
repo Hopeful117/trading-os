@@ -38,6 +38,18 @@ export interface Account {
   tradePlanningProfileVersion?: number | null;
 }
 
+export interface AutomaticSynchronizationStatus {
+  brokerAccountId: string;
+  state: 'ACTIVE' | 'PAUSED' | 'DISABLED';
+  reason: string | null;
+  lastSynchronizedAt: string | null;
+  nextSynchronizationAt: string | null;
+}
+
+export interface AccountFactsRefresh {
+  result: 'NOT_REQUIRED' | 'RECENT' | 'REFRESHED';
+}
+
 export interface BrokerAccountSynchronizationResult {
   brokerAccountId: string;
   status: string;

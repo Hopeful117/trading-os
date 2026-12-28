@@ -1,6 +1,7 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, signal } from '@angular/core';
 import { AccountService } from '../../../../core/services/account.service';
-import { Account } from '../../../../core/models/account.model';
+import { Account, AutomaticSynchronizationStatus } from '../../../../core/models/account.model';
 import { AccountCard } from '../../components/account-card/account-card';
 import {
   catchError,
@@ -15,7 +16,7 @@ import {
   takeWhile,
   timer,
 } from 'rxjs';
-import { AsyncPipe } from '@angular/common';
+import { AsyncPipe, DatePipe } from '@angular/common';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { BrokerAccountService } from '../../../../core/services/broker-account.service';
 import {
@@ -35,12 +36,23 @@ type RiskProfileState = {
   error: boolean;
 };
 
+const SYNCHRONIZATION_REFRESH_MS = 60_000;
+
+const SYNCHRONIZATION_REASONS: Record<string, string> = {
+  AUTHORIZATION_REQUIRED:
+    'l’autorisation cTrader a expiré ou a été retirée. Reconnectez le compte.',
+  CONNECTION_UNAVAILABLE: 'la connexion au broker est temporairement indisponible.',
+  FIRST_SYNCHRONIZATION_REQUIRED: 'synchronisez le compte une première fois avec le bouton.',
+  DAILY_LIMIT_REACHED:
+    'la limite quotidienne de requêtes automatiques est atteinte. Le bouton reste utilisable.',
+};
+
 export type ConnectionFeedback =
   { kind: 'success'; message: string } | { kind: 'error'; message: string } | null;
 
 @Component({
   selector: 'app-accounts',
-  imports: [AccountCard, AsyncPipe, ReactiveFormsModule],
+  imports: [AccountCard, AsyncPipe, DatePipe, ReactiveFormsModule],
   templateUrl: './accounts.html',
   styleUrl: './accounts.scss',
 })
@@ -49,6 +61,7 @@ export class Accounts {
   brokerAccounts!: Observable<BrokerAccount[]>;
   accountState!: Observable<{ accounts: Account[]; brokerAccounts: BrokerAccount[] }>;
   riskProfileState!: Observable<RiskProfileState>;
+  synchronizations!: Observable<Record<string, AutomaticSynchronizationStatus>>;
 
   readonly connecting = signal(false);
   readonly connectionFeedback = signal<ConnectionFeedback>(null);
@@ -682,14 +695,45 @@ export class Accounts {
         });
         this.loadAccounts();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.operationalSyncingAccountId.set(null);
-        this.syncFeedback.set({
-          kind: 'error',
-          message: 'La synchronisation opérationnelle n’a pas pu être confirmée.',
-        });
+        this.syncFeedback.set({ kind: 'error', message: this.synchronizationError(error) });
       },
     });
+  }
+
+  synchronizationLabel(status: AutomaticSynchronizationStatus): string {
+    if (status.state === 'DISABLED') return 'Synchronisation automatique désactivée.';
+    if (status.state === 'PAUSED') {
+      const reason = SYNCHRONIZATION_REASONS[status.reason ?? ''] ?? 'raison inconnue.';
+      return `Synchronisation automatique en pause : ${reason}`;
+    }
+    return status.reason === 'LAST_ATTEMPT_FAILED'
+      ? 'La dernière synchronisation automatique a échoué.'
+      : 'Synchronisation automatique active.';
+  }
+
+  private synchronizationError(error: unknown): string {
+    const code = error instanceof HttpErrorResponse ? error.error?.code : null;
+    if (code === 'BROKER_SNAPSHOT_DEFERRED') {
+      return 'Le compte vient d’être synchronisé ou l’est en ce moment. Réessayez dans deux minutes.';
+    }
+    if (code === 'BROKER_AUTHORIZATION_REQUIRED') {
+      return 'L’autorisation cTrader a expiré ou a été retirée. Reconnectez le compte.';
+    }
+    return 'La synchronisation opérationnelle n’a pas pu être confirmée.';
+  }
+
+  private loadSynchronizations(): void {
+    this.synchronizations = timer(0, SYNCHRONIZATION_REFRESH_MS).pipe(
+      switchMap(() =>
+        this.accountService.automaticSynchronization().pipe(catchError(() => of([]))),
+      ),
+      map((statuses) =>
+        Object.fromEntries(statuses.map((status) => [status.brokerAccountId, status])),
+      ),
+      shareReplay({ bufferSize: 1, refCount: true }),
+    );
   }
 
   private loadBrokerAccounts(): void {
@@ -770,6 +814,7 @@ export class Accounts {
     this.accounts = this.accountService
       .getAccounts()
       .pipe(shareReplay({ bufferSize: 1, refCount: true }));
+    this.loadSynchronizations();
     this.refreshAccountState();
   }
 

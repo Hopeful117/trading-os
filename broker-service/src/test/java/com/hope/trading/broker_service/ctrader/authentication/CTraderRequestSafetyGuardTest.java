@@ -247,6 +247,29 @@ class CTraderRequestSafetyGuardTest {
                 .counter().count()).isEqualTo(1);
     }
 
+    @Test
+    void automaticSnapshotsStopAtTheirOwnLimitWhileUserRequestsContinue() {
+        var guard = new CTraderRequestSafetyGuard(jdbc,
+                new CTraderSafetyProperties(true, false, 100, 70, 80, Duration.ofMinutes(2),
+                        Duration.ofMinutes(30), Duration.ofSeconds(10), 20L), clock);
+        var user = new CTraderRequestSafetyGuard.RequestMetadata(
+                "ACCOUNT_SNAPSHOT", "SYNCHRONIZATION", "REQUIRED", 2100);
+        var automatic = new CTraderRequestSafetyGuard.RequestMetadata(
+                "ACCOUNT_SNAPSHOT", CTraderRequestSafetyGuard.AUTOMATIC_TRIGGER, "REQUIRED", 2100);
+
+        for (int request = 0; request < 30; request++) guard.reserveRequest("49289512", user);
+        guard.requireAutomaticSnapshotAllowance();
+        for (int request = 0; request < 11; request++) guard.reserveRequest("49289512", automatic);
+        guard.requireAutomaticSnapshotAllowance();
+        guard.reserveRequest("49289512", automatic);
+
+        assertThatThrownBy(guard::requireAutomaticSnapshotAllowance)
+                .isInstanceOf(CTraderAutomaticBudgetException.class);
+        guard.reserveRequest("49289512", user);
+        clock.advance(Duration.ofDays(1));
+        guard.requireAutomaticSnapshotAllowance();
+    }
+
     private CTraderRequestSafetyGuard guard(long budget, long alert, long hardStop) {
         return new CTraderRequestSafetyGuard(jdbc,
                 new CTraderSafetyProperties(true, budget, alert, hardStop,

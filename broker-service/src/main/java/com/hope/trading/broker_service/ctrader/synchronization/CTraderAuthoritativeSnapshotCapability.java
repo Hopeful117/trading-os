@@ -1,12 +1,14 @@
 package com.hope.trading.broker_service.ctrader.synchronization;
 
 import com.hope.trading.broker_service.broker.domain.capability.BrokerCapabilities.AuthoritativeSnapshotCapability;
+import com.hope.trading.broker_service.broker.domain.capability.SnapshotTrigger;
 import com.hope.trading.broker_service.broker.domain.model.BrokerModels.*;
 import com.hope.trading.broker_service.connection.application.BrokerConnectionRepository;
 import com.hope.trading.broker_service.connection.domain.BrokerProviderId;
 import com.hope.trading.broker_service.connection.domain.BrokerProviderRegistrationCatalog;
 import com.hope.trading.broker_service.connection.domain.BrokerConnectionStatus;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderAuthenticationException;
+import com.hope.trading.broker_service.ctrader.authentication.CTraderAuthorizationRequiredException;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderOpenApiClient;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderRequestSafetyGuard;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderToken;
@@ -55,6 +57,11 @@ public final class CTraderAuthoritativeSnapshotCapability implements Authoritati
 
     @Override
     public BrokerAccountSnapshotV2 snapshot(UUID brokerAccountId) {
+        return snapshot(brokerAccountId, SnapshotTrigger.USER_REQUEST);
+    }
+
+    @Override
+    public BrokerAccountSnapshotV2 snapshot(UUID brokerAccountId, SnapshotTrigger trigger) {
         var connection = connections.findByBrokerAccountId(brokerAccountId)
                 .orElseThrow(() -> new CTraderAuthenticationException("cTrader connection is not available"));
         if (connection.provider() != BrokerProviderId.CTRADER
@@ -70,19 +77,25 @@ public final class CTraderAuthoritativeSnapshotCapability implements Authoritati
                 || connection.technicalStatus() == BrokerConnectionStatus.REVOKED
                 || connection.technicalStatus() == BrokerConnectionStatus.REAUTHENTICATION_REQUIRED
                 || connection.technicalStatus() == BrokerConnectionStatus.INVALID_CREDENTIALS
-                || connection.technicalStatus() == BrokerConnectionStatus.INSUFFICIENT_PERMISSIONS
-                || connection.technicalStatus() == BrokerConnectionStatus.TEMPORARILY_UNAVAILABLE) {
+                || connection.technicalStatus() == BrokerConnectionStatus.INSUFFICIENT_PERMISSIONS) {
+            throw new CTraderAuthorizationRequiredException("cTrader connection is not usable");
+        }
+        if (connection.technicalStatus() == BrokerConnectionStatus.TEMPORARILY_UNAVAILABLE) {
             throw new CTraderAuthenticationException("cTrader connection is not usable");
         }
+        boolean automatic = trigger == SnapshotTrigger.AUTOMATIC;
+        if (automatic) safety.requireAutomaticSnapshotAllowance();
         Instant now = clock.instant();
         try (CTraderRequestSafetyGuard.SnapshotLease ignored = safety.acquireSnapshot(connection.externalAccountId());
              PlainSecret secret = secrets.read(new CredentialReference(connection.activeCredentialReference()))) {
             CTraderToken token = CTraderTokenCodec.decode(secret.copyValue());
             if (!token.expiresAt().isAfter(now)) {
-                throw new CTraderAuthenticationException("cTrader authentication has expired");
+                throw new CTraderAuthorizationRequiredException("cTrader authentication has expired");
             }
-            CTraderReadOnlyObservation observation = client.readOnlyObservation(token,
-                    connection.externalAccountId(), now.minus(Duration.ofDays(7)), now);
+            Instant from = now.minus(Duration.ofDays(7));
+            CTraderReadOnlyObservation observation = automatic
+                    ? client.automaticReadOnlyObservation(token, connection.externalAccountId(), from, now)
+                    : client.readOnlyObservation(token, connection.externalAccountId(), from, now);
             if (!connection.externalAccountId().equals(observation.externalAccountId())) {
                 throw new CTraderAuthenticationException("cTrader external account identity mismatch");
             }

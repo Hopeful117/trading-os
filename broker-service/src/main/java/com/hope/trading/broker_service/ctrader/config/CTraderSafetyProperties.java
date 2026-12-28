@@ -14,11 +14,13 @@ public record CTraderSafetyProperties(
         long hardStop,
         Duration snapshotCooldown,
         Duration snapshotLease,
-        Duration marginInterval) {
+        Duration marginInterval,
+        Long automaticDailyLimit) {
 
     /** Trading Core rejects margin facts older than this, so a longer interval would block it. */
     private static final Duration MARGIN_FRESHNESS_LIMIT = Duration.ofMinutes(5);
     private static final Duration DEFAULT_MARGIN_INTERVAL = Duration.ofSeconds(10);
+    private static final long DEFAULT_AUTOMATIC_DAILY_LIMIT = 500;
 
     public CTraderSafetyProperties(boolean enabled, long dailyRequestBudget, long alertThreshold,
                                    long hardStop, Duration snapshotCooldown, Duration snapshotLease) {
@@ -30,6 +32,13 @@ public record CTraderSafetyProperties(
                                    Duration snapshotLease) {
         this(enabled, executionEnabled, dailyRequestBudget, alertThreshold, hardStop, snapshotCooldown,
                 snapshotLease, DEFAULT_MARGIN_INTERVAL);
+    }
+
+    public CTraderSafetyProperties(boolean enabled, boolean executionEnabled, long dailyRequestBudget,
+                                   long alertThreshold, long hardStop, Duration snapshotCooldown,
+                                   Duration snapshotLease, Duration marginInterval) {
+        this(enabled, executionEnabled, dailyRequestBudget, alertThreshold, hardStop, snapshotCooldown,
+                snapshotLease, marginInterval, null);
     }
 
     public long effectiveRequestLimit() {
@@ -51,6 +60,12 @@ public record CTraderSafetyProperties(
         if (marginInterval == null) marginInterval = DEFAULT_MARGIN_INTERVAL;
         if (marginInterval.isNegative() || marginInterval.compareTo(MARGIN_FRESHNESS_LIMIT) > 0) {
             throw new IllegalArgumentException("Invalid cTrader margin interval");
+        }
+        if (automaticDailyLimit == null) {
+            automaticDailyLimit = Math.min(DEFAULT_AUTOMATIC_DAILY_LIMIT, hardStop);
+        }
+        if (automaticDailyLimit < 0 || automaticDailyLimit > hardStop) {
+            throw new IllegalArgumentException("Invalid cTrader automatic synchronization limit");
         }
     }
 }

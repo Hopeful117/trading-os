@@ -1,11 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
-import { map, Observable, of, throwError } from 'rxjs';
+import { map, Observable, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { RiskDecisionResponse, TradePlanResponse } from '../../../core/models/trade-plan.model';
 import { TradePlanService } from '../../../core/services/trade-plan.service';
+import { AccountService } from '../../../core/services/account.service';
 import { ExecutionService } from '../../../core/services/execution.service';
 import { MarketService } from '../../../core/services/market.service';
 import { MarketDataStreamService } from '../../../core/services/market-data-stream.service';
@@ -68,6 +69,10 @@ function mockActivatedRoute(params: Record<string, string>) {
     }),
   };
 }
+
+const accountServiceMock = {
+  refreshOldFacts: vi.fn((): Observable<unknown> => of({ result: 'RECENT' })),
+};
 
 const marketServiceMock = {
   findAll: () =>
@@ -147,6 +152,7 @@ describe('PlanPage', () => {
     return TestBed.configureTestingModule({
       imports: [PlanPage],
       providers: [
+        { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute(params) },
         { provide: Router, useValue: routerMock },
         { provide: TradePlanService, useValue: tradePlanService },
@@ -446,6 +452,7 @@ describe('PlanPage', () => {
     TestBed.configureTestingModule({
       imports: [PlanPage],
       providers: [
+        { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         {
           provide: TradePlanService,
@@ -485,6 +492,7 @@ describe('PlanPage', () => {
     TestBed.configureTestingModule({
       imports: [PlanPage],
       providers: [
+        { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         {
           provide: TradePlanService,
@@ -546,6 +554,7 @@ describe('PlanPage', () => {
     TestBed.configureTestingModule({
       imports: [PlanPage],
       providers: [
+        { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         {
           provide: TradePlanService,
@@ -625,6 +634,7 @@ describe('PlanPage', () => {
     TestBed.configureTestingModule({
       imports: [PlanPage],
       providers: [
+        { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '4' }) },
         { provide: TradePlanService, useValue: tradePlanService },
         {
@@ -656,6 +666,7 @@ describe('PlanPage', () => {
     TestBed.configureTestingModule({
       imports: [PlanPage],
       providers: [
+        { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '4' }) },
         { provide: TradePlanService, useValue: { getPlan: () => of(plan) } },
         {
@@ -683,6 +694,7 @@ describe('PlanPage', () => {
     TestBed.configureTestingModule({
       imports: [PlanPage],
       providers: [
+        { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         { provide: TradePlanService, useValue: { getPlan: () => of(plan) } },
         {
@@ -722,6 +734,7 @@ describe('PlanPage', () => {
     TestBed.configureTestingModule({
       imports: [PlanPage],
       providers: [
+        { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         { provide: TradePlanService, useValue: { getPlan: () => of(plan) } },
         {
@@ -749,6 +762,7 @@ describe('PlanPage', () => {
     TestBed.configureTestingModule({
       imports: [PlanPage],
       providers: [
+        { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         { provide: TradePlanService, useValue: { getPlan: () => of(plan) } },
         {
@@ -804,6 +818,7 @@ describe('PlanPage', () => {
     TestBed.configureTestingModule({
       imports: [PlanPage],
       providers: [
+        { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         { provide: TradePlanService, useValue: tradePlanService },
         {
@@ -911,5 +926,60 @@ describe('PlanPage', () => {
     expect(fixture.componentInstance.brokerOrderLabel('FILLED')).toBe('Filled');
     expect(fixture.componentInstance.brokerOrderLabel('CUSTOM')).toBe('CUSTOM');
     expect(fixture.componentInstance.brokerOrderLabel(null)).toBe('');
+  });
+
+  it('evaluates risk only after the account facts were refreshed', () => {
+    const refreshed = new Subject<unknown>();
+    accountServiceMock.refreshOldFacts.mockReturnValueOnce(refreshed);
+    configureMocks(of(fakePlan('ACCEPTED')));
+    const evaluateRisk = vi.spyOn(TestBed.inject(TradePlanService), 'evaluateRisk');
+    fixture = TestBed.createComponent(PlanPage);
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('[data-testid="evaluate-risk-button"]')?.click();
+    fixture.detectChanges();
+
+    expect(accountServiceMock.refreshOldFacts).toHaveBeenLastCalledWith('acc-1');
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="refreshing-account-state"]'),
+    ).toBeTruthy();
+    expect(evaluateRisk).not.toHaveBeenCalled();
+
+    refreshed.next({ result: 'REFRESHED' });
+    refreshed.complete();
+    fixture.detectChanges();
+    expect(evaluateRisk).toHaveBeenCalledTimes(1);
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="execution-ready-state"]'),
+    ).toBeTruthy();
+  });
+
+  it('does not execute when the account facts cannot be refreshed, and can try again', () => {
+    configureMocks(of(fakePlan('ACCEPTED')));
+    const validate = vi.spyOn(TestBed.inject(ExecutionService), 'validate');
+    const execute = vi.spyOn(TestBed.inject(ExecutionService), 'execute');
+    fixture = TestBed.createComponent(PlanPage);
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('[data-testid="evaluate-risk-button"]')?.click();
+    fixture.detectChanges();
+    accountServiceMock.refreshOldFacts.mockReturnValueOnce(
+      throwError(
+        () =>
+          new HttpErrorResponse({ status: 409, error: { code: 'BROKER_AUTHORIZATION_REQUIRED' } }),
+      ),
+    );
+    fixture.nativeElement.querySelector('[data-testid="execute-button"]')?.click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('cTrader authorization has expired');
+    expect(validate).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+
+    fixture.componentInstance.view$
+      .subscribe((view) => {
+        if (view.status === 'error') fixture.componentInstance.retryCommand(view);
+      })
+      .unsubscribe();
+    fixture.detectChanges();
+    expect(execute).toHaveBeenCalledTimes(1);
   });
 });

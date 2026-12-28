@@ -1,10 +1,12 @@
 package com.hope.trading.broker_service.ctrader.synchronization;
 
+import com.hope.trading.broker_service.broker.domain.capability.SnapshotTrigger;
 import com.hope.trading.broker_service.broker.domain.model.BrokerModels.*;
 import com.hope.trading.broker_service.connection.application.BrokerConnectionRepository;
 import com.hope.trading.broker_service.connection.domain.BrokerConnection;
 import com.hope.trading.broker_service.connection.domain.BrokerProviderId;
 import com.hope.trading.broker_service.connection.domain.BrokerProviderRegistrationCatalog;
+import com.hope.trading.broker_service.ctrader.authentication.CTraderAuthorizationRequiredException;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderOpenApiClient;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderRequestSafetyGuard;
 import com.hope.trading.broker_service.ctrader.authentication.CTraderToken;
@@ -28,6 +30,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class CTraderAuthoritativeSnapshotCapabilityTest {
@@ -306,5 +310,40 @@ class CTraderAuthoritativeSnapshotCapabilityTest {
 
         assertThat(snapshot.freshness()).isEqualTo(SnapshotFreshness.STALE);
         assertThat(snapshot.completeness()).isEqualTo(SnapshotCompleteness.INCOMPLETE);
+    }
+
+    @Test
+    void automaticSnapshotIsRecordedAsAutomatic() {
+        UUID accountId = connectedAccount(now.plusSeconds(3600));
+        when(client.automaticReadOnlyObservation(any(), any(), any(), any())).thenReturn(
+                new CTraderReadOnlyObservation("9001", "USD", BigDecimal.ONE, BigDecimal.ONE,
+                        BigDecimal.ZERO, null, List.of(), List.of(), List.of(), now, now, now, true, List.of()));
+
+        assertThat(capability.snapshot(accountId, SnapshotTrigger.AUTOMATIC).externalAccountId()).isEqualTo("9001");
+
+        verify(client, never()).readOnlyObservation(any(), any(), any(), any());
+    }
+
+    @Test
+    void expiredAuthorizationAsksTheUserToConnectAgainWithoutCallingTheProvider() {
+        UUID accountId = connectedAccount(now.minusSeconds(1));
+
+        assertThatThrownBy(() -> capability.snapshot(accountId, SnapshotTrigger.AUTOMATIC))
+                .isInstanceOf(CTraderAuthorizationRequiredException.class);
+
+        verify(client, never()).automaticReadOnlyObservation(any(), any(), any(), any());
+    }
+
+    private UUID connectedAccount(Instant tokenExpiry) {
+        UUID accountId = UUID.randomUUID();
+        UUID credential = UUID.randomUUID();
+        BrokerConnection connection = BrokerConnection.create(accountId, UUID.randomUUID(),
+                BrokerProviderId.CTRADER, now);
+        connection.authenticate(credential, now);
+        connection.bindExternalAccount("9001", "demo", now);
+        when(connections.findByBrokerAccountId(accountId)).thenReturn(Optional.of(connection));
+        when(secrets.read(new CredentialReference(credential))).thenReturn(new PlainSecret(
+                CTraderTokenCodec.encode(new CTraderToken("access", "refresh", tokenExpiry))));
+        return accountId;
     }
 }

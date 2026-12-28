@@ -72,4 +72,20 @@ describe('AccountService', () => {
     expect(req.request.body).toEqual({});
     req.flush({ status: 'COMPLETED' });
   });
+
+  it('refreshes old facts and reads the automatic synchronization state', () => {
+    service.refreshOldFacts('acc 1').subscribe();
+    const refresh = httpMock.expectOne(
+      `${environment.gatewayUrl}v2/accounts/acc%201/refresh-old-facts`,
+    );
+    expect(refresh.request.method).toBe('POST');
+    refresh.flush({ result: 'RECENT' });
+
+    service.automaticSynchronization().subscribe();
+    const status = httpMock.expectOne(
+      `${environment.gatewayUrl}v2/accounts/automatic-synchronization`,
+    );
+    expect(status.request.method).toBe('GET');
+    status.flush([]);
+  });
 });

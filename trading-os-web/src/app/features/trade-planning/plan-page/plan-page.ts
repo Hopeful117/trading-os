@@ -33,6 +33,7 @@ import {
 } from '../../../core/models/execution.model';
 import { TradePlanService } from '../../../core/services/trade-plan.service';
 import { ExecutionService } from '../../../core/services/execution.service';
+import { AccountService } from '../../../core/services/account.service';
 import { MarketService } from '../../../core/services/market.service';
 import { MarketResponse, marketProductTypeLabel } from '../../../core/models/market-response';
 import { OhlcEvent } from '../../../core/models/ohlc-event.model';
@@ -42,7 +43,10 @@ import { MarketDataStreamService } from '../../../core/services/market-data-stre
 import { MarketStreamRequest } from '../../../core/models/market-stream-request';
 import { MarketStreamType } from '../../../core/models/market-stream-type';
 import { MarketChartComponent } from '../../markets/market-chart-component/market-chart-component';
-import { tradeFlowErrorMessage } from '../../../core/utils/trade-flow-error';
+import {
+  accountRefreshErrorMessage,
+  tradeFlowErrorMessage,
+} from '../../../core/utils/trade-flow-error';
 import {
   calculateMarketSpread,
   formatMarketPrice,
@@ -80,6 +84,7 @@ export type PlanView =
     }
   | { status: 'deciding' }
   | { status: 'accepted'; plan: TradePlanResponse }
+  | { status: 'refreshingAccount' }
   | { status: 'evaluatingRisk' }
   | { status: 'rejected'; plan: TradePlanResponse }
   | { status: 'riskDecision'; plan: TradePlanResponse; decision: RiskDecisionResponse }
@@ -128,6 +133,7 @@ export class PlanPage implements OnDestroy {
   private readonly router = inject(Router);
   private readonly tradePlanService = inject(TradePlanService);
   private readonly executionService = inject(ExecutionService);
+  private readonly accountService = inject(AccountService);
   private readonly marketService = inject(MarketService);
   private readonly marketDataStreamService = inject(MarketDataStreamService);
 
@@ -271,28 +277,30 @@ export class PlanPage implements OnDestroy {
               });
             }
 
-            return this.tradePlanService
-              .evaluateRisk(accepted.id, accepted.version, accountId, crypto.randomUUID())
-              .pipe(
-                map((decision): PlanView =>
-                  decision.approved
-                    ? { status: 'executionReady', plan: accepted, decision }
-                    : { status: 'riskDecision', plan: accepted, decision },
-                ),
-                catchError((error: unknown) =>
-                  of<PlanView>({
-                    status: 'error',
-                    message: tradeFlowErrorMessage(
-                      error,
-                      'Risk evaluation could not be completed after acceptance.',
-                    ),
-                    retryable: true,
-                    plan: accepted,
-                    retryAction: 'RISK',
-                  }),
-                ),
-                startWith<PlanView>({ status: 'evaluatingRisk' }),
-              );
+            const evaluate = () =>
+              this.tradePlanService
+                .evaluateRisk(accepted.id, accepted.version, accountId, crypto.randomUUID())
+                .pipe(
+                  map((decision): PlanView =>
+                    decision.approved
+                      ? { status: 'executionReady', plan: accepted, decision }
+                      : { status: 'riskDecision', plan: accepted, decision },
+                  ),
+                  catchError((error: unknown) =>
+                    of<PlanView>({
+                      status: 'error',
+                      message: tradeFlowErrorMessage(
+                        error,
+                        'Risk evaluation could not be completed after acceptance.',
+                      ),
+                      retryable: true,
+                      plan: accepted,
+                      retryAction: 'RISK',
+                    }),
+                  ),
+                  startWith<PlanView>({ status: 'evaluatingRisk' }),
+                );
+            return this.withRecentAccountFacts(accepted, evaluate, { retryAction: 'RISK' });
           }),
           catchError((error: unknown) =>
             of<PlanView>({
@@ -321,26 +329,29 @@ export class PlanPage implements OnDestroy {
             plan,
           });
         }
-        return this.tradePlanService
-          .evaluateRisk(plan.id, plan.version, accountId, crypto.randomUUID())
-          .pipe(
-            map((decision): PlanView =>
-              decision.approved
-                ? { status: 'executionReady', plan, decision }
-                : { status: 'riskDecision', plan, decision },
-            ),
-            catchError((error: unknown) =>
-              of<PlanView>({
-                status: 'error',
-                message: tradeFlowErrorMessage(error, 'Risk evaluation could not be completed.'),
-                retryable: true,
-                plan,
-                retryAction: 'RISK',
-              }),
-            ),
-            startWith<PlanView>({ status: 'evaluatingRisk' }),
-            finalize(() => (this.commandInFlight = false)),
-          );
+        const evaluate = () =>
+          this.tradePlanService
+            .evaluateRisk(plan.id, plan.version, accountId, crypto.randomUUID())
+            .pipe(
+              map((decision): PlanView =>
+                decision.approved
+                  ? { status: 'executionReady', plan, decision }
+                  : { status: 'riskDecision', plan, decision },
+              ),
+              catchError((error: unknown) =>
+                of<PlanView>({
+                  status: 'error',
+                  message: tradeFlowErrorMessage(error, 'Risk evaluation could not be completed.'),
+                  retryable: true,
+                  plan,
+                  retryAction: 'RISK',
+                }),
+              ),
+              startWith<PlanView>({ status: 'evaluatingRisk' }),
+            );
+        return this.withRecentAccountFacts(plan, evaluate, { retryAction: 'RISK' }).pipe(
+          finalize(() => (this.commandInFlight = false)),
+        );
       }),
     );
 
@@ -348,77 +359,93 @@ export class PlanPage implements OnDestroy {
       switchMap(({ plan, decision }) => {
         const idempotencyKey = crypto.randomUUID();
         const expiresAt = new Date(Date.now() + 3600_000).toISOString();
-        const executionFlow$ = this.executionService
-          .validate(
-            {
-              tradePlanId: plan.id,
-              tradePlanVersion: plan.version,
-              evaluationId: decision.evaluationId,
-              brokerAccountId: plan.tradingAccountId,
-              expiresAt,
-            },
-            idempotencyKey,
-          )
-          .pipe(
-            switchMap((validated) =>
-              this.executionService
-                .execute(validated.id)
-                .pipe(switchMap((execution) => this.pollOrResult(plan, execution))),
-            ),
-            catchError((error: unknown) =>
-              of<PlanView>({
-                status: 'error',
-                message: tradeFlowErrorMessage(error, 'The trade could not be submitted.'),
-                retryable: true,
-                plan,
-                retryAction: 'EXECUTE',
-                decision,
-              }),
-            ),
-          );
-        return executionFlow$.pipe(
-          startWith<PlanView>({ status: 'executionSubmitting' }),
-          finalize(() => (this.commandInFlight = false)),
-        );
+        const executionFlow = () =>
+          this.executionService
+            .validate(
+              {
+                tradePlanId: plan.id,
+                tradePlanVersion: plan.version,
+                evaluationId: decision.evaluationId,
+                brokerAccountId: plan.tradingAccountId,
+                expiresAt,
+              },
+              idempotencyKey,
+            )
+            .pipe(
+              switchMap((validated) =>
+                this.executionService
+                  .execute(validated.id)
+                  .pipe(switchMap((execution) => this.pollOrResult(plan, execution))),
+              ),
+              catchError((error: unknown) =>
+                of<PlanView>({
+                  status: 'error',
+                  message: tradeFlowErrorMessage(error, 'The trade could not be submitted.'),
+                  retryable: true,
+                  plan,
+                  retryAction: 'EXECUTE',
+                  decision,
+                }),
+              ),
+            );
+        return this.withRecentAccountFacts(
+          plan,
+          () => executionFlow().pipe(startWith<PlanView>({ status: 'executionSubmitting' })),
+          { retryAction: 'EXECUTE', decision },
+        ).pipe(finalize(() => (this.commandInFlight = false)));
       }),
     );
 
     const authorizedExecution$ = this.authorizedExecutionSubject.pipe(
       switchMap(({ plan, execution }) =>
-        this.executionService.execute(execution.id).pipe(
-          switchMap((updated) => this.pollOrResult(plan, updated)),
-          catchError((error: unknown) =>
-            of<PlanView>({
-              status: 'error',
-              message: tradeFlowErrorMessage(error, 'The authorized trade could not be submitted.'),
-              retryable: true,
-              plan,
-              retryAction: 'AUTHORIZED_EXECUTE',
-              execution,
-            }),
-          ),
-          finalize(() => (this.commandInFlight = false)),
-        ),
+        this.withRecentAccountFacts(
+          plan,
+          () =>
+            this.executionService.execute(execution.id).pipe(
+              switchMap((updated) => this.pollOrResult(plan, updated)),
+              catchError((error: unknown) =>
+                of<PlanView>({
+                  status: 'error',
+                  message: tradeFlowErrorMessage(
+                    error,
+                    'The authorized trade could not be submitted.',
+                  ),
+                  retryable: true,
+                  plan,
+                  retryAction: 'AUTHORIZED_EXECUTE',
+                  execution,
+                }),
+              ),
+            ),
+          { retryAction: 'AUTHORIZED_EXECUTE', execution },
+        ).pipe(finalize(() => (this.commandInFlight = false))),
       ),
     );
 
     const retry$ = this.retrySubject.pipe(
       switchMap(({ executionId, plan }) =>
-        this.executionService.retry(executionId).pipe(
-          switchMap((execution) => this.pollOrResult(plan, execution)),
-          catchError((error: unknown) =>
-            of<PlanView>({
-              status: 'error',
-              message: tradeFlowErrorMessage(error, 'The execution retry could not be completed.'),
-              retryable: true,
-              plan,
-              retryAction: 'RETRY',
-              execution: { id: executionId } as ExecutionDto,
-            }),
-          ),
-          startWith<PlanView>({ status: 'executionSubmitting' }),
-          finalize(() => (this.commandInFlight = false)),
-        ),
+        this.withRecentAccountFacts(
+          plan,
+          () =>
+            this.executionService.retry(executionId).pipe(
+              switchMap((execution) => this.pollOrResult(plan, execution)),
+              catchError((error: unknown) =>
+                of<PlanView>({
+                  status: 'error',
+                  message: tradeFlowErrorMessage(
+                    error,
+                    'The execution retry could not be completed.',
+                  ),
+                  retryable: true,
+                  plan,
+                  retryAction: 'RETRY',
+                  execution: { id: executionId } as ExecutionDto,
+                }),
+              ),
+              startWith<PlanView>({ status: 'executionSubmitting' }),
+            ),
+          { retryAction: 'RETRY', execution: { id: executionId } as ExecutionDto },
+        ).pipe(finalize(() => (this.commandInFlight = false))),
       ),
     );
 
@@ -444,24 +471,28 @@ export class PlanPage implements OnDestroy {
 
     const retryT1$ = this.retryT1Subject.pipe(
       switchMap(({ executionId, plan }) =>
-        this.executionService.retryT1(executionId).pipe(
-          switchMap((execution) => this.pollOrResult(plan, execution)),
-          catchError((error: unknown) =>
-            of<PlanView>({
-              status: 'error',
-              message: tradeFlowErrorMessage(
-                error,
-                'The execution risk revalidation could not be retried.',
+        this.withRecentAccountFacts(
+          plan,
+          () =>
+            this.executionService.retryT1(executionId).pipe(
+              switchMap((execution) => this.pollOrResult(plan, execution)),
+              catchError((error: unknown) =>
+                of<PlanView>({
+                  status: 'error',
+                  message: tradeFlowErrorMessage(
+                    error,
+                    'The execution risk revalidation could not be retried.',
+                  ),
+                  retryable: true,
+                  plan,
+                  retryAction: 'RETRY_T1',
+                  execution: { id: executionId } as ExecutionDto,
+                }),
               ),
-              retryable: true,
-              plan,
-              retryAction: 'RETRY_T1',
-              execution: { id: executionId } as ExecutionDto,
-            }),
-          ),
-          startWith<PlanView>({ status: 'executionSubmitting' }),
-          finalize(() => (this.commandInFlight = false)),
-        ),
+              startWith<PlanView>({ status: 'executionSubmitting' }),
+            ),
+          { retryAction: 'RETRY_T1', execution: { id: executionId } as ExecutionDto },
+        ).pipe(finalize(() => (this.commandInFlight = false))),
       ),
     );
 
@@ -483,6 +514,7 @@ export class PlanPage implements OnDestroy {
         (view) =>
           view.status === 'loading' ||
           view.status === 'deciding' ||
+          view.status === 'refreshingAccount' ||
           view.status === 'evaluatingRisk' ||
           view.status === 'executionSubmitting',
       ),
@@ -608,6 +640,31 @@ export class PlanPage implements OnDestroy {
 
   brokerOrderLabel(status: string | null): string {
     return status ? (BROKER_ORDER_LABELS[status] ?? status) : '';
+  }
+
+  /**
+   * Runs a risk or execution step only once the account facts are recent enough for it. When they
+   * cannot be refreshed, the step is not started and the user sees the reason.
+   */
+  private withRecentAccountFacts(
+    plan: TradePlanResponse,
+    step: () => Observable<PlanView>,
+    retry: Pick<Extract<PlanView, { status: 'error' }>, 'retryAction' | 'decision' | 'execution'>,
+  ): Observable<PlanView> {
+    return this.accountService.refreshOldFacts(plan.tradingAccountId).pipe(
+      map(() => null),
+      catchError((error: unknown) =>
+        of<PlanView>({
+          status: 'error',
+          message: accountRefreshErrorMessage(error),
+          retryable: true,
+          plan,
+          ...retry,
+        }),
+      ),
+      switchMap((failure) => (failure ? of(failure) : step())),
+      startWith<PlanView>({ status: 'refreshingAccount' }),
+    );
   }
 
   private pollOrResult(plan: TradePlanResponse, execution: ExecutionDto): Observable<PlanView> {
