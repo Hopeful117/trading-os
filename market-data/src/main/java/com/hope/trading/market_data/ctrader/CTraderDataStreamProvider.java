@@ -66,6 +66,8 @@ public class CTraderDataStreamProvider implements MarketDataStreamProvider {
     private final Map<MarketSubscriptionKey, ActiveSubscription> desired = new ConcurrentHashMap<>();
     private final Map<MarketSubscriptionKey, OhlcEvent> forming = new ConcurrentHashMap<>();
     private final Set<Long> subscribedSpots = ConcurrentHashMap.newKeySet();
+    /** Last bid and ask received for each symbol on the current connection. */
+    private final Map<Long, CTraderOpenApiClient.CTraderSpotEvent> lastQuotes = new ConcurrentHashMap<>();
     private final Set<String> subscribedTrendbars = ConcurrentHashMap.newKeySet();
     private final Set<Long> subscribedDepths = ConcurrentHashMap.newKeySet();
     private final Map<Long, DepthBook> depthBooks = new ConcurrentHashMap<>();
@@ -173,9 +175,7 @@ public class CTraderDataStreamProvider implements MarketDataStreamProvider {
         reconnectAttempts.set(0);
         CTraderOpenApiClient.CTraderStream current = stream;
         stream = null;
-        subscribedSpots.clear();
-        subscribedTrendbars.clear();
-        subscribedDepths.clear();
+        forgetProviderSubscriptions();
         if (current != null) current.close();
         forming.clear();
         invalidateDepthBooks();
@@ -277,6 +277,13 @@ public class CTraderDataStreamProvider implements MarketDataStreamProvider {
         if (restartRequired) restartStreamAfterFailedSubscription();
     }
 
+    private void forgetProviderSubscriptions() {
+        subscribedSpots.clear();
+        subscribedTrendbars.clear();
+        subscribedDepths.clear();
+        lastQuotes.clear();
+    }
+
     private void restartStreamAfterFailedSubscription() {
         CTraderOpenApiClient.CTraderStream current = stream;
         if (current == null) return;
@@ -284,9 +291,7 @@ public class CTraderDataStreamProvider implements MarketDataStreamProvider {
         intentionallyDisconnected = true;
         connectionGeneration++;
         stream = null;
-        subscribedSpots.clear();
-        subscribedTrendbars.clear();
-        subscribedDepths.clear();
+        forgetProviderSubscriptions();
         invalidateDepthBooks();
         try {
             current.close();
@@ -371,6 +376,7 @@ public class CTraderDataStreamProvider implements MarketDataStreamProvider {
             if (!depthsToRemove.isEmpty()) stream.unsubscribeDepth(depthsToRemove);
             subscribedTrendbars.removeAll(trendbarsToRemove);
             subscribedSpots.removeAll(spotsToRemove);
+            spotsToRemove.forEach(lastQuotes::remove);
             subscribedDepths.removeAll(depthsToRemove);
             depthsToRemove.forEach(symbolId -> depthBooks.remove(symbolId));
         } catch (RuntimeException exception) {
@@ -393,8 +399,28 @@ public class CTraderDataStreamProvider implements MarketDataStreamProvider {
         }
     }
 
-    private boolean handleSpot(CTraderOpenApiClient.CTraderSpotEvent spot) {
-        if (spot.bid() == null || spot.ask() == null) return false;
+    private boolean handleSpot(CTraderOpenApiClient.CTraderSpotEvent received) {
+        CTraderOpenApiClient.CTraderSpotEvent quote = completeQuote(received);
+        return quote != null && publishQuote(quote);
+    }
+
+    /**
+     * cTrader sends only the side that changed: the other side keeps its last value on the same connection.
+     * Returns null while a side is unknown, or while the bid is above the ask because the other change is still coming.
+     */
+    private CTraderOpenApiClient.CTraderSpotEvent completeQuote(CTraderOpenApiClient.CTraderSpotEvent received) {
+        if (received.bid() == null && received.ask() == null) return null;
+        if (!subscribedSpots.contains(received.symbolId())) return null;
+        CTraderOpenApiClient.CTraderSpotEvent quote = lastQuotes.merge(received.symbolId(), received,
+                (known, update) -> new CTraderOpenApiClient.CTraderSpotEvent(update.symbolId(),
+                        update.bid() == null ? known.bid() : update.bid(),
+                        update.ask() == null ? known.ask() : update.ask(),
+                        update.occurredAt()));
+        if (quote.bid() == null || quote.ask() == null || quote.bid() > quote.ask()) return null;
+        return quote;
+    }
+
+    private boolean publishQuote(CTraderOpenApiClient.CTraderSpotEvent spot) {
         List<ActiveSubscription> matching = desired.values().stream()
                 .filter(active -> (active.request().type() == MarketStreamType.TICKER
                         || active.request().type() == MarketStreamType.OHLC)
@@ -531,9 +557,7 @@ public class CTraderDataStreamProvider implements MarketDataStreamProvider {
         if (generation != connectionGeneration) return;
         connectionGeneration++;
         stream = null;
-        subscribedSpots.clear();
-        subscribedTrendbars.clear();
-        subscribedDepths.clear();
+        forgetProviderSubscriptions();
         invalidateDepthBooks();
         markUnavailable();
         if (intentionallyDisconnected || desired.isEmpty()) return;
@@ -587,9 +611,7 @@ public class CTraderDataStreamProvider implements MarketDataStreamProvider {
         connectionGeneration++;
         CTraderOpenApiClient.CTraderStream failed = stream;
         stream = null;
-        subscribedSpots.clear();
-        subscribedTrendbars.clear();
-        subscribedDepths.clear();
+        forgetProviderSubscriptions();
         if (failed != null) {
             try {
                 failed.close();

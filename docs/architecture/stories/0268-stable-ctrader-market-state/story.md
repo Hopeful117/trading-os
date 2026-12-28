@@ -175,4 +175,22 @@ No change was needed in `trading-core`.
 - `CTraderPayloadTypes.ACCOUNT_DISCONNECT_EVENT` has the value 2142, which is the general error of cTrader. The real
   value is 2164. An error can therefore be described as a disconnection. Broker Service uses it too.
 
-**Not done yet:** the real trial of 30 minutes, the daily break, and step B of Story 0267.
+## Real Trial (2026-12-28, 22:46 to 23:16 UTC)
+
+The CFD and Spot markets of EUR/USD were followed for 30 minutes with the new version, without an order. Both stayed
+`OPEN`. cTrader closed no connection (before: about one each minute). 410 and 409 prices were recorded.
+
+## Addition after the Trial: Incomplete Prices
+
+The trial showed another defect, older than this Story. cTrader often sends only the side that changed, the bid or
+the ask. Market Data ignored these messages: 226 of the 431 received. The longest period without a recorded price was
+279 seconds, although cTrader had sent changes. The human engineer asked for the correction on 2026-12-29.
+
+- The side that is missing keeps its last value, received on the same connection. The price takes the time of the new
+  message.
+- Nothing is published until both sides are known. A new connection, or a market that is followed again, starts from
+  nothing.
+- A bid above the ask is not published. The next message corrects it.
+- A message without a bid and without an ask does not make the price more recent.
+
+**Not done yet:** the real trial of this addition, the daily break, and step B of Story 0267.
