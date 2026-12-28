@@ -1,61 +1,46 @@
-<mat-card>
-  <mat-card-header>
-    <h2>{{ account.name }}</h2>
-  </mat-card-header>
-
-  <mat-card-content>
-    <p>
-      Currency :
-      <strong>{{ account.baseCurrency }}</strong>
+<section class="cell">
+  @if (balances.length === 1) {
+    <h3>Solde</h3>
+    <p class="amount" data-testid="account-balance">
+      {{ format(balances[0].amount, balances[0].asset) }} {{ balances[0].asset }}
     </p>
-
-    @if (account.snapshotCompleteness) {
-      <p data-testid="account-sync-state">
-        Synchronization: <strong>{{ account.synchronizationStatus }}</strong> ({{
-          account.snapshotCompleteness
-        }}
-        / {{ account.snapshotFreshness }})
-      </p>
-      <p data-testid="account-risk-state">
-        {{ account.financialDataStatus || 'Financial data status unknown' }} ·
-        {{ account.riskEvidenceStatus || 'Risk evidence status unknown' }} ·
-        {{ account.tradingReadinessStatus || 'TRADING_NOT_AUTHORIZED' }}.
-      </p>
+  } @else {
+    <h3>Soldes</h3>
+    @if (balances.length === 0) {
+      <p data-testid="account-balance">Non disponible</p>
+    } @else {
+      <dl data-testid="account-balance">
+        @for (balance of balances; track balance.asset) {
+          <dt>{{ balance.asset }}</dt>
+          <dd>{{ format(balance.amount, balance.asset) }}</dd>
+        }
+      </dl>
     }
+  }
+  @if (!paper) {
+    <dl class="equity" data-testid="account-equity">
+      <dt>Capitaux propres</dt>
+      <dd>{{ equity ? equity + ' ' + account.baseCurrency : missingEquity }}</dd>
+    </dl>
+  }
+</section>
 
-    <h3>Balances</h3>
-
-    @for (balance of balances; track balance.asset) {
-      <div class="balance">
-        <span class="asset">
-          {{ balance.asset }}
-        </span>
-
-        <span class="amount">
-          {{ balance.amount }}
-        </span>
-      </div>
-    }
-
-    <h3>Financial facts</h3>
-    <p>
-      Equity:
-      {{ account.equity === null || account.equity === undefined ? 'Unavailable' : account.equity }}
+<section class="cell">
+  @if (paper) {
+    <h3>Capitaux propres</h3>
+    <p [class.amount]="equity" data-testid="account-equity">
+      {{ equity ? equity + ' ' + account.baseCurrency : missingEquity }}
     </p>
-    <p>Positions: {{ account.positionAvailability || 'Unknown' }}</p>
-    <p>Orders: {{ account.orderAvailability || 'Unknown' }}</p>
-    <p>Deals: {{ account.dealAvailability || 'Unknown' }}</p>
-    @if (account.derivedEquityCandidate !== null && account.derivedEquityCandidate !== undefined) {
-      <p data-testid="derived-equity-diagnostic">
-        Derived equity candidate: {{ account.derivedEquityCandidate }}
-        {{ account.derivedEquityCurrency }} · {{ account.derivedEquityProvenance }} ·
-        {{ account.derivedEquityValidationStatus }}
-      </p>
-    }
-    @if (account.synchronizationReasons?.length) {
-      <p data-testid="account-sync-reasons">
-        Unavailable: {{ account.synchronizationReasons?.join(', ') }}
-      </p>
-    }
-  </mat-card-content>
-</mat-card>
+  } @else {
+    <h3>Activité</h3>
+    <dl data-testid="account-activity">
+      <dt>Positions ouvertes</dt>
+      <dd>{{ availability(account.positionAvailability, 'Aucune', 'Oui') }}</dd>
+      <dt>Ordres en attente</dt>
+      <dd>{{ availability(account.orderAvailability, 'Aucun', 'Oui') }}</dd>
+      <dt>Historique</dt>
+      <dd>{{ availability(account.dealAvailability, 'Vide', 'Disponible') }}</dd>
+    </dl>
+  }
+  <ng-content />
+</section>

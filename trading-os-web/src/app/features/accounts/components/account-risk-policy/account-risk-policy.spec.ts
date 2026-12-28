@@ -111,15 +111,17 @@ describe('AccountRiskPolicy', () => {
 
   it('shows the current policy and says when a limit is missing', () => {
     expect(find('current-risk-policy')!.textContent).toContain('TRADING_OS_STANDARD_RISK');
-    expect(find('current-risk-limits')!.textContent).toContain('Valeur totale des positions : 3%');
-    expect(find('current-risk-limits')!.textContent).toContain('Perte totale : aucune limite');
+    const limits = [...find('current-risk-limits')!.querySelectorAll('dd')].map((limit) =>
+      limit.textContent.replace(/\s/g, ' ').trim(),
+    );
+    expect(limits).toEqual(['1 %', '3 %', 'Aucune limite', '3 %']);
   });
 
   it('compares the limits before the confirmation and sends nothing by itself', async () => {
     await openAndFill();
 
     const comparison = find('risk-policy-comparison')!;
-    expect(comparison.textContent).toContain('200%');
+    expect(comparison.textContent).toMatch(/200\s%/);
     expect(comparison.querySelectorAll('tr.changed')).toHaveLength(2);
     expect(find('new-risk-policy-select')!.textContent).not.toContain('TRADING_OS_STANDARD_RISK');
     expect(service.changeAccountRiskPolicy).not.toHaveBeenCalled();

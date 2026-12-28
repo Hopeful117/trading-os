@@ -846,4 +846,167 @@ describe('Accounts', () => {
     expect(status.textContent).toContain('28/12/2026');
     expect(status.textContent).toContain('Synchronisation automatique en pause');
   });
+
+  const CTRADER = '3d6c3f0a-8d2d-4f4d-9a4c-7a2e1b5c9012';
+
+  async function show(brokers: BrokerAccount[], trading: Partial<Account>[]): Promise<void> {
+    brokerAccounts.next(brokers);
+    accounts.next(trading as Account[]);
+    await settle();
+  }
+
+  async function settle(): Promise<void> {
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  const panels = (): HTMLElement[] => [
+    ...fixture.nativeElement.querySelectorAll('[data-testid="account-panel"]'),
+  ];
+  const within = (panel: HTMLElement, testId: string): HTMLElement | null =>
+    panel.querySelector(`[data-testid="${testId}"]`);
+
+  it('shows a linked account once and keeps the unlinked ones visible', async () => {
+    await show(
+      [brokerAccount('linked'), brokerAccount('alone')],
+      [
+        { accountId: 'a', brokerAccountId: 'linked', name: 'Linked' },
+        { accountId: 'b', name: 'Without connection' },
+        { accountId: 'c', brokerAccountId: 'revoked', name: 'Revoked connection' },
+      ],
+    );
+
+    expect(panels()).toHaveLength(4);
+    expect(within(panels()[0], 'provision-trading-account-button')).toBeNull();
+    expect(within(panels()[1], 'provision-trading-account-button')).not.toBeNull();
+    expect(panels()[2].textContent).toContain('Without connection');
+    expect(panels()[3].textContent).toContain('Aucune connexion active');
+  });
+
+  it('keeps identifiers and internal codes in the technical section', async () => {
+    const broker = brokerAccount('broker-1', 'REAUTHENTICATION_REQUIRED');
+    broker.provider = CTRADER;
+    await show(
+      [broker],
+      [
+        {
+          accountId: 'a',
+          brokerAccountId: 'broker-1',
+          baseCurrency: 'USD',
+          equity: null,
+          snapshotCompleteness: 'INCOMPLETE',
+          synchronizationReasons: ['EQUITY_UNAVAILABLE'],
+        },
+      ],
+    );
+
+    const technical = panels()[0].querySelector('details')!;
+    expect(technical.open).toBe(false);
+    expect(technical.textContent).toContain(CTRADER);
+    expect(technical.textContent).toContain('EQUITY_UNAVAILABLE');
+    technical.remove();
+    expect(panels()[0].textContent).toContain('cTrader');
+    expect(panels()[0].textContent).not.toContain(CTRADER);
+    expect(panels()[0].textContent).not.toMatch(/[A-Z]+_[A-Z]+/);
+  });
+
+  it('leads with the restore action and its reason when the connection is lost', async () => {
+    await show(
+      [brokerAccount('lost', 'INVALID_CREDENTIALS'), brokerAccount('fine')],
+      [
+        { accountId: 'a', brokerAccountId: 'lost' },
+        { accountId: 'b', brokerAccountId: 'fine' },
+      ],
+    );
+
+    const header = (panel: HTMLElement) => panel.querySelector<HTMLElement>('.panel-header')!;
+    expect(header(panels()[0]).textContent).toContain('Rétablir la connexion');
+    expect(within(panels()[0], 'connection-reason')!.textContent).toContain('refusé');
+    expect(within(panels()[0], 'operational-synchronize-button')).not.toBeNull();
+    expect(within(header(panels()[1]), 'operational-synchronize-button')).not.toBeNull();
+    expect(within(panels()[1], 'recover-broker-account-button')).not.toBeNull();
+    expect(within(panels()[1], 'connection-reason')).toBeNull();
+  });
+
+  it('opens the restore form and shows its result in the panel of the account', async () => {
+    await show([brokerAccount('first'), brokerAccount('lost', 'DISCONNECTED')], []);
+    within(panels()[1], 'recover-broker-account-button')!.click();
+    await settle();
+
+    expect(within(panels()[1], 'connection-form')).not.toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('[data-testid="connection-form"]')).toHaveLength(
+      1,
+    );
+
+    component.brokerForm.patchValue({ apiKey: 'a'.repeat(8), apiSecret: 'b'.repeat(16) });
+    component.connectBroker();
+    await settle();
+    expect(within(panels()[1], 'connection-feedback')).not.toBeNull();
+    expect(within(panels()[0], 'connection-feedback')).toBeNull();
+  });
+
+  it('opens the form to add an account on demand once an account exists', async () => {
+    const form = () => fixture.nativeElement.querySelector('[data-testid="connection-form"]');
+    expect(form()).not.toBeNull();
+    await show([brokerAccount('first')], []);
+    expect(form()).toBeNull();
+
+    fixture.nativeElement.querySelector('[data-testid="add-account-button"]').click();
+    await settle();
+    expect(form()).not.toBeNull();
+
+    fixture.nativeElement.querySelector('[data-testid="close-account-form-button"]').click();
+    await settle();
+    expect(form()).toBeNull();
+  });
+
+  it('replaces the message of an earlier action on another account', async () => {
+    await show(
+      [brokerAccount('first'), brokerAccount('second')],
+      [
+        { accountId: 'a', brokerAccountId: 'first' },
+        { accountId: 'b', brokerAccountId: 'second' },
+      ],
+    );
+    within(panels()[0], 'operational-synchronize-button')!.click();
+    await settle();
+    expect(within(panels()[0], 'sync-feedback')!.textContent).toContain('il manque des données');
+
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    within(panels()[1], 'disconnect-broker-account-button')!.click();
+    await settle();
+    expect(within(panels()[1], 'disconnect-feedback')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="sync-feedback"]')).toBeNull();
+  });
+
+  it('keeps the technical section open while the accounts are read again', async () => {
+    await show([brokerAccount('first')], [{ accountId: 'a', brokerAccountId: 'first' }]);
+    const technical = panels()[0].querySelector('details')!;
+    technical.open = true;
+    accountService.getAccounts.mockReturnValue(
+      of([{ accountId: 'a', brokerAccountId: 'first', name: 'Read again' }]),
+    );
+    within(panels()[0], 'operational-synchronize-button')!.click();
+    await settle();
+
+    expect(panels()[0].querySelector('details')).toBe(technical);
+    expect(technical.open).toBe(true);
+  });
+
+  it('offers the Kraken synchronization only where it can apply', async () => {
+    const button = () => fixture.nativeElement.querySelector('[data-testid="synchronize-button"]');
+    const cTrader = { ...brokerAccount('ctrader'), provider: CTRADER };
+    await show([cTrader], []);
+    expect(button()).toBeNull();
+    await show([cTrader, brokerAccount('kraken')], []);
+    expect(button()).not.toBeNull();
+  });
+
+  it('says that the accounts could not be read instead of saying that there is none', async () => {
+    brokerAccounts.error(new Error('down'));
+    await settle();
+
+    expect(fixture.nativeElement.querySelector('[data-testid="accounts-error"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="no-account"]')).toBeNull();
+  });
 });

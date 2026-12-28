@@ -1,437 +1,517 @@
-<h1>Accounts</h1>
-<section class="broker-connect">
-  <div>
-    <p class="eyebrow">Broker connection</p>
-    <h2>{{ recoveryAccount() ? 'Récupérer la connexion Kraken' : 'Connecter Kraken' }}</h2>
-    @if (recoveryAccount(); as account) {
-      <p>
-        Mise à jour de la connexion « {{ account.displayName }} » ({{ account.connectionStatus }}).
-        Les credentials sont transmis une seule fois et ne pourront pas être relus.
-      </p>
-      <button type="button" class="secondary-button" (click)="cancelRecovery()">Annuler</button>
-    } @else {
-      <p>Les credentials sont transmis une seule fois et ne pourront pas être relus.</p>
-    }
-  </div>
+@let state = (accountState | async)!;
+@let synchronizationByAccount = synchronizations | async;
+@let firstAccount = !state.loading && !state.error && state.panels.length === 0;
 
-  <form [formGroup]="brokerForm" (ngSubmit)="connectBroker()" autocomplete="off">
-    @if (!recoveryAccount()) {
-      <label>
-        Broker
-        <select formControlName="provider" data-testid="provider-select">
-          <option value="KRAKEN">Kraken</option>
-          <option value="CTRADER">cTrader</option>
-        </select>
-      </label>
-      <label>
-        Nom d’affichage
-        <input formControlName="displayName" maxlength="80" autocomplete="off" />
-      </label>
-      <label class="execution-mode-label">
-        <span class="execution-mode-label-text">
-          Mode d’exécution
-          <button
-            type="button"
-            class="execution-mode-help-trigger"
-            aria-label="À propos des modes d’exécution"
-            aria-describedby="execution-mode-help"
-          >
-            i
-          </button>
-        </span>
-        <span
-          class="execution-mode-help"
-          id="execution-mode-help"
-          data-testid="execution-mode-help"
-        >
-          PAPER simule entièrement les opérations dans Trading OS. LIVE signifie que le compte est
-          connecté à un broker externe; cela ne signifie pas nécessairement argent réel.
-        </span>
-        <select formControlName="executionMode" data-testid="execution-mode-select">
-          <option value="LIVE">LIVE</option>
-          <option value="PAPER">PAPER</option>
-        </select>
-      </label>
-    }
-    @if (!recoveryAccount() && isPaper()) {
-      <label>
-        Capital initial (USD)
-        <input
-          formControlName="initialCapital"
-          type="number"
-          min="0.01"
-          step="0.01"
-          data-testid="initial-capital-input"
-        />
-      </label>
-    }
-    @if (!recoveryAccount() && requiresRiskProfile()) {
-      @if (riskProfileState | async; as profileState) {
-        @if (profileState.loading) {
-          <output data-testid="risk-profile-loading"> Chargement des politiques de risque… </output>
-        } @else if (profileState.error) {
-          <p class="connection-message error" data-testid="risk-profile-error" role="alert">
-            Les politiques de risque sont indisponibles. Réessayez plus tard.
-          </p>
-        } @else if (profileState.profiles.length === 0) {
-          <p class="connection-message error" data-testid="risk-profile-empty" role="alert">
-            Aucune politique de risque valide n’est disponible. Un administrateur doit en
-            provisionner une avant de créer un compte.
-          </p>
-        } @else {
-          <label>
-            Politique de risque
-            <select [formControl]="riskProfileSelection" data-testid="risk-profile-select">
-              <option value="">Sélectionner une politique</option>
-              @for (profile of profileState.profiles; track riskProfileKey(profile)) {
-                <option [value]="riskProfileKey(profile)">
-                  {{ profile.policyId }} v{{ profile.semanticVersion }}
-                </option>
-              }
-            </select>
-          </label>
-          @for (profile of profileState.profiles; track riskProfileKey(profile)) {
-            @if (riskProfileKey(profile) === riskProfileSelection.value) {
-              <small data-testid="risk-profile-summary">
-                {{ profile.authority }} ·
-                @for (rule of profile.rules; track rule.ruleId) {
-                  {{ rule.ruleId }} {{ rule.maximumRatio * 100 }}%
-                }
-              </small>
-            }
-          }
-        }
-      }
-    }
-    @if (!recoveryAccount() && isCTrader() && !isPaper()) {
-      <p data-testid="ctrader-connection-help">
-        La connexion cTrader ouvre l’autorisation officielle, puis vous permet de sélectionner
-        explicitement le compte externe à lier.
-      </p>
-    } @else if (recoveryAccount() || !isPaper()) {
-      <label>
-        API key
-        <input formControlName="apiKey" type="password" maxlength="256" autocomplete="off" />
-      </label>
-      <label>
-        API secret
-        <input
-          formControlName="apiSecret"
-          type="password"
-          maxlength="512"
-          autocomplete="new-password"
-        />
-      </label>
-      <label>
-        Passphrase (optionnelle)
-        <input formControlName="passphrase" type="password" maxlength="256" autocomplete="off" />
-      </label>
-    }
-    <button
-      type="submit"
-      [disabled]="lifecycleBusy() || (requiresRiskProfile() && !riskProfileSelection.value)"
-      data-testid="create-account-button"
-    >
-      {{
-        connecting()
-          ? recoveryAccount()
-            ? 'Connexion…'
-            : 'Création…'
-          : recoveryAccount()
-            ? 'Rétablir la connexion'
-            : isCTrader()
-              ? 'Connecter cTrader'
-              : isPaper()
-                ? 'Créer le compte PAPER'
-                : 'Connecter le compte LIVE'
-      }}
-    </button>
-  </form>
-  @if (connectionFeedback(); as feedback) {
-    <p
-      class="connection-message"
-      [class.success]="feedback.kind === 'success'"
-      [class.error]="feedback.kind === 'error'"
-      data-testid="connection-feedback"
-      role="status"
-    >
-      {{ feedback.message }}
-    </p>
-  }
-  @if (cTraderAuthorization(); as authorization) {
-    <section class="ctrader-flow" data-testid="ctrader-flow">
-      <h3>Connexion cTrader</h3>
-      <p>{{ authorization.safeMessage }}</p>
-      @if (authorization.status === 'ACCOUNT_SELECTION_REQUIRED') {
-        <p>Sélectionnez le compte cTrader à lier :</p>
-        @for (externalAccountId of authorization.discoveredAccountIds; track externalAccountId) {
-          <button
-            type="button"
-            class="secondary-button"
-            [disabled]="lifecycleBusy()"
-            (click)="bindCTraderAccount(externalAccountId)"
-            data-testid="ctrader-account-option"
-          >
-            Lier {{ externalAccountId }}
-          </button>
-        }
-      }
-      @if (authorization.status === 'BOUND') {
-        <p data-testid="ctrader-bound-state">Compte cTrader lié et authentifié.</p>
+<div class="accounts-page">
+  <header class="page-header">
+    <h1>Comptes</h1>
+    <div class="actions">
+      @if (showsKrakenSynchronization(state.panels)) {
         <button
           type="button"
-          class="secondary-button"
-          [disabled]="lifecycleBusy()"
-          (click)="startCTraderMarketDataAuthorization()"
-          data-testid="ctrader-market-data-button"
+          (click)="sync()"
+          [disabled]="syncing()"
+          data-testid="synchronize-button"
         >
-          Autoriser Market Data cTrader (connexion workspace)
+          {{ syncing() ? 'Synchronisation…' : 'Synchroniser Kraken' }}
         </button>
+      }
+      @if (!adding() && !firstAccount) {
+        <button
+          type="button"
+          class="primary"
+          [disabled]="lifecycleBusy() || recoveryAccount() !== null"
+          (click)="openAccountForm()"
+          data-testid="add-account-button"
+        >
+          Ajouter un compte
+        </button>
+      }
+    </div>
+  </header>
+
+  @if (!hasPanel(state.panels, feedbackAccountId())) {
+    <ng-container [ngTemplateOutlet]="messages" />
+  }
+  @if (!hasPanel(state.panels, cTraderFlowAccountId()) && isCTraderFlowActive()) {
+    <section class="panel">
+      <ng-container [ngTemplateOutlet]="cTraderFlow" />
+    </section>
+  }
+  @if (recoveryAccount() === null && (adding() || (firstAccount && !isCTraderFlowActive()))) {
+    <section class="panel">
+      <ng-container [ngTemplateOutlet]="connectionForm" />
+    </section>
+  }
+
+  @if (state.loading) {
+    <p role="status">Chargement des comptes…</p>
+  } @else if (state.error) {
+    <p class="message error" data-testid="accounts-error" role="alert">
+      Les comptes n’ont pas pu être chargés. Rechargez la page pour réessayer.
+    </p>
+  } @else if (firstAccount) {
+    <p data-testid="no-account">Aucun compte broker connecté.</p>
+  }
+
+  @for (panel of state.panels; track panel.id) {
+    @let broker = panel.broker;
+    @let account = panel.account;
+    @let synchronization = synchronizationByAccount?.[panel.id];
+    @let reconnect = !!broker && needsReconnection(broker, synchronization);
+    <article class="panel" data-testid="account-panel">
+      <header class="panel-header">
+        <div>
+          <h2>{{ broker?.displayName ?? account?.name }}</h2>
+          @if (broker) {
+            <p class="subtitle">
+              <span
+                class="connection"
+                [class.connected]="broker.connectionStatus === 'CONNECTED' && !reconnect"
+                data-testid="connection-status"
+                >{{
+                  reconnect && broker.connectionStatus === 'CONNECTED'
+                    ? 'Connexion à rétablir'
+                    : connectionLabel(broker)
+                }}</span
+              >
+              @if (!isPaperPanel(panel)) {
+                · {{ providerLabel(broker.provider) }}
+              }
+              ·
+              <span data-testid="execution-mode">{{
+                isPaperPanel(panel) ? 'Simulation dans Trading OS (PAPER)' : 'Compte externe (LIVE)'
+              }}</span>
+            </p>
+          } @else if (account?.brokerAccountId) {
+            <p class="subtitle">Aucune connexion active avec le broker.</p>
+          } @else {
+            <p class="subtitle">Compte broker synchronisé via la configuration existante.</p>
+          }
+        </div>
+        @if (broker && reconnect) {
+          <ng-container
+            [ngTemplateOutlet]="recoverButton"
+            [ngTemplateOutletContext]="{ broker, primary: true }"
+          />
+        } @else {
+          <ng-container
+            [ngTemplateOutlet]="synchronizeButton"
+            [ngTemplateOutletContext]="{ panel }"
+          />
+        }
+      </header>
+
+      @if (broker && connectionReason(broker); as reason) {
+        <p class="notice" data-testid="connection-reason">
+          {{ reason }}
+          @if (account && synchronization?.lastSynchronizedAt) {
+            Les données affichées datent du
+            {{ synchronization?.lastSynchronizedAt | date: 'dd/MM/yyyy à HH:mm' }}.
+          }
+        </p>
+      }
+      @if (feedbackAccountId() === panel.id) {
+        <ng-container [ngTemplateOutlet]="messages" />
+      }
+      @if (broker && recoveryAccount()?.id === broker.id) {
+        <ng-container [ngTemplateOutlet]="connectionForm" />
+      }
+      @if (broker && cTraderFlowAccountId() === broker.id && isCTraderFlowActive()) {
+        <ng-container [ngTemplateOutlet]="cTraderFlow" />
+      }
+
+      @if (account) {
+        <div class="facts" [class.simulation]="isPaperPanel(panel)">
+          <app-account-card [account]="account" [paper]="isPaperPanel(panel)">
+            @if (synchronization && !isPaperPanel(panel)) {
+              <p
+                class="synchronization-status"
+                [class.paused]="synchronization.state === 'PAUSED' || synchronization.reason"
+                data-testid="automatic-synchronization-status"
+              >
+                @if (synchronization.lastSynchronizedAt) {
+                  Dernière synchronisation :
+                  {{ synchronization.lastSynchronizedAt | date: 'dd/MM/yyyy HH:mm' }}.
+                }
+                {{ synchronizationLabel(synchronization) }}
+                @if (synchronization.nextSynchronizationAt) {
+                  Prochaine vers {{ synchronization.nextSynchronizationAt | date: 'HH:mm' }}.
+                }
+              </p>
+            }
+          </app-account-card>
+          @if (account.brokerAccountId && !isPaperPanel(panel)) {
+            <app-account-risk-policy [brokerAccountId]="account.brokerAccountId" />
+          }
+        </div>
+      } @else if (broker) {
+        <div class="section">
+          <p>Cette connexion n’a pas encore de compte de trading.</p>
+          @if (broker.connectionStatus === 'CONNECTED') {
+            <button
+              type="button"
+              class="primary"
+              data-testid="provision-trading-account-button"
+              [disabled]="lifecycleBusy()"
+              (click)="provisionTradingAccount(broker, state.accounts)"
+            >
+              {{
+                provisioningAccountId() === broker.id ? 'Création…' : 'Créer le compte de trading'
+              }}
+            </button>
+          }
+        </div>
+      }
+
+      <details>
+        <summary>Connexion et détails techniques</summary>
+        <div class="section">
+          <div class="actions">
+            @if (broker && reconnect) {
+              <ng-container
+                [ngTemplateOutlet]="synchronizeButton"
+                [ngTemplateOutletContext]="{ panel }"
+              />
+            } @else if (broker && canRecover(broker)) {
+              <ng-container
+                [ngTemplateOutlet]="recoverButton"
+                [ngTemplateOutletContext]="{ broker, primary: false }"
+              />
+            }
+            @if (broker?.connectionStatus === 'CONNECTED') {
+              @if (isCTraderAccount(broker!)) {
+                @if (cTraderAuthorization()?.status === 'BOUND') {
+                  <button
+                    type="button"
+                    [disabled]="lifecycleBusy()"
+                    (click)="startCTraderMarketDataAuthorization(broker!.id)"
+                    data-testid="ctrader-market-data-button"
+                  >
+                    Autoriser les données de marché cTrader
+                  </button>
+                }
+                <button
+                  type="button"
+                  data-testid="read-only-status-button"
+                  [disabled]="readOnlyStatusLoading()"
+                  (click)="refreshReadOnlyStatus(broker!)"
+                >
+                  {{
+                    readOnlyStatusLoading() && readOnlyStatusAccountId() === broker!.id
+                      ? 'Lecture…'
+                      : 'Vérifier la lecture du compte'
+                  }}
+                </button>
+                <button
+                  type="button"
+                  data-testid="ctrader-instrument-validation-button"
+                  [disabled]="instrumentValidationLoading()"
+                  (click)="validateCTraderInstrument(broker!)"
+                >
+                  {{
+                    instrumentValidationLoading() && instrumentValidationAccountId() === broker!.id
+                      ? 'Vérification…'
+                      : 'Vérifier le contrat EURUSD'
+                  }}
+                </button>
+              }
+              <button
+                type="button"
+                class="danger"
+                data-testid="disconnect-broker-account-button"
+                [disabled]="lifecycleBusy()"
+                (click)="disconnectBrokerAccount(broker!)"
+              >
+                {{ disconnectingAccountId() === broker!.id ? 'Déconnexion…' : 'Déconnecter' }}
+              </button>
+            }
+            @if (broker && broker.connectionStatus !== 'REVOKED') {
+              <button
+                type="button"
+                class="danger"
+                data-testid="revoke-broker-account-button"
+                [disabled]="lifecycleBusy()"
+                (click)="revokeBrokerAccount(broker)"
+              >
+                {{ revokingAccountId() === broker.id ? 'Révocation…' : 'Révoquer' }}
+              </button>
+            }
+          </div>
+          @if (broker && readOnlyStatusAccountId() === broker.id) {
+            @if (readOnlyStatusError()) {
+              <p class="message error" data-testid="read-only-status-error" role="alert">
+                Le compte n’a pas pu être lu.
+              </p>
+            } @else if (readOnlyStatus(); as readOnly) {
+              <p class="message" data-testid="read-only-status-result" role="status">
+                Lecture du compte : {{ readOnly.status }} ·
+                {{ readOnly.snapshot?.completeness || 'UNKNOWN' }} ·
+                {{ readOnly.snapshot?.freshness || 'UNKNOWN' }}
+              </p>
+            }
+          }
+          @if (broker && instrumentValidationAccountId() === broker.id) {
+            @if (instrumentValidationError()) {
+              <p
+                class="message error"
+                data-testid="ctrader-instrument-validation-error"
+                role="alert"
+              >
+                Le contrat EURUSD n’a pas pu être récupéré.
+              </p>
+            } @else if (instrumentValidation(); as validation) {
+              <p class="message" data-testid="ctrader-instrument-validation-result" role="status">
+                EURUSD · minimum {{ validation.contract.minVolume / 100 }} · maximum
+                {{ validation.contract.maxVolume / 100 }} · pas
+                {{ validation.contract.stepVolume / 100 }} · exposition maximale
+                {{ validation.contract.maxExposure ?? 'indisponible' }}
+              </p>
+            }
+          }
+          @if (broker) {
+            <p class="technical">
+              Broker : {{ broker.provider }} · Connexion : {{ broker.connectionStatus }}
+            </p>
+          }
+          @if (account) {
+            <app-account-diagnostics [account]="account" />
+          }
+        </div>
+      </details>
+    </article>
+  }
+</div>
+
+<ng-template #recoverButton let-broker="broker" let-primary="primary">
+  <button
+    type="button"
+    [class.primary]="primary"
+    data-testid="recover-broker-account-button"
+    [disabled]="lifecycleBusy() || (recoveryAccount() !== null && !isCTraderAccount(broker))"
+    (click)="recover(broker)"
+  >
+    {{
+      primary
+        ? 'Rétablir la connexion'
+        : isCTraderAccount(broker)
+          ? 'Autoriser cTrader à nouveau'
+          : 'Mettre à jour les clés'
+    }}
+  </button>
+</ng-template>
+
+<ng-template #synchronizeButton let-panel="panel">
+  @if (panel.account?.brokerAccountId && !isPaperPanel(panel)) {
+    <button
+      type="button"
+      data-testid="operational-synchronize-button"
+      [disabled]="operationalSyncingAccountId() !== null"
+      (click)="synchronizeOperationalAccount(panel.account)"
+    >
+      {{
+        operationalSyncingAccountId() === panel.account.brokerAccountId
+          ? 'Synchronisation…'
+          : 'Synchroniser'
+      }}
+    </button>
+  }
+</ng-template>
+
+<ng-template #messages>
+  @for (
+    message of [
+      { id: 'connection-feedback', feedback: connectionFeedback() },
+      { id: 'revoke-feedback', feedback: revokeFeedback() },
+      { id: 'disconnect-feedback', feedback: disconnectFeedback() },
+      { id: 'provisioning-feedback', feedback: provisioningFeedback() },
+      { id: 'sync-feedback', feedback: syncFeedback() },
+    ];
+    track message.id
+  ) {
+    @if (message.feedback; as feedback) {
+      <p
+        class="message feedback"
+        [class.success]="feedback.kind === 'success'"
+        [class.error]="feedback.kind === 'error'"
+        [attr.data-testid]="message.id"
+        role="status"
+      >
+        {{ feedback.message }}
+      </p>
+    }
+  }
+  @if (cTraderMarketDataUrl()) {
+    <p class="message feedback success" data-testid="ctrader-market-data-started" role="status">
+      L’autorisation des données de marché est ouverte dans une autre fenêtre. Revenez ici après
+      l’avoir validée.
+    </p>
+  }
+</ng-template>
+
+<ng-template #cTraderFlow>
+  @if (cTraderAuthorization(); as authorization) {
+    <section class="section" data-testid="ctrader-flow">
+      <h3>Connexion cTrader</h3>
+      @if (authorization.status === 'ACCOUNT_SELECTION_REQUIRED') {
+        <p>Sélectionnez le compte cTrader à lier.</p>
+        <div class="actions">
+          @for (externalAccountId of authorization.discoveredAccountIds; track externalAccountId) {
+            <button
+              type="button"
+              [disabled]="lifecycleBusy()"
+              (click)="bindCTraderAccount(externalAccountId)"
+              data-testid="ctrader-account-option"
+            >
+              Lier {{ externalAccountId }}
+            </button>
+          }
+        </div>
+      } @else {
+        <p>Validez l’autorisation dans la fenêtre cTrader. Cette page se mettra à jour ensuite.</p>
       }
     </section>
   }
-  @if (cTraderMarketDataUrl(); as marketDataUrl) {
-    <p class="connection-message success" data-testid="ctrader-market-data-started">
-      Autorisation Market Data ouverte. Revenez ici après validation cTrader.
-    </p>
-  }
-</section>
+</ng-template>
 
-<section class="broker-list">
-  <h2>Connexions broker</h2>
-  @if (revokeFeedback(); as feedback) {
-    <p
-      class="connection-message"
-      [class.success]="feedback.kind === 'success'"
-      [class.error]="feedback.kind === 'error'"
-      data-testid="revoke-feedback"
-      role="status"
-    >
-      {{ feedback.message }}
-    </p>
-  }
-  @if (disconnectFeedback(); as feedback) {
-    <p
-      class="connection-message"
-      [class.success]="feedback.kind === 'success'"
-      [class.error]="feedback.kind === 'error'"
-      data-testid="disconnect-feedback"
-      role="status"
-    >
-      {{ feedback.message }}
-    </p>
-  }
-  @if (provisioningFeedback(); as feedback) {
-    <p
-      class="connection-message"
-      [class.success]="feedback.kind === 'success'"
-      [class.error]="feedback.kind === 'error'"
-      data-testid="provisioning-feedback"
-      role="status"
-    >
-      {{ feedback.message }}
-    </p>
-  }
-  @if (accountState | async; as state) {
-    @for (brokerAccount of state.brokerAccounts; track brokerAccount.id) {
-      <article>
-        <strong>{{ brokerAccount.displayName }}</strong>
-        <span>{{ brokerAccount.provider }}</span>
-        <span data-testid="execution-mode">{{ brokerAccount.executionMode }}</span>
-        <span class="status">{{ brokerAccount.connectionStatus }}</span>
-        @if (canRecover(brokerAccount)) {
-          <button
-            type="button"
-            class="secondary-button"
-            data-testid="recover-broker-account-button"
-            [disabled]="lifecycleBusy()"
-            (click)="
-              isCTraderAccount(brokerAccount)
-                ? connectExistingCTrader(brokerAccount)
-                : startRecovery(brokerAccount)
-            "
+<ng-template #connectionForm>
+  <section class="section" data-testid="connection-form">
+    <h2>{{ recoveryAccount() ? 'Rétablir la connexion Kraken' : 'Ajouter un compte' }}</h2>
+    <form [formGroup]="brokerForm" (ngSubmit)="connectBroker()" autocomplete="off">
+      @if (!recoveryAccount()) {
+        <label>
+          Broker
+          <select formControlName="provider" data-testid="provider-select">
+            <option value="KRAKEN">Kraken</option>
+            <option value="CTRADER">cTrader</option>
+          </select>
+        </label>
+        <label>
+          Nom d’affichage
+          <input formControlName="displayName" maxlength="80" autocomplete="off" />
+        </label>
+        <label>
+          Mode d’exécution
+          <select
+            formControlName="executionMode"
+            aria-describedby="execution-mode-help"
+            data-testid="execution-mode-select"
           >
-            {{
-              isCTraderAccount(brokerAccount)
-                ? 'Autoriser cTrader'
-                : brokerAccount.connectionStatus === 'CONNECTED'
-                  ? 'Mettre à jour'
-                  : 'Connecter'
-            }}
-          </button>
+            <option value="LIVE">Compte externe (LIVE)</option>
+            <option value="PAPER">Simulation (PAPER)</option>
+          </select>
+        </label>
+        <p class="help" id="execution-mode-help" data-testid="execution-mode-help">
+          PAPER simule entièrement les opérations dans Trading OS. LIVE signifie que le compte est
+          connecté à un broker externe; cela ne signifie pas nécessairement argent réel.
+        </p>
+        @if (isPaper()) {
+          <label>
+            Capital initial (USD)
+            <input
+              formControlName="initialCapital"
+              type="number"
+              min="0.01"
+              step="0.01"
+              data-testid="initial-capital-input"
+            />
+          </label>
         }
-        @if (brokerAccount.connectionStatus === 'CONNECTED') {
-          @if (isCTraderAccount(brokerAccount)) {
-            <button
-              type="button"
-              class="secondary-button"
-              data-testid="read-only-status-button"
-              [disabled]="readOnlyStatusLoading()"
-              (click)="refreshReadOnlyStatus(brokerAccount)"
-            >
-              {{
-                readOnlyStatusLoading() && readOnlyStatusAccountId() === brokerAccount.id
-                  ? 'Lecture…'
-                  : 'Actualiser le statut lecture seule'
-              }}
-            </button>
-            <button
-              type="button"
-              class="secondary-button"
-              data-testid="ctrader-instrument-validation-button"
-              [disabled]="instrumentValidationLoading()"
-              (click)="validateCTraderInstrument(brokerAccount)"
-            >
-              {{
-                instrumentValidationLoading() &&
-                instrumentValidationAccountId() === brokerAccount.id
-                  ? 'Validation…'
-                  : 'Valider EURUSD'
-              }}
-            </button>
-            @if (instrumentValidationAccountId() === brokerAccount.id) {
-              @if (instrumentValidationError()) {
-                <p
-                  class="connection-message error"
-                  data-testid="ctrader-instrument-validation-error"
-                  role="alert"
-                >
-                  Le contrat EURUSD n’a pas pu être récupéré.
-                </p>
-              } @else if (instrumentValidation(); as validation) {
-                <p
-                  class="connection-message"
-                  data-testid="ctrader-instrument-validation-result"
-                  role="status"
-                >
-                  EURUSD · min {{ validation.contract.minVolume / 100 }} · max
-                  {{ validation.contract.maxVolume / 100 }} · pas
-                  {{ validation.contract.stepVolume / 100 }} · max exposure
-                  {{ validation.contract.maxExposure ?? 'indisponible' }}
-                </p>
-              }
-            }
-            @if (readOnlyStatusAccountId() === brokerAccount.id) {
-              @if (readOnlyStatusError()) {
-                <p
-                  class="connection-message error"
-                  data-testid="read-only-status-error"
-                  role="alert"
-                >
-                  Le statut lecture seule n’a pas pu être récupéré.
-                </p>
-              } @else if (readOnlyStatus(); as readOnly) {
-                <p class="connection-message" data-testid="read-only-status-result" role="status">
-                  Statut: {{ readOnly.status }} · Complétude:
-                  {{ readOnly.snapshot?.completeness || 'UNKNOWN' }} · Fraîcheur:
-                  {{ readOnly.snapshot?.freshness || 'UNKNOWN' }}
-                </p>
-              }
-            }
-          }
-          @if (!hasTradingAccount(brokerAccount, state.accounts)) {
-            <button
-              type="button"
-              class="secondary-button"
-              data-testid="provision-trading-account-button"
-              [disabled]="lifecycleBusy()"
-              (click)="provisionTradingAccount(brokerAccount, state.accounts)"
-            >
-              {{
-                provisioningAccountId() === brokerAccount.id
-                  ? 'Création…'
-                  : 'Créer le compte Trading Core'
-              }}
-            </button>
-          }
-          <button
-            type="button"
-            class="secondary-button"
-            data-testid="disconnect-broker-account-button"
-            [disabled]="lifecycleBusy()"
-            (click)="disconnectBrokerAccount(brokerAccount)"
-          >
-            {{ disconnectingAccountId() === brokerAccount.id ? 'Déconnexion…' : 'Déconnecter' }}
-          </button>
-        }
-        @if (brokerAccount.connectionStatus !== 'REVOKED') {
-          <button
-            type="button"
-            class="revoke-button"
-            data-testid="revoke-broker-account-button"
-            [disabled]="lifecycleBusy()"
-            (click)="revokeBrokerAccount(brokerAccount)"
-          >
-            {{ revokingAccountId() === brokerAccount.id ? 'Révocation…' : 'Révoquer' }}
-          </button>
-        }
-      </article>
-    } @empty {
-      @if (state.accounts.length > 0) {
-        <p>Compte broker synchronisé via la configuration existante.</p>
-      } @else {
-        <p>Aucun compte broker connecté.</p>
       }
-    }
-  }
-</section>
-
-<h2>Comptes de trading synchronisés</h2>
-<button (click)="sync()" [disabled]="syncing()" data-testid="synchronize-button">
-  {{ syncing() ? 'Synchronisation…' : 'Synchroniser Kraken' }}
-</button>
-@if (syncFeedback(); as feedback) {
-  <p
-    class="connection-message"
-    [class.success]="feedback.kind === 'success'"
-    [class.error]="feedback.kind === 'error'"
-    data-testid="sync-feedback"
-    role="status"
-  >
-    {{ feedback.message }}
-  </p>
-}
-@let synchronizationByAccount = synchronizations | async;
-<div class="accounts-container">
-  @if (accountState | async; as state) {
-    @for (account of state.accounts; track account.accountId) {
-      <div>
-        <app-account-card [account]="account"> </app-account-card>
-        @if (account.brokerAccountId && !isPaperTradingAccount(account, state.brokerAccounts)) {
+      @if (!recoveryAccount() && requiresRiskProfile()) {
+        @if (riskProfileState | async; as profileState) {
+          @if (profileState.loading) {
+            <output data-testid="risk-profile-loading">Chargement des politiques de risque…</output>
+          } @else if (profileState.error) {
+            <p class="message error" data-testid="risk-profile-error" role="alert">
+              Les politiques de risque sont indisponibles. Réessayez plus tard.
+            </p>
+          } @else if (profileState.profiles.length === 0) {
+            <p class="message error" data-testid="risk-profile-empty" role="alert">
+              Aucune politique de risque valide n’est disponible. Un administrateur doit en
+              provisionner une avant de créer un compte.
+            </p>
+          } @else {
+            <label>
+              Politique de risque
+              <select [formControl]="riskProfileSelection" data-testid="risk-profile-select">
+                <option value="">Sélectionner une politique</option>
+                @for (profile of profileState.profiles; track riskProfileKey(profile)) {
+                  <option [value]="riskProfileKey(profile)">
+                    {{ profile.policyId }} v{{ profile.semanticVersion }}
+                  </option>
+                }
+              </select>
+            </label>
+            @for (profile of profileState.profiles; track riskProfileKey(profile)) {
+              @if (riskProfileKey(profile) === riskProfileSelection.value) {
+                <p class="help" data-testid="risk-profile-summary">{{ riskSummary(profile) }}</p>
+              }
+            }
+          }
+        }
+      }
+      @if (!recoveryAccount() && isCTrader() && !isPaper()) {
+        <p class="help" data-testid="ctrader-connection-help">
+          La connexion cTrader ouvre l’autorisation officielle, puis vous permet de sélectionner le
+          compte externe à lier.
+        </p>
+      } @else if (recoveryAccount() || !isPaper()) {
+        <label>
+          Clé API
+          <input formControlName="apiKey" type="password" maxlength="256" autocomplete="off" />
+        </label>
+        <label>
+          Secret API
+          <input
+            formControlName="apiSecret"
+            type="password"
+            maxlength="512"
+            autocomplete="new-password"
+          />
+        </label>
+        <label>
+          Phrase secrète (optionnelle)
+          <input formControlName="passphrase" type="password" maxlength="256" autocomplete="off" />
+        </label>
+        <p class="help">Les clés sont transmises une seule fois et ne pourront pas être relues.</p>
+      }
+      <div class="actions form-actions">
+        <button
+          type="submit"
+          class="primary"
+          [disabled]="lifecycleBusy() || (requiresRiskProfile() && !riskProfileSelection.value)"
+          data-testid="create-account-button"
+        >
+          {{
+            connecting()
+              ? recoveryAccount()
+                ? 'Connexion…'
+                : 'Création…'
+              : recoveryAccount()
+                ? 'Rétablir la connexion'
+                : isCTrader()
+                  ? 'Connecter cTrader'
+                  : isPaper()
+                    ? 'Créer le compte de simulation'
+                    : 'Connecter le compte Kraken'
+          }}
+        </button>
+        @if (recoveryAccount()) {
+          <button type="button" [disabled]="connecting()" (click)="cancelRecovery()">
+            Annuler
+          </button>
+        } @else if (adding()) {
           <button
             type="button"
-            class="secondary-button"
-            data-testid="operational-synchronize-button"
-            [disabled]="operationalSyncingAccountId() !== null"
-            (click)="synchronizeOperationalAccount(account)"
+            [disabled]="connecting()"
+            (click)="closeAccountForm()"
+            data-testid="close-account-form-button"
           >
-            {{
-              operationalSyncingAccountId() === account.brokerAccountId
-                ? 'Synchronisation…'
-                : 'Synchroniser le compte'
-            }}
+            Annuler
           </button>
-          <app-account-risk-policy [brokerAccountId]="account.brokerAccountId" />
-          @if (synchronizationByAccount?.[account.brokerAccountId]; as status) {
-            <p
-              class="synchronization-status"
-              [class.paused]="status.state === 'PAUSED' || status.reason !== null"
-              data-testid="automatic-synchronization-status"
-            >
-              @if (status.lastSynchronizedAt) {
-                <span
-                  >Dernière synchronisation :
-                  {{ status.lastSynchronizedAt | date: 'dd/MM/yyyy HH:mm' }}</span
-                >
-              }
-              <span>{{ synchronizationLabel(status) }}</span>
-              @if (status.nextSynchronizationAt) {
-                <span>Prochaine vers {{ status.nextSynchronizationAt | date: 'HH:mm' }}.</span>
-              }
-            </p>
-          }
         }
       </div>
-    }
-  }
-</div>
+    </form>
+  </section>
+</ng-template>
