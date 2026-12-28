@@ -176,6 +176,48 @@ class JsonWebSocketCTraderOpenApiClientTest {
     }
 
     @Test
+    void mapsAnOpenPositionAsTheProviderSendsIt() throws Exception {
+        JsonNode trader = mapper.readTree("""
+                {"ctidTraderAccountId":9001,"trader":{"balance":10000000,"depositAssetId":1,"moneyDigits":2}}
+                """);
+        JsonNode assets = mapper.readTree("""
+                {"ctidTraderAccountId":9001,"asset":[{"assetId":1,"name":"USD"},{"assetId":2,"name":"EUR"}]}
+                """);
+        JsonNode symbols = mapper.readTree("""
+                {"ctidTraderAccountId":9001,"symbol":[
+                {"symbolId":1,"symbolName":"EURUSD","baseAssetId":2,"quoteAssetId":1},
+                {"symbolId":2,"symbolName":"US100.cash","baseAssetId":9,"quoteAssetId":1}]}
+                """);
+        JsonNode reconcile = mapper.readTree("""
+                {"ctidTraderAccountId":9001,"position":[
+                {"positionId":10,"price":1.06971,"usedMargin":1070,"moneyDigits":2,"stopLoss":1.07214,
+                "tradeData":{"symbolId":1,"volume":100000,"tradeSide":2}},
+                {"positionId":11,"price":21000,"usedMargin":100,"moneyDigits":2,
+                "tradeData":{"symbolId":2,"volume":100,"tradeSide":1}}]}
+                """);
+        JsonNode pnl = mapper.readTree("""
+                {"ctidTraderAccountId":9001,"moneyDigits":2,"positionUnrealizedPnL":[
+                {"positionId":10,"grossUnrealizedPnL":-9,"netUnrealizedPnL":-15},
+                {"positionId":11,"grossUnrealizedPnL":5,"netUnrealizedPnL":5}]}
+                """);
+        JsonNode deals = mapper.readTree("""
+                {"ctidTraderAccountId":9001,"hasMore":false,"deal":[{"dealId":88,"positionId":10,"symbolId":1,
+                "moneyDigits":2,"executionPrice":1.06971,"filledVolume":100000,"tradeSide":2}]}
+                """);
+
+        var observation = invokeMapper(trader, assets, symbols, reconcile, pnl, deals,
+                Instant.parse("2026-12-27T23:48:14Z"));
+
+        assertThat(observation.positions()).extracting(CTraderReadOnlyObservation.Position::instrument)
+                .containsExactly("EUR/USD", "US100.cash");
+        assertThat(observation.deals()).singleElement()
+                .satisfies(deal -> assertThat(deal.instrument()).isEqualTo("EUR/USD"));
+        assertThat(observation.pnlComplete()).isTrue();
+        assertThat(observation.pnlSet().values().getFirst().netUnrealizedPnl().value())
+                .isEqualByComparingTo("-0.15");
+    }
+
+    @Test
     void mapsPrecisionAndVolumeWithoutInferringMissingFacts() throws Exception {
         Instant started = Instant.parse("2026-10-23T12:00:00Z");
         JsonNode trader = mapper.readTree("""
@@ -191,7 +233,7 @@ class JsonWebSocketCTraderOpenApiClientTest {
                 {"ctidTraderAccountId":9001,"position":[{"positionId":10,"price":1.1,"usedMargin":500,"moneyDigits":2,"stopLoss":1.05,"utcLastUpdateTimestamp":1792756800000,"tradeData":{"symbolId":7,"volume":200,"tradeSide":"BUY"}}],"order":[{"orderId":99,"orderStatus":"ACCEPTED","executedVolume":100,"utcLastUpdateTimestamp":1792756900000,"clientOrderId":"client-1","tradeData":{"symbolId":7,"volume":500}}]}
                 """);
         JsonNode pnl = mapper.readTree("""
-                {"ctidTraderAccountId":9001,"moneyDigits":2,"positionUnrealizedPnl":[{"positionId":10,"netUnrealizedPnl":1000}]}
+                {"ctidTraderAccountId":9001,"moneyDigits":2,"positionUnrealizedPnL":[{"positionId":10,"netUnrealizedPnL":1000}]}
                 """);
         JsonNode deals = mapper.readTree("""
                 {"ctidTraderAccountId":9001,"deal":[{"dealId":88,"positionId":10,"symbolId":7,"moneyDigits":2,"executionPrice":1.2,"filledVolume":300,"tradeSide":"BUY","commission":10,"utcLastUpdateTimestamp":1792756950000,"executionTimestamp":1792756950000,"closePositionDetail":{"grossProfit":20,"swap":2}}],"hasMore":false}
@@ -259,7 +301,7 @@ class JsonWebSocketCTraderOpenApiClientTest {
                 {"ctidTraderAccountId":9001,"position":[{"positionId":10,"price":1.1,"usedMargin":500,"moneyDigits":2,"stopLoss":0,"utcLastUpdateTimestamp":1792756800000,"tradeData":{"symbolId":7,"volume":200,"tradeSide":"BUY"}}],"order":[]}
                 """);
         JsonNode pnl = mapper.readTree("""
-                {"ctidTraderAccountId":9001,"moneyDigits":2,"positionUnrealizedPnl":[{"positionId":10,"netUnrealizedPnl":100}]}
+                {"ctidTraderAccountId":9001,"moneyDigits":2,"positionUnrealizedPnL":[{"positionId":10,"netUnrealizedPnL":100}]}
                 """);
         JsonNode deals = mapper.readTree("""
                 {"ctidTraderAccountId":9001,"deal":[],"hasMore":false}
@@ -284,7 +326,7 @@ class JsonWebSocketCTraderOpenApiClientTest {
                 """);
         JsonNode symbols = mapper.readTree("{\"ctidTraderAccountId\":9001,\"symbol\":[]}");
         JsonNode reconcile = mapper.readTree("{\"ctidTraderAccountId\":9001,\"position\":[],\"order\":[]}");
-        JsonNode pnl = mapper.readTree("{\"ctidTraderAccountId\":9001,\"moneyDigits\":2,\"positionUnrealizedPnl\":[]}");
+        JsonNode pnl = mapper.readTree("{\"ctidTraderAccountId\":9001,\"moneyDigits\":2,\"positionUnrealizedPnL\":[]}");
         JsonNode deals = mapper.readTree("{\"ctidTraderAccountId\":9001,\"hasMore\":false}");
 
         var observation = invokeMapper(trader, assets, symbols, reconcile, pnl, deals, started);
@@ -321,7 +363,7 @@ class JsonWebSocketCTraderOpenApiClientTest {
                 {"ctidTraderAccountId":9001,"order":[]}
                 """);
         JsonNode pnl = mapper.readTree("""
-                {"ctidTraderAccountId":9001,"moneyDigits":2,"positionUnrealizedPnl":[]}
+                {"ctidTraderAccountId":9001,"moneyDigits":2,"positionUnrealizedPnL":[]}
                 """);
         JsonNode deals = mapper.readTree("""
                 {"ctidTraderAccountId":9001,"deal":[],"hasMore":false}
@@ -370,7 +412,7 @@ class JsonWebSocketCTraderOpenApiClientTest {
         JsonNode assets = mapper.readTree("{\"ctidTraderAccountId\":9001,\"asset\":[{\"assetId\":1,\"name\":\"USD\"}]}");
         JsonNode symbols = mapper.readTree("{\"ctidTraderAccountId\":9001,\"symbol\":[]}");
         JsonNode reconcile = mapper.readTree("{\"ctidTraderAccountId\":9001,\"position\":{},\"order\":[]}");
-        JsonNode pnl = mapper.readTree("{\"ctidTraderAccountId\":9001,\"moneyDigits\":2,\"positionUnrealizedPnl\":[]}");
+        JsonNode pnl = mapper.readTree("{\"ctidTraderAccountId\":9001,\"moneyDigits\":2,\"positionUnrealizedPnL\":[]}");
         JsonNode deals = mapper.readTree("{\"ctidTraderAccountId\":9001,\"deal\":[],\"hasMore\":false}");
 
         var observation = invokeMapper(trader, assets, symbols, reconcile, pnl, deals, started);
@@ -408,7 +450,7 @@ class JsonWebSocketCTraderOpenApiClientTest {
                 {"ctidTraderAccountId":9001,"position":[{"positionId":10,"price":1.1,"usedMargin":500,"moneyDigits":2,"tradeData":{"symbolId":7,"volume":200,"tradeSide":"BUY"}}],"order":[]}
                 """);
         JsonNode pnl = mapper.readTree("""
-                {"ctidTraderAccountId":9001,"moneyDigits":2,"positionUnrealizedPnl":[{"positionId":10,"netUnrealizedPnl":100},{"positionId":10,"netUnrealizedPnl":101}]}
+                {"ctidTraderAccountId":9001,"moneyDigits":2,"positionUnrealizedPnL":[{"positionId":10,"netUnrealizedPnL":100},{"positionId":10,"netUnrealizedPnL":101}]}
                 """);
         JsonNode deals = mapper.readTree("{\"ctidTraderAccountId\":9001,\"deal\":[],\"hasMore\":false}");
 
@@ -434,7 +476,7 @@ class JsonWebSocketCTraderOpenApiClientTest {
                 {"ctidTraderAccountId":9001,"position":[{"positionId":10,"price":1.1,"moneyDigits":2,"stopLoss":0,"utcLastUpdateTimestamp":1792756800000,"tradeData":{"symbolId":7,"volume":200,"tradeSide":"BUY"}}],"order":[]}
                 """);
         JsonNode pnl = mapper.readTree("""
-                {"ctidTraderAccountId":9001,"moneyDigits":2,"positionUnrealizedPnl":[]}
+                {"ctidTraderAccountId":9001,"moneyDigits":2,"positionUnrealizedPnL":[]}
                 """);
         JsonNode deals = mapper.readTree("""
                 {"ctidTraderAccountId":9001,"deal":[],"hasMore":false}
@@ -462,7 +504,7 @@ class JsonWebSocketCTraderOpenApiClientTest {
                   {"positionId":3,"price":0,"tradeData":{"symbolId":7,"volume":100,"tradeSide":"BUY"}}
                 ],"order":[{"orderId":4,"tradeData":{}}]}
                 """);
-        JsonNode pnl = mapper.readTree("{\"ctidTraderAccountId\":9001,\"moneyDigits\":2,\"positionUnrealizedPnl\":[]}");
+        JsonNode pnl = mapper.readTree("{\"ctidTraderAccountId\":9001,\"moneyDigits\":2,\"positionUnrealizedPnL\":[]}");
         JsonNode deals = mapper.readTree("""
                 {"ctidTraderAccountId":9001,"deal":[
                   {"dealId":1,"symbolId":99,"executionPrice":1.1,"filledVolume":100},
