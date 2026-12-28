@@ -16,6 +16,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -39,11 +40,24 @@ public class TradePlanRiskEvaluationController {
     public ResponseEntity<Response> evaluate(@PathVariable UUID tradePlanId, @PathVariable long version,
                                              @RequestHeader("Idempotency-Key") String idempotencyKey,
                                              @Valid @RequestBody Request request, Authentication authentication) {
+        UserDto user = user(authentication);
+        return ResponseEntity.ok(service.evaluate(new Command(user.getUserId(), tradePlanId, version,
+                request.accountId(), idempotencyKey, clock.instant())));
+    }
+
+    /** No content when this plan version has not been evaluated. */
+    @GetMapping("/latest")
+    public ResponseEntity<Response> latest(@PathVariable UUID tradePlanId, @PathVariable long version,
+                                           Authentication authentication) {
+        return service.latest(user(authentication).getUserId(), tradePlanId, version).map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    private static UserDto user(Authentication authentication) {
         if (authentication == null || !(authentication.getPrincipal() instanceof UserDto user)) {
             throw new RiskEvaluationException("AUTHENTICATION_REQUIRED", "Authenticated user is required", 401);
         }
-        return ResponseEntity.ok(service.evaluate(new Command(user.getUserId(), tradePlanId, version,
-                request.accountId(), idempotencyKey, clock.instant())));
+        return user;
     }
 
     public record Request(@NotNull UUID accountId) { }

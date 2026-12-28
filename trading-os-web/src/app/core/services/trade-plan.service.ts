@@ -95,6 +95,16 @@ export class TradePlanService {
     );
   }
 
+  /** Null when this plan version has not been evaluated. Reading it evaluates nothing. */
+  getLatestRiskEvaluation(
+    planId: string,
+    version: number,
+  ): Observable<RiskDecisionResponse | null> {
+    return this.http.get<RiskDecisionResponse | null>(
+      `${environment.gatewayUrl}v1/trade-plans/${planId}/versions/${version}/risk-evaluations/latest`,
+    );
+  }
+
   getProjection(planId: string, version: number): Observable<TradeScenarioProjection> {
     return this.http.get<TradeScenarioProjection>(
       `${environment.gatewayUrl}v1/trade-plans/${planId}/versions/${version}/projection`,

@@ -107,6 +107,17 @@ describe('TradePlanService', () => {
     req.flush({ tradePlanId: 'tp-2', tradePlanVersion: 1 });
   });
 
+  it('gets the last risk evaluation of a plan version, or null', () => {
+    const received: unknown[] = [];
+    service.getLatestRiskEvaluation('tp-1', 2).subscribe((value) => received.push(value));
+    const req = http.expectOne(
+      `${environment.gatewayUrl}v1/trade-plans/tp-1/versions/2/risk-evaluations/latest`,
+    );
+    expect(req.request.method).toBe('GET');
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    expect(received).toEqual([null]);
+  });
+
   it('gets a trade projection', () => {
     service.getProjection('tp-1', 2).subscribe();
     const req = http.expectOne(

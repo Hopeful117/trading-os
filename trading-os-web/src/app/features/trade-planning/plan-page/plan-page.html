@@ -359,6 +359,38 @@
             <p>{{ view.plan.thesis }}</p>
           </section>
 
+          @if (view.storedRisk; as risk) {
+            <section class="risk-summary" data-testid="stored-risk">
+              <h2>Last risk evaluation</h2>
+              <div class="risk-grid">
+                <div class="fact">
+                  <span class="label">Result</span>
+                  <span
+                    class="value"
+                    [class.approved]="risk.approved"
+                    [class.loss]="!risk.approved"
+                  >
+                    {{ risk.decision || risk.status }}
+                  </span>
+                </div>
+                <div class="fact">
+                  <span class="label">Evaluated at</span>
+                  <span class="value">{{ risk.evaluatedAt | date: 'MMM d, HH:mm:ss' }}</span>
+                </div>
+              </div>
+              @if (risk.reasons.length > 0 || risk.warnings.length > 0) {
+                <ul>
+                  @for (reason of risk.reasons.concat(risk.warnings); track $index) {
+                    <li>
+                      <strong>{{ reason.code }}</strong> — {{ reason.message }}
+                    </li>
+                  }
+                </ul>
+              }
+              <p>Evaluate the risk again before sending an order.</p>
+            </section>
+          }
+
           <footer class="card-actions">
             <button
               class="btn-accept"
@@ -366,7 +398,7 @@
               [disabled]="busy$ | async"
               data-testid="evaluate-risk-button"
             >
-              Evaluate Risk
+              {{ view.storedRisk ? 'Evaluate Risk Again' : 'Evaluate Risk' }}
             </button>
           </footer>
         </article>

@@ -64,7 +64,7 @@ risk calculation. No order can follow without the trader's own action in the web
 
 ## Acceptance Criteria
 
-- [ ] The form opens in the Claude desktop app and shows the values stored for that plan version.
+- [x] The form opens in the Claude desktop app and shows the values stored for that plan version.
 - [x] Accepting records the decision once, then returns the risk result in the conversation.
 - [x] Rejecting records the decision once and starts no risk evaluation.
 - [x] Closing the form, submitting without a choice, a timeout, a disconnection or a client without
@@ -125,9 +125,19 @@ risk calculation. No order can follow without the trader's own action in the web
 
 - Trading Core: 1,179 tests pass. Gateway: 61. MCP Adapter: 73. Frontend: 669, and the production
   build passes. `git diff --check` is clean.
-- The checked criteria are verified by automated tests only. The form has not been opened in the real
-  Claude desktop app yet. That needs the installation and the new permission.
 - After installation, the first real call failed: the name of the new permission has 36 characters and
   the database accepted 32. The permission could not be granted, and nothing was recorded. Migration
   `V73` widens the two columns. A test now stores and checks every permission that applies to a
   broker account.
+- **Real trial on 2026-12-28,** on "FTMO Free Trial 100K" with execution disabled, in an ordinary Code
+  session of the Claude desktop app. The trader confirmed that the forms showed the values of the two
+  plans, then accepted one and rejected the other. Each decision was recorded once. The risk was
+  evaluated only for the accepted plan, and no execution was created.
+- **Known limit.** The form cannot open in a project thread: the application cancels it because the
+  session is not on screen. The tool recorded nothing and gave the link to the plan page.
+- **Not tried for real:** a form closed by the trader, and an answer after more than 20 seconds. Both
+  are covered by automated tests only.
+- After the trial, the plan page did not show the risk result already computed. It now reads the last
+  official evaluation of that plan version
+  (`GET /api/v1/trade-plans/{planId}/versions/{version}/risk-evaluations/latest`, for the signed-in
+  trader only). This is information only: a new evaluation is still needed before an order.

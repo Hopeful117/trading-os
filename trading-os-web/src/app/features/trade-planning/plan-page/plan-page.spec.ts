@@ -141,6 +141,7 @@ describe('PlanPage', () => {
     const tradePlanService = {
       getPlan: () => plan$,
       getClientDecision: () => of(null),
+      getLatestRiskEvaluation: () => of(null),
       decide: () => decide$,
       evaluateRisk: () => risk$,
     };
@@ -204,6 +205,40 @@ describe('PlanPage', () => {
       open(throwError(() => new Error('down')));
       expect(banner()).toBeNull();
       expect(fixture.nativeElement.querySelector('[data-testid="accepted-state"]')).toBeTruthy();
+    });
+  });
+
+  describe('risk already evaluated', () => {
+    const element = (id: string) => fixture.nativeElement.querySelector(`[data-testid="${id}"]`);
+    const open = (risk$: Observable<unknown>) => {
+      configureMocks(of(fakePlan('ACCEPTED', 2)));
+      vi.spyOn(TestBed.inject(TradePlanService), 'getLatestRiskEvaluation').mockReturnValue(
+        risk$ as never,
+      );
+      fixture = TestBed.createComponent(PlanPage);
+      fixture.detectChanges();
+    };
+
+    it('shows the stored result without offering to execute', () => {
+      open(
+        of({
+          ...fakeRiskDecision('REJECTED'),
+          reasons: [{ code: 'MAX_POSITION_RISK', message: 'Too much risk' }],
+        }),
+      );
+      expect(element('stored-risk').textContent).toContain('REJECTED');
+      expect(element('stored-risk').textContent).toContain('Too much risk');
+      expect(element('evaluate-risk-button').textContent).toContain('Evaluate Risk Again');
+      expect(element('execute-button')).toBeNull();
+    });
+
+    it('keeps the page usable without a result or when it cannot be read', () => {
+      for (const risk$ of [of(null), throwError(() => new Error('down'))]) {
+        TestBed.resetTestingModule();
+        open(risk$);
+        expect(element('stored-risk')).toBeNull();
+        expect(element('evaluate-risk-button').textContent.trim()).toBe('Evaluate Risk');
+      }
     });
   });
 
@@ -487,6 +522,7 @@ describe('PlanPage', () => {
           useValue: {
             getPlan: () => of(fakePlan('PROPOSED', 1)),
             getClientDecision: () => of(null),
+            getLatestRiskEvaluation: () => of(null),
             decide,
             evaluateRisk,
           },
@@ -528,6 +564,7 @@ describe('PlanPage', () => {
           useValue: {
             getPlan: () => of(fakePlan('PROPOSED', 1)),
             getClientDecision: () => of(null),
+            getLatestRiskEvaluation: () => of(null),
             decide,
             evaluateRisk,
           },
@@ -591,6 +628,7 @@ describe('PlanPage', () => {
           useValue: {
             getPlan: () => of(plan),
             getClientDecision: () => of(null),
+            getLatestRiskEvaluation: () => of(null),
             decide: () => of(plan),
             evaluateRisk: () => of(fakeRiskDecision('APPROVED')),
           },
@@ -660,6 +698,7 @@ describe('PlanPage', () => {
     const tradePlanService = {
       getPlan: () => of(plan),
       getClientDecision: () => of(null),
+      getLatestRiskEvaluation: () => of(null),
       decide: () => of(plan),
       evaluateRisk,
     };
@@ -702,7 +741,11 @@ describe('PlanPage', () => {
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '4' }) },
         {
           provide: TradePlanService,
-          useValue: { getPlan: () => of(plan), getClientDecision: () => of(null) },
+          useValue: {
+            getPlan: () => of(plan),
+            getClientDecision: () => of(null),
+            getLatestRiskEvaluation: () => of(null),
+          },
         },
         {
           provide: ExecutionService,
@@ -733,7 +776,11 @@ describe('PlanPage', () => {
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         {
           provide: TradePlanService,
-          useValue: { getPlan: () => of(plan), getClientDecision: () => of(null) },
+          useValue: {
+            getPlan: () => of(plan),
+            getClientDecision: () => of(null),
+            getLatestRiskEvaluation: () => of(null),
+          },
         },
         {
           provide: ExecutionService,
@@ -776,7 +823,11 @@ describe('PlanPage', () => {
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         {
           provide: TradePlanService,
-          useValue: { getPlan: () => of(plan), getClientDecision: () => of(null) },
+          useValue: {
+            getPlan: () => of(plan),
+            getClientDecision: () => of(null),
+            getLatestRiskEvaluation: () => of(null),
+          },
         },
         {
           provide: ExecutionService,
@@ -807,7 +858,11 @@ describe('PlanPage', () => {
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         {
           provide: TradePlanService,
-          useValue: { getPlan: () => of(plan), getClientDecision: () => of(null) },
+          useValue: {
+            getPlan: () => of(plan),
+            getClientDecision: () => of(null),
+            getLatestRiskEvaluation: () => of(null),
+          },
         },
         {
           provide: ExecutionService,
@@ -857,6 +912,7 @@ describe('PlanPage', () => {
     const tradePlanService = {
       getPlan: () => of(fakePlan('PROPOSED')),
       getClientDecision: () => of(null),
+      getLatestRiskEvaluation: () => of(null),
       decide,
       evaluateRisk: () => of(fakeRiskDecision('APPROVED')),
     };
