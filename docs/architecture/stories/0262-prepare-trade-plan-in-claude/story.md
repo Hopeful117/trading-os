@@ -1,6 +1,6 @@
 # Story 0262: Prepare a Trade Plan in Claude
 
-**Status:** Approved by the human engineer on 2026-12-28
+**Status:** Completed on 2026-12-28 (approved by the human engineer the same day)
 **Primary modules:** `mcp-adapter`, `trading-core`, `trading-os-web`
 **Baseline:** `main` at `7a4c2b73`
 
@@ -73,16 +73,16 @@ must add it in the Agents page.
 
 ## Acceptance Criteria
 
-- [ ] From a discussion, Claude creates one proposed plan on the authorized account, and the trader can
+- [x] From a discussion, Claude creates one proposed plan on the authorized account, and the trader can
       decide on it with the form of Story 0261.
-- [ ] The planned risk and the reference price come from Trading OS. The tool has no field for them.
-- [ ] A missing stop loss, a price level on the wrong side, a quantity that is not allowed, a closed
+- [x] The planned risk and the reference price come from Trading OS. The tool has no field for them.
+- [x] A missing stop loss, a price level on the wrong side, a quantity that is not allowed, a closed
       market or an old price is refused with a clear reason, and nothing is created.
-- [ ] Repeating the same request returns the same plan. The same key with other values is refused.
-- [ ] Without `plans:create` on that exact broker account, the action is refused and creates nothing.
-- [ ] The form and the plan page show which agent prepared the plan. Plans typed in the web form are
+- [x] Repeating the same request returns the same plan. The same key with other values is refused.
+- [x] Without `plans:create` on that exact broker account, the action is refused and creates nothing.
+- [x] The form and the plan page show which agent prepared the plan. Plans typed in the web form are
       unchanged.
-- [ ] Creating a plan accepts nothing, starts no risk evaluation, creates no execution and calls no
+- [x] Creating a plan accepts nothing, starts no risk evaluation, creates no execution and calls no
       order endpoint.
 
 ## Constraints
@@ -127,4 +127,19 @@ must add it in the Agents page.
   the official risk evaluation. The planned risk is rounded up to the cent.
 - The preparation record is saved before the plan is created, with the identifier of the future plan. A
   creation whose result is unknown can be repeated with the same key, price and risk.
-- The trial with real data is still to be done after the installation.
+
+## Trial Results
+
+Done on 2026-12-28 on "FTMO Free Trial 100K" with EUR/USD, 1,000 units, execution disabled.
+
+| Request | Result | Planned risk | Official evaluation |
+|---|---|---|---|
+| SHORT, stop on the wrong side | Refused with `STOP_LOSS_ON_WRONG_SIDE`, nothing created | - | - |
+| LONG `341d89be-b0ed-3af5-bfd3-6a0dee646108` | Accepted in the form | 2.78 USD | Approved, 2.25 USD |
+| SHORT `eb109501-07d3-3fdf-baaf-47b5291aa8ba` | Rejected in the form | 3.23 USD | Not evaluated |
+
+- The gap on the LONG plan comes from the price, which moved from 1.06778 to 1.06725 in the 18 minutes
+  between the creation and the decision.
+- Both plan pages show that the agent prepared the plan. No execution intent or authorization was created.
+- Covered by automated tests only: closed market, old price, quantity not allowed, missing permission and
+  repeated request.
