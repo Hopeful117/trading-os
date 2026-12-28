@@ -32,6 +32,8 @@ export interface TradePlanResponse {
   planningContextVersion: number;
   contextCapturedAt: string;
   instrument: string;
+  instrumentProvider?: string | null;
+  instrumentProductType?: string | null;
   direction: string;
   entryType: string;
   entryPrice: number | null;

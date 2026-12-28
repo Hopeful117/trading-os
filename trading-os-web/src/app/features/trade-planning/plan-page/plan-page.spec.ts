@@ -173,6 +173,62 @@ describe('PlanPage', () => {
     expect(fixture.nativeElement.querySelector('[data-testid="reject-button"]')).toBeTruthy();
   });
 
+  describe('market of a manual plan', () => {
+    const useEurUsdMarkets = (...identities: [string, string, string][]) => {
+      const findOhlcHistory = vi.fn(() => of([]));
+      TestBed.overrideProvider(MarketService, {
+        useValue: {
+          ...marketServiceMock,
+          findOhlcHistory,
+          findAll: () =>
+            marketServiceMock.findAll().pipe(
+              map(([market]) =>
+                identities.map(([marketId, provider, productType]) => ({
+                  ...market,
+                  marketId,
+                  provider,
+                  productType,
+                  symbol: 'EUR/USD',
+                })),
+              ),
+            ),
+        },
+      });
+      return findOhlcHistory;
+    };
+
+    const manualPlan = (): TradePlanResponse => ({
+      ...fakePlan('PROPOSED'),
+      instrument: 'EUR/USD',
+      instrumentProvider: 'CTRADER',
+      instrumentProductType: 'CFD',
+    });
+
+    it('shows the exact provider and product when several markets share the symbol', () => {
+      configureMocks(of(manualPlan()));
+      const findOhlcHistory = useEurUsdMarkets(
+        ['kraken-spot', 'KRAKEN', 'SPOT'],
+        ['ctrader-spot', 'CTRADER', 'SPOT'],
+        ['ctrader-cfd', 'CTRADER', 'CFD'],
+      );
+      fixture = TestBed.createComponent(PlanPage);
+      fixture.detectChanges();
+
+      expect(findOhlcHistory).toHaveBeenCalledTimes(1);
+      expect(findOhlcHistory).toHaveBeenCalledWith('ctrader-cfd', expect.anything(), 24);
+    });
+
+    it('never falls back to another market with the same symbol', () => {
+      configureMocks(of(manualPlan()));
+      const findOhlcHistory = useEurUsdMarkets(['kraken-spot', 'KRAKEN', 'SPOT']);
+      fixture = TestBed.createComponent(PlanPage);
+      fixture.detectChanges();
+
+      expect(findOhlcHistory).not.toHaveBeenCalled();
+      expect(fixture.nativeElement.querySelector('[data-testid="market-context"]')).toBeFalsy();
+    });
+  });
+
   it('shows origin context and returns to the decision cockpit', () => {
     const plan = {
       ...fakePlan('PROPOSED'),
