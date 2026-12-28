@@ -167,6 +167,7 @@ describe('Agents', () => {
     component.grantForm.setValue({
       agentId: 'agent-1',
       permission: 'research:inspect',
+      brokerAccountId: '',
     });
     component.grants.set({
       'agent-1': [
@@ -197,6 +198,7 @@ describe('Agents', () => {
     component.grantForm.setValue({
       agentId: 'agent-1',
       permission: 'trade-plan-risk:evaluate',
+      brokerAccountId: '',
     });
     component.grants.set({
       'agent-1': [
@@ -216,6 +218,34 @@ describe('Agents', () => {
       'trade-plan-risk:evaluate',
       'BROKER_ACCOUNT',
       'broker-1',
+    );
+  });
+
+  it('adds a permission to the broker account chosen in the form', () => {
+    agentService.createGrant.mockReturnValue(of({ id: 'grant-1' }));
+    component.grantForm.setValue({
+      agentId: 'agent-1',
+      permission: 'trade-plan-decision:submit-confirmed',
+      brokerAccountId: 'broker-2',
+    });
+    component.grants.set({
+      'agent-1': [
+        {
+          permission: 'accounts:read',
+          resourceType: 'BROKER_ACCOUNT',
+          resourceId: 'broker-1',
+          status: 'ACTIVE',
+        } as never,
+      ],
+    });
+
+    component.addGrant();
+
+    expect(agentService.createGrant).toHaveBeenCalledWith(
+      'agent-1',
+      'trade-plan-decision:submit-confirmed',
+      'BROKER_ACCOUNT',
+      'broker-2',
     );
   });
 

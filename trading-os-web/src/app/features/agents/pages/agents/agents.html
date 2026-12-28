@@ -190,9 +190,20 @@
         <option value="trade-plan-approval:status:read">
           Lire le statut d’approbation d’un trade plan
         </option>
+        <option value="trade-plan-decision:submit-confirmed">
+          Transmettre ma décision sur un trade plan, confirmée dans un formulaire
+        </option>
       </select>
     </label>
-    <p class="muted">La ressource est déduite du compte broker lié à l’agent.</p>
+    <label>
+      Compte broker
+      <select formControlName="brokerAccountId">
+        <option value="">Compte déjà lié à l’agent</option>
+        @for (account of brokerAccounts(); track account.id) {
+          <option [value]="account.id">{{ account.displayName }} · {{ account.provider }}</option>
+        }
+      </select>
+    </label>
     <button type="submit" [disabled]="busy() || loading()">Ajouter la permission</button>
   </form>
 

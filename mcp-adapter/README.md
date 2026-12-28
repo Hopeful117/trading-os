@@ -19,6 +19,7 @@ Direct application tools:
 - `get_authorized_account`
 - `get_authorized_account_status`
 - `get_authorized_positions`
+- `decide_trade_plan`
 
 Specialized research tools:
 
@@ -28,6 +29,16 @@ Specialized research tools:
 - `inspect_historical_research_readiness`
 - `request_historical_dataset_export`
 - `get_historical_dataset_export_status`
+
+`decide_trade_plan` shows the trader a form in which they accept or reject one
+proposed Trade Plan (ADR-104). The tool has no argument for the decision: only
+the answer to the form is sent. Without a choice, after 4 minutes, or when the
+client cannot show forms, nothing is recorded and the tool returns the link to the
+plan page. After an acceptance, Trading Core evaluates the risk. The tool never
+creates or authorizes an execution. It needs the
+`trade-plan-decision:submit-confirmed` permission on the plan's broker account,
+which the trader grants in the Agents page. `TRADING_OS_WEB_URL` sets the address
+used in links; its default is `http://localhost:17085`.
 
 `start_market_scan` starts an account-scoped Market Intelligence scan through the
 public Gateway using an explicit bounded list of canonical market IDs. It

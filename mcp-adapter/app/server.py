@@ -1,16 +1,15 @@
 from __future__ import annotations
 
 import json
-import os
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
-from urllib.parse import urlparse
 
 from mcp.server import MCPServer
 from pydantic import Field
 
-from app.client import GatewayClientError, client_from_environment
+from app.client import GatewayClientError, client_from_environment, web_url
+from app.plan_decision import decide_trade_plan
 
 
 mcp = MCPServer("trading-os-research")
@@ -232,11 +231,7 @@ def request_trade_plan_approval(
     challenge_id = payload.get("challengeId")
     if not isinstance(challenge_id, str):
         raise ValueError("Gateway returned an invalid approval challenge")
-    web_url = os.getenv("TRADING_OS_WEB_URL", "http://localhost:4200").rstrip("/")
-    parsed = urlparse(web_url)
-    if parsed.hostname not in {"127.0.0.1", "localhost", "::1"} and parsed.scheme != "https":
-        raise ValueError("TRADING_OS_WEB_URL must use HTTPS outside localhost")
-    payload["approvalUrl"] = f"{web_url}/trade-plan-approvals/{challenge_id}"
+    payload["approvalUrl"] = f"{web_url()}/trade-plan-approvals/{challenge_id}"
     return json.dumps(payload)
 
 
@@ -463,6 +458,9 @@ def get_historical_dataset_export_status(
 ) -> str:
     """Read authorized export lifecycle and artifact metadata without filesystem paths or dataset rows."""
     return _safe_get(f"/api/v1/intelligence/research/exports/{export_id}")
+
+
+mcp.tool()(decide_trade_plan)
 
 
 def main() -> None:

@@ -153,13 +153,14 @@ class TradingOsClient:
     def get(self, path: str, params: dict[str, Any] | None = None) -> str:
         return self._request("GET", path, params=params, retry_on_unauthorized=True)
 
-    def post(self, path: str, payload: dict[str, Any], idempotency_key: str) -> str:
+    def post(self, path: str, payload: dict[str, Any], idempotency_key: str,
+             timeout_seconds: float | None = None) -> str:
         return self._request("POST", path, payload=payload, idempotency_key=idempotency_key,
-                             retry_on_unauthorized=False)
+                             retry_on_unauthorized=False, timeout_seconds=timeout_seconds)
 
     def _request(self, method: str, path: str, params: dict[str, Any] | None = None,
                  payload: dict[str, Any] | None = None, idempotency_key: str | None = None,
-                 retry_on_unauthorized: bool = False) -> str:
+                 retry_on_unauthorized: bool = False, timeout_seconds: float | None = None) -> str:
         parsed = urlparse(self.base_url)
         if parsed.hostname not in {"127.0.0.1", "localhost", "::1"} and parsed.scheme != "https":
             raise GatewayClientError("TRADING_OS_GATEWAY_URL must use HTTPS outside localhost")
@@ -177,7 +178,7 @@ class TradingOsClient:
                         "X-Correlation-ID": correlation_id,
                         **({"Idempotency-Key": idempotency_key} if idempotency_key else {}),
                     },
-                    timeout=self.timeout_seconds,
+                    timeout=timeout_seconds or self.timeout_seconds,
                 ) as response:
                     if response.status_code == 401 and retry_on_unauthorized and attempt == 0:
                         self.token_provider.invalidate()
@@ -408,6 +409,15 @@ def clear_runtime_credential() -> None:
     os.environ.pop("TRADING_OS_AGENT_CREDENTIAL", None)
     _cached_client = None
     _cached_configuration = None
+
+
+def web_url() -> str:
+    """Address of the web interface; the default is the one Docker Compose serves."""
+    value = os.getenv("TRADING_OS_WEB_URL", "http://localhost:17085").rstrip("/")
+    parsed = urlparse(value)
+    if parsed.hostname not in {"127.0.0.1", "localhost", "::1"} and parsed.scheme != "https":
+        raise RuntimeError("TRADING_OS_WEB_URL must use HTTPS outside localhost")
+    return value
 
 
 def client_from_environment() -> TradingOsClient:

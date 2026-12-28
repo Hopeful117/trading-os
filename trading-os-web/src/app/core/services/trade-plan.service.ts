@@ -9,6 +9,7 @@ import {
   TradeScenarioProjection,
   TradePlanResponse,
   TradePlanApprovalResponse,
+  TradePlanClientDecision,
 } from '../models/trade-plan.model';
 
 @Injectable({
@@ -60,6 +61,13 @@ export class TradePlanService {
   getPlan(planId: string, version: number): Observable<TradePlanResponse> {
     return this.http.get<TradePlanResponse>(
       `${environment.gatewayUrl}v1/trade-plans/${planId}/versions/${version}`,
+    );
+  }
+
+  /** Null when the plan was not decided in an agent's client. */
+  getClientDecision(planId: string): Observable<TradePlanClientDecision | null> {
+    return this.http.get<TradePlanClientDecision | null>(
+      `${environment.gatewayUrl}v1/trade-plans/${planId}/client-decision`,
     );
   }
 

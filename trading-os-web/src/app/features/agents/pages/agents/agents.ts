@@ -77,6 +77,7 @@ export class Agents {
   readonly grantForm = new FormGroup({
     agentId: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     permission: new FormControl<AgentPermission>('research:inspect', { nonNullable: true }),
+    brokerAccountId: new FormControl('', { nonNullable: true }),
   });
 
   constructor() {
@@ -304,7 +305,7 @@ export class Agents {
     }
     const value = this.grantForm.getRawValue();
     const resourceType = this.resourceTypeFor(value.permission);
-    const brokerAccountId = this.linkedBrokerAccountId(value.agentId);
+    const brokerAccountId = value.brokerAccountId || this.linkedBrokerAccountId(value.agentId);
     if (!brokerAccountId) {
       this.feedback.set({
         kind: 'error',
@@ -330,6 +331,7 @@ export class Agents {
           this.grantForm.reset({
             agentId: value.agentId,
             permission: 'research:inspect',
+            brokerAccountId: value.brokerAccountId,
           });
           this.finishAction('Permission ajoutée à l’agent.');
         },

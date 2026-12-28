@@ -104,6 +104,20 @@ class GatewayExecutionRouteTest {
     }
 
     @Test
+    void confirmedPlanDecisionsReachTradingCore() {
+        String id = "11111111-1111-1111-1111-111111111111";
+        Route agent = route("agent-business-read");
+
+        assertThat(agent.getUri()).isEqualTo(URI.create("lb://trading-core"));
+        assertThat(matches(agent, HttpMethod.POST,
+                "/api/v1/agent/trade-plans/" + id + "/versions/1/decision-forms")).isTrue();
+        assertThat(matches(agent, HttpMethod.POST,
+                "/api/v1/agent/trade-plan-decision-forms/" + id + "/decision")).isTrue();
+        assertThat(matches(route("trade-plan-risk-evaluations"), HttpMethod.GET,
+                "/api/v1/trade-plans/" + id + "/client-decision")).isTrue();
+    }
+
+    @Test
     void challengeCatalogRouteForwardsToTradingCore() {
         Route route = route("challenge-lifecycle");
 

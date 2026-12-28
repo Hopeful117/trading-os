@@ -19,6 +19,7 @@ public enum AgentPermission {
     TRADE_PLAN_RISK_EVALUATE("trade-plan-risk:evaluate"),
     TRADE_PLAN_APPROVAL_REQUEST("trade-plan-approval:request"),
     TRADE_PLAN_APPROVAL_STATUS_READ("trade-plan-approval:status:read"),
+    TRADE_PLAN_DECISION_SUBMIT_CONFIRMED("trade-plan-decision:submit-confirmed"),
     EXECUTIONS_REQUEST("executions:request"),
     EXECUTIONS_CONTINUE_APPROVED("executions:continue-approved"),
     EXECUTIONS_STATUS_READ("executions:status:read");
