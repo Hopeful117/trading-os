@@ -75,13 +75,14 @@ class AgentPlanPreparationServiceTest {
     private final AccountRepository accounts = mock(AccountRepository.class);
     private final MarketService markets = mock(MarketService.class);
     private final ReadOnlyMarketValuationPort valuation = mock(ReadOnlyMarketValuationPort.class);
+    private final MarketValuationPort priceAcquisition = mock(MarketValuationPort.class);
     private final ManualTradePlanOrchestrationService manualPlans = mock(ManualTradePlanOrchestrationService.class);
     private final PositionLimitsService positionLimits = mock(PositionLimitsService.class);
     private final OpportunityTradePlanOrchestrationService plans = mock(OpportunityTradePlanOrchestrationService.class);
     private final AgentPlanPreparationService service = new AgentPlanPreparationService(preparations, authorization,
             mock(AgentIdentityRepository.class), brokerAccounts, accounts, markets,
-            new InstrumentFinancialContractMapper(), valuation, new CfdRiskProjectionService(), positionLimits,
-            manualPlans, plans, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
+            new InstrumentFinancialContractMapper(), valuation, priceAcquisition, new CfdRiskProjectionService(),
+            positionLimits, manualPlans, plans, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
 
     private final UUID ownerId = UUID.randomUUID();
     private final UUID accountId = UUID.randomUUID();
@@ -235,8 +236,28 @@ class AgentPlanPreparationServiceTest {
     }
 
     @Test
+    void asksForANewPriceOnlyWhenNoRecentOneIsKnown() {
+        prepare(shortAtMarket());
+        verify(priceAcquisition, never()).value(any(), any(), any(), any(), any());
+
+        stored.clear();
+        price("1.0700", "STALE");
+        acquiredPrice("1.0686", "AVAILABLE");
+        prepare(shortAtMarket());
+
+        assertThat(createdPlan(2).referencePrice()).isEqualByComparingTo("1.0686");
+        assertThat(createdPlan(2).monetaryRisk()).isEqualByComparingTo("3.90");
+        verify(priceAcquisition, times(1)).value(any(), any(), any(), any(),
+                eq(MarketValuationPort.FreshnessRequirement.t0()));
+    }
+
+    @Test
     void refusesWithoutARecentPriceOrAnOpenCfdMarket() {
         price("1.0686", "STALE");
+        acquiredPrice("1.0686", "STALE");
+        refuses(shortAtMarket(), 422, "RECENT_PRICE_UNAVAILABLE");
+        doThrow(new IllegalStateException("provider")).when(priceAcquisition)
+                .value(any(), any(), any(), any(), any());
         refuses(shortAtMarket(), 422, "RECENT_PRICE_UNAVAILABLE");
         market(InstrumentProductType.CFD, false);
         refuses(shortAtMarket(), 422, "MARKET_NOT_TRADABLE");
@@ -426,14 +447,24 @@ class AgentPlanPreparationServiceTest {
     }
 
     private void price(String price, String status, String gbpToUsd) {
+        doReturn(snapshot(price, status, gbpToUsd)).when(valuation)
+                .valueReadOnly(eq("USD"), eq(NOW), any(), any(), any());
+    }
+
+    private void acquiredPrice(String price, String status) {
+        doReturn(snapshot(price, status, null)).when(priceAcquisition)
+                .value(eq("USD"), eq(NOW), any(), any(), any());
+    }
+
+    private MarketValuationPort.Snapshot snapshot(String price, String status, String gbpToUsd) {
         BigDecimal rate = gbpToUsd == null ? BigDecimal.ONE : new BigDecimal(gbpToUsd);
         List<MarketValuationPort.ConversionLeg> legs = gbpToUsd == null ? List.of()
                 : List.of(new MarketValuationPort.ConversionLeg("GBP", "USD", rate, "MID", "observation", NOW, NOW));
         var fact = new MarketValuationPort.Fact("INSTRUMENT", "proposed", marketId, null, null,
                 new BigDecimal(price).multiply(rate), new BigDecimal(price), rate, status, "observation", NOW, NOW,
                 NOW, NOW, legs);
-        doReturn(new MarketValuationPort.Snapshot(UUID.randomUUID(), 1, "USD", NOW, NOW, "policy", "PT5M", true,
-                List.of(fact), "{}")).when(valuation).valueReadOnly(eq("USD"), eq(NOW), any(), any(), any());
+        return new MarketValuationPort.Snapshot(UUID.randomUUID(), 1, "USD", NOW, NOW, "policy", "PT5M", true,
+                List.of(fact), "{}");
     }
 
     private PlanTransport plan() {
