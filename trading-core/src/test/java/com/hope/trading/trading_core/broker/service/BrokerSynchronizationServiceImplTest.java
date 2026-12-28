@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.broker.service;
 
+import com.hope.trading.trading_core.execution.application.service.LiveOrderFillService;
 import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountService;
 import com.hope.trading.trading_core.market_data.service.FinancialContractUnresolvedException;
 import com.hope.trading.trading_core.shared.domain.model.FinancialContractProvenance;
@@ -78,6 +79,8 @@ class BrokerSynchronizationServiceImplTest {
     private final ConnectedAccountPlanningProfileProvisioner planningProfiles =
             mock(ConnectedAccountPlanningProfileProvisioner.class);
 
+    private final LiveOrderFillService orderFills = mock(LiveOrderFillService.class);
+
     private BrokerSynchronizationServiceImpl service;
 
     private final UUID userId = UUID.randomUUID();
@@ -91,7 +94,7 @@ class BrokerSynchronizationServiceImplTest {
                 userRepository, accountRepository, tradeRepository,
                 new TradingCalculatorServiceImpl(), brokerApiClient, brokerAccountSnapshotV2Client,
                 accountMapper, brokerAccountRepository, financialContracts, liveCfdReconciliation,
-                transactionManager, planningProfiles);
+                transactionManager, planningProfiles, orderFills);
 
         user = new User();
         user.setUserId(userId);
@@ -800,5 +803,24 @@ class BrokerSynchronizationServiceImplTest {
                 new CurrencyCode("USD"), QuantityUnit.UNDERLYING_UNITS, BigDecimal.ONE, 5, 2,
                 new BigDecimal("1000"), new BigDecimal("1000"),
                 new FinancialContractProvenance("market-data", 1, java.time.Instant.now()));
+    }
+
+    @Test
+    void onlyDealsThatProveAFillAreRecordedOnOrders() {
+        V2Context context = v2Context();
+        var executedAt = java.time.Instant.parse("2026-12-27T23:28:13Z");
+        var filled = new BrokerDealSnapshotV2Dto("16528785", "17787677", "EUR/USD", "USD", "SELL",
+                new BigDecimal("1000"), new BigDecimal("1.06971"), new BigDecimal("0.03"), null, null,
+                executedAt, false, "20848440");
+        when(brokerAccountSnapshotV2Client.getAccountSnapshot(context.brokerAccount.id())).thenReturn(
+                v2Snapshot(context.brokerAccount, List.of(),
+                        List.of(filled, closeDeal("deal-2", "position-2", "1", "110", "5"))));
+
+        service.synchronize(context.ownerId, context.brokerAccount.id());
+
+        org.mockito.Mockito.verify(orderFills).record(org.mockito.ArgumentMatchers.eq(context.brokerAccount.id()),
+                org.mockito.ArgumentMatchers.eq(List.of(new LiveOrderFillService.ReportedFill("20848440", "16528785",
+                        new BigDecimal("1000"), new BigDecimal("1.06971"), new BigDecimal("0.03"), executedAt))),
+                any());
     }
 }

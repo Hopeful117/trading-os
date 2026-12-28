@@ -52,4 +52,8 @@ public class JpaBrokerOrderAdapter implements BrokerOrderRepositoryPort {
         return repository.findByIntentId(id.value()).map(entity -> mapper.toDomain(entity,
                 fillRepository.findAllByBrokerOrderIdOrderByExecutedAtAsc(entity.id)));
     }
+    @Override @Transactional(readOnly=true) public Optional<BrokerOrder> findByExternalOrderId(String externalOrderId){
+        return repository.findByExternalOrderId(externalOrderId).map(entity -> mapper.toDomain(entity,
+                fillRepository.findAllByBrokerOrderIdOrderByExecutedAtAsc(entity.id)));
+    }
 }

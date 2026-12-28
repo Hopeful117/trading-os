@@ -7,7 +7,17 @@ public record BrokerDealSnapshotV2Dto(String providerTradeReference, String prov
                                       String instrument, String settlementAsset, String side,
                                       BigDecimal quantity, BigDecimal price,
                                       BigDecimal fee, BigDecimal swap, BigDecimal realizedPnl,
-                                      Instant closedAt, boolean closingPosition) {
+                                      Instant closedAt, boolean closingPosition,
+                                      /* Order this deal filled, or null when the broker does not prove a fill. */
+                                      String filledOrderReference) {
+    public BrokerDealSnapshotV2Dto(String providerTradeReference, String providerPositionReference,
+                                   String instrument, String settlementAsset, String side,
+                                   BigDecimal quantity, BigDecimal price, BigDecimal fee, BigDecimal swap,
+                                   BigDecimal realizedPnl, Instant closedAt, boolean closingPosition) {
+        this(providerTradeReference, providerPositionReference, instrument, settlementAsset, side, quantity,
+                price, fee, swap, realizedPnl, closedAt, closingPosition, null);
+    }
+
     public BrokerDealSnapshotV2Dto(String providerTradeReference, String instrument,
                                    String settlementAsset, String side, BigDecimal quantity,
                                    BigDecimal price, BigDecimal fee, BigDecimal swap,

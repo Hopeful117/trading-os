@@ -5,4 +5,5 @@ import java.util.*;
 
 public interface JpaBrokerOrderRepository extends JpaRepository<BrokerOrderEntity, UUID> {
     Optional<BrokerOrderEntity> findByIntentId(UUID intentId);
+    Optional<BrokerOrderEntity> findByExternalOrderId(String externalOrderId);
 }

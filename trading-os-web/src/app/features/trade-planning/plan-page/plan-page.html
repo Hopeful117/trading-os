@@ -636,6 +636,14 @@
                     <span class="value">{{ view.execution.totalFees | number: '1.4-4' }}</span>
                   </div>
                 }
+                @if (view.execution.lastFilledAt) {
+                  <div class="fact">
+                    <span class="label">Filled at</span>
+                    <span class="value">{{
+                      view.execution.lastFilledAt | date: 'MMM d, HH:mm:ss'
+                    }}</span>
+                  </div>
+                }
               </div>
             </section>
           }

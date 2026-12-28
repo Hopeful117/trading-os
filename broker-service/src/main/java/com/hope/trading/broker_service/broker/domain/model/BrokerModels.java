@@ -482,7 +482,17 @@ public final class BrokerModels {
     public record ClosedTrade(String providerTradeReference, String providerPositionReference,
             String instrument, String settlementAsset, Side side, BigDecimal quantity,
             BigDecimal price, BigDecimal fee, BigDecimal realizedPnl,
-            Instant closedAt, BigDecimal swap, boolean closingPosition) {
+            Instant closedAt, BigDecimal swap, boolean closingPosition,
+            /* Order this trade filled, or null when the provider does not prove a fill. */
+            String filledOrderReference) {
+        public ClosedTrade(String providerTradeReference, String providerPositionReference,
+                           String instrument, String settlementAsset, Side side, BigDecimal quantity,
+                           BigDecimal price, BigDecimal fee, BigDecimal realizedPnl,
+                           Instant closedAt, BigDecimal swap, boolean closingPosition) {
+            this(providerTradeReference, providerPositionReference, instrument, settlementAsset, side, quantity,
+                    price, fee, realizedPnl, closedAt, swap, closingPosition, null);
+        }
+
         public ClosedTrade(String providerTradeReference, String instrument, String settlementAsset, Side side,
                            BigDecimal quantity, BigDecimal price, BigDecimal fee, BigDecimal realizedPnl,
                            Instant closedAt) {

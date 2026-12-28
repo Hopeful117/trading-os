@@ -42,6 +42,7 @@ describe('ExecutionHistory', () => {
     filledQuantity: 10,
     averageFillPrice: 100,
     totalFees: 1,
+    lastFilledAt: '2026-09-20T11:30:00Z',
     failureReason: null,
   } as ExecutionDto;
 
@@ -96,6 +97,8 @@ describe('ExecutionHistory', () => {
     expect(executionService.getExecution).toHaveBeenCalledWith('execution-1');
     expect(tradePlanService.getPlan).toHaveBeenCalledWith('plan-1', 2);
     expect(text()).toContain('BTC/USD');
+    expect(text()).toContain('Fees: 1.00');
+    expect(text()).toContain('Filled at: Sep 20');
     expect(fixture.nativeElement.querySelector('[data-testid="trade-plan-link"]')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('[data-testid="positions-link"]')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('[data-testid="retry-button"]')).toBeNull();

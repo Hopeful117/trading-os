@@ -184,7 +184,7 @@ class ExecutionDtoTest {
                 now, now, expires, 5,
                 "ext-1", "ACKNOWLEDGED",
                 new BigDecimal("1.0"), new BigDecimal("50000"), new BigDecimal("10"),
-                null
+                now, null
         );
 
         assertThat(dto.id()).isEqualTo(id);
@@ -194,6 +194,7 @@ class ExecutionDtoTest {
         assertThat(dto.version()).isEqualTo(5);
         assertThat(dto.brokerExternalOrderId()).isEqualTo("ext-1");
         assertThat(dto.brokerOrderStatus()).isEqualTo("ACKNOWLEDGED");
+        assertThat(dto.lastFilledAt()).isEqualTo(now);
         assertThat(dto.filledQuantity()).isEqualByComparingTo(new BigDecimal("1.0"));
     }
 

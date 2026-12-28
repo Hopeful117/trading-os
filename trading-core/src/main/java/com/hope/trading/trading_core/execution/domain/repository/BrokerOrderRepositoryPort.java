@@ -8,4 +8,5 @@ public interface BrokerOrderRepositoryPort {
     BrokerOrder save(BrokerOrder order);
     Optional<BrokerOrder> findById(BrokerOrderId id);
     Optional<BrokerOrder> findByIntentId(ExecutionIntentId intentId);
+    Optional<BrokerOrder> findByExternalOrderId(String externalOrderId);
 }
