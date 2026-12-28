@@ -1,0 +1,46 @@
+<ng-template #field let-permission let-label="label" let-description="description">
+  <label [class.changed]="isChanged(permission)" [class.locked]="isLocked(permission)">
+    <input
+      type="checkbox"
+      [attr.data-permission]="permission"
+      [checked]="selected().has(permission)"
+      [disabled]="isLocked(permission)"
+      (change)="toggle(permission)"
+    />
+    <span>
+      <span class="name">{{ label }}</span>
+      <small>{{ description }}</small>
+    </span>
+  </label>
+</ng-template>
+
+@for (group of groups; track group.title) {
+  <fieldset>
+    <legend>{{ group.title }}</legend>
+    @for (option of group.options; track option.permission) {
+      <ng-container
+        [ngTemplateOutlet]="field"
+        [ngTemplateOutletContext]="{
+          $implicit: option.permission,
+          label: option.label,
+          description: option.description,
+        }"
+      />
+    }
+  </fieldset>
+}
+@if (unknown().length > 0) {
+  <fieldset>
+    <legend>Autres permissions</legend>
+    @for (permission of unknown(); track permission) {
+      <ng-container
+        [ngTemplateOutlet]="field"
+        [ngTemplateOutletContext]="{
+          $implicit: permission,
+          label: permissionLabel(permission, unknown()),
+          description: 'Son code est dans les détails techniques',
+        }"
+      />
+    }
+  </fieldset>
+}

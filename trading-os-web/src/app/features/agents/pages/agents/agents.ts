@@ -1,9 +1,8 @@
-import { DatePipe } from '@angular/common';
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { forkJoin, Observable, of } from 'rxjs';
-import { switchMap } from 'rxjs/operators';
-import { BrokerAccount } from '../../../../core/models/broker-account.model';
+import { concat, forkJoin, Observable, of } from 'rxjs';
+import { catchError, map, switchMap, toArray } from 'rxjs/operators';
 import {
   Agent,
   AgentGrant,
@@ -13,26 +12,54 @@ import {
   AgentType,
   ResearchScope,
 } from '../../../../core/models/agent.model';
+import { BrokerAccount } from '../../../../core/models/broker-account.model';
 import { AgentService } from '../../../../core/services/agent.service';
 import { BrokerAccountService } from '../../../../core/services/broker-account.service';
+import { providerLabel } from '../../../accounts/account-labels';
+import { accessByAccount, AccountAccess } from '../../agent-access';
+import {
+  agentStatusLabel,
+  agentTypeLabel,
+  formatDateTime,
+  operationLabel,
+  operationStatusLabel,
+  PAST_OPERATION_STATUSES,
+  PERMISSION_GROUPS,
+  permissionLabel,
+} from '../../agent-labels';
+import { AgentPermissionFields } from '../../components/agent-permission-fields/agent-permission-fields';
 
-type Feedback = { kind: 'success' | 'error'; message: string } | null;
-type OperationStatusFilter = AgentOperationStatus | 'ALL';
+/** Where a message is shown: the page, one agent, its technical section or one of its accounts. */
+interface Place {
+  agentId?: string;
+  section?: string;
+}
 
-const OPERATION_STATUSES: AgentOperationStatus[] = [
-  'PENDING_APPROVAL',
-  'APPROVED',
-  'EXECUTING',
-  'SUCCEEDED',
-  'FAILED',
-  'OUTCOME_UNKNOWN',
-  'REJECTED',
-  'EXPIRED',
-];
+interface Feedback extends Place {
+  kind: 'success' | 'error';
+  message: string;
+}
+
+interface PermissionEditor {
+  agentId: string;
+  /** Empty while the trader has not chosen the new account. */
+  accountKey: string;
+  newAccount: boolean;
+  selected: ReadonlySet<string>;
+}
+
+interface PermissionChanges {
+  added: string[];
+  removed: string[];
+}
+
+const TECHNICAL = 'technical';
+const DEFAULT_PERMISSIONS: ReadonlySet<string> = new Set(['accounts:read', 'positions:read']);
+const NO_PERMISSIONS: ReadonlySet<string> = new Set();
 
 @Component({
   selector: 'app-agents',
-  imports: [ReactiveFormsModule, DatePipe],
+  imports: [ReactiveFormsModule, NgTemplateOutlet, AgentPermissionFields],
   templateUrl: './agents.html',
   styleUrl: './agents.scss',
 })
@@ -41,44 +68,79 @@ export class Agents {
   private readonly brokerAccountService = inject(BrokerAccountService);
 
   readonly agents = signal<Agent[]>([]);
-  readonly grants = signal<Record<string, AgentGrant[]>>({});
+  /** The permissions of each agent, or null when they could not be loaded. */
+  readonly grants = signal<Record<string, AgentGrant[] | null>>({});
   readonly brokerAccounts = signal<BrokerAccount[]>([]);
   readonly researchScopes = signal<ResearchScope[]>([]);
   readonly operationRequests = signal<AgentOperationRequest[]>([]);
-  readonly operationStatusFilter = signal<OperationStatusFilter>('ALL');
-  readonly operationStatuses = OPERATION_STATUSES;
-  readonly filteredOperationRequests = computed(() => {
-    const filter = this.operationStatusFilter();
-    return filter === 'ALL'
-      ? this.operationRequests()
-      : this.operationRequests().filter((request) => request.status === filter);
-  });
+  readonly pastStatusFilter = signal<AgentOperationStatus | 'ALL'>('ALL');
+
   readonly loading = signal(true);
+  readonly loaded = signal(false);
+  readonly loadFailed = signal(false);
   readonly busy = signal(false);
-  readonly feedback = signal<Feedback>(null);
+  readonly feedback = signal<Feedback | null>(null);
+  readonly editor = signal<PermissionEditor | null>(null);
+  readonly createRequested = signal(false);
+  readonly createSelection = signal(DEFAULT_PERMISSIONS);
+
+  readonly currentAgents = computed(() =>
+    this.agents().filter((agent) => agent.status !== 'REVOKED'),
+  );
+  readonly revokedAgents = computed(() =>
+    this.agents().filter((agent) => agent.status === 'REVOKED'),
+  );
+  readonly pendingRequests = computed(() =>
+    this.operationRequests().filter((request) => request.status === 'PENDING_APPROVAL'),
+  );
+  readonly pastRequests = computed(() =>
+    this.operationRequests().filter((request) => request.status !== 'PENDING_APPROVAL'),
+  );
+  readonly filteredPastRequests = computed(() => {
+    const filter = this.pastStatusFilter();
+    return this.pastRequests().filter((request) => filter === 'ALL' || request.status === filter);
+  });
+  readonly access = computed<Record<string, AccountAccess[] | null>>(() =>
+    Object.fromEntries(
+      Object.entries(this.grants()).map(([agentId, grants]) => [
+        agentId,
+        grants && accessByAccount(grants, this.brokerAccounts(), this.researchScopes()),
+      ]),
+    ),
+  );
+  readonly createVisible = computed(
+    () => this.createRequested() || (this.loaded() && this.agents().length === 0),
+  );
+  readonly changes = computed<PermissionChanges>(() => {
+    const editor = this.editor();
+    if (!editor) return { added: [], removed: [] };
+    const granted = this.accessOf(editor)?.permissions ?? NO_PERMISSIONS;
+    return {
+      added: [...editor.selected].filter((permission) => !granted.has(permission)),
+      removed: [...granted].filter((permission) => !editor.selected.has(permission)),
+    };
+  });
 
   readonly form = new FormGroup({
     displayName: new FormControl('', {
       nonNullable: true,
-      validators: [Validators.required, Validators.maxLength(80)],
+      validators: [Validators.required, Validators.maxLength(80), Validators.pattern(/\S/)],
     }),
     agentType: new FormControl<AgentType>('OPENCODE', { nonNullable: true }),
-    brokerAccountId: new FormControl('', { nonNullable: true }),
-    accountsRead: new FormControl(true, { nonNullable: true }),
-    positionsRead: new FormControl(true, { nonNullable: true }),
-    scansRun: new FormControl(false, { nonNullable: true }),
-    researchInspect: new FormControl(false, { nonNullable: true }),
-    researchExport: new FormControl(false, { nonNullable: true }),
-    plansCreate: new FormControl(false, { nonNullable: true }),
-    tradePlanRiskEvaluate: new FormControl(false, { nonNullable: true }),
-    tradePlanApprovalStatusRead: new FormControl(false, { nonNullable: true }),
+    brokerAccountId: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
   });
 
-  readonly grantForm = new FormGroup({
-    agentId: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
-    permission: new FormControl<AgentPermission>('research:inspect', { nonNullable: true }),
-    brokerAccountId: new FormControl('', { nonNullable: true }),
-  });
+  readonly technical = TECHNICAL;
+  readonly noPermissions = NO_PERMISSIONS;
+  readonly permissionGroups = PERMISSION_GROUPS;
+  readonly pastStatuses = PAST_OPERATION_STATUSES;
+  readonly agentStatusLabel = agentStatusLabel;
+  readonly agentTypeLabel = agentTypeLabel;
+  readonly formatDateTime = formatDateTime;
+  readonly operationLabel = operationLabel;
+  readonly operationStatusLabel = operationStatusLabel;
+  readonly permissionLabel = permissionLabel;
+  readonly providerLabel = providerLabel;
 
   constructor() {
     this.reload();
@@ -91,354 +153,386 @@ export class Agents {
       brokerAccounts: this.brokerAccountService.list(),
       researchScopes: this.agentService.listResearchScopes(),
       operationRequests: this.agentService.operationRequests(),
-    }).subscribe({
-      next: ({ agents, brokerAccounts, researchScopes, operationRequests }) => {
-        this.agents.set(agents);
-        this.brokerAccounts.set(brokerAccounts);
-        this.researchScopes.set(researchScopes);
-        this.operationRequests.set(operationRequests);
-        this.setDefaultOperationStatusFilter(operationRequests);
-        this.loadGrants(agents);
-        this.loading.set(false);
-      },
-      error: () => {
-        this.loading.set(false);
-        this.feedback.set({
-          kind: 'error',
-          message: 'Les agents ou les comptes broker sont indisponibles.',
-        });
-      },
-    });
-  }
-
-  setDefaultOperationStatusFilter(requests: AgentOperationRequest[]): void {
-    const pendingRequest = requests.find((request) => request.status === 'PENDING_APPROVAL');
-    this.operationStatusFilter.set(pendingRequest?.status ?? 'ALL');
-  }
-
-  createAgent(): void {
-    if (this.busy() || this.form.controls.displayName.invalid) {
-      this.form.markAllAsTouched();
-      return;
-    }
-
-    const value = this.form.getRawValue();
-    const permissions: AgentPermission[] = [
-      ...(value.accountsRead ? ['accounts:read' as const] : []),
-      ...(value.positionsRead ? ['positions:read' as const] : []),
-      ...(value.scansRun ? ['scans:run' as const] : []),
-      ...(value.researchInspect ? ['research:inspect' as const] : []),
-      ...(value.researchExport ? ['research:export' as const] : []),
-      ...(value.plansCreate ? ['plans:create' as const] : []),
-      ...(value.tradePlanRiskEvaluate ? ['trade-plan-risk:evaluate' as const] : []),
-      ...(value.tradePlanApprovalStatusRead ? ['trade-plan-approval:status:read' as const] : []),
-    ];
-    if (permissions.length === 0) {
-      this.feedback.set({
-        kind: 'error',
-        message: 'Sélectionnez au moins une permission.',
-      });
-      return;
-    }
-    const needsResearchScope = permissions.includes('research:export');
-
-    if (permissions.length > 0 && !value.brokerAccountId) {
-      this.form.controls.brokerAccountId.markAsTouched();
-      this.feedback.set({
-        kind: 'error',
-        message: 'Sélectionnez un compte broker lié à cet agent.',
-      });
-      return;
-    }
-
-    this.busy.set(true);
-    this.feedback.set(null);
-    this.agentService
-      .create(value.displayName.trim(), value.agentType)
+    })
       .pipe(
-        switchMap((agent) =>
-          this.ensureResearchScope(value.brokerAccountId, needsResearchScope).pipe(
-            switchMap((scope) =>
-              forkJoin({
-                agent: of(agent),
-                grants: forkJoin(
-                  permissions.map((permission) => {
-                    const resourceType = this.resourceTypeFor(permission);
-                    return this.agentService.createGrant(
-                      agent.id,
-                      permission,
-                      resourceType,
-                      resourceType === 'RESEARCH_SCOPE' ? scope!.id : value.brokerAccountId,
-                    );
-                  }),
-                ),
-              }),
-            ),
-          ),
+        switchMap((data) =>
+          this.loadGrants(data.agents).pipe(map((grants) => ({ ...data, grants }))),
         ),
       )
       .subscribe({
-        next: ({ agent }) => {
-          this.form.reset({
-            displayName: '',
-            agentType: 'OPENCODE',
-            brokerAccountId: value.brokerAccountId,
-            accountsRead: true,
-            positionsRead: true,
-            scansRun: false,
-            researchInspect: false,
-            researchExport: false,
-            plansCreate: false,
-            tradePlanRiskEvaluate: false,
-            tradePlanApprovalStatusRead: false,
-          });
-          this.agentService.connectToOpenCode(agent.id).subscribe({
-            next: () => {
-              this.busy.set(false);
-              this.feedback.set({
-                kind: 'success',
-                message: `Agent ${agent.displayName} créé et connecté à OpenCode.`,
-              });
-              this.reload();
-            },
-            error: () => {
-              this.busy.set(false);
-              this.feedback.set({
-                kind: 'error',
-                message:
-                  'Agent créé, mais le bridge OpenCode est indisponible. Redémarrez OpenCode puis émettez un nouveau credential.',
-              });
-              this.reload();
-            },
-          });
+        next: ({ agents, brokerAccounts, researchScopes, operationRequests, grants }) => {
+          this.agents.set(agents);
+          this.brokerAccounts.set(brokerAccounts);
+          this.researchScopes.set(researchScopes);
+          this.operationRequests.set(operationRequests);
+          this.grants.set(grants);
+          this.loaded.set(true);
+          this.loadFailed.set(false);
+          this.loading.set(false);
         },
         error: () => {
-          this.busy.set(false);
-          this.feedback.set({ kind: 'error', message: 'La création de l’agent n’a pas abouti.' });
-          this.reload();
+          this.loadFailed.set(true);
+          this.loading.set(false);
         },
       });
   }
 
+  toggleCreation(): void {
+    this.createRequested.update((requested) => !requested);
+  }
+
+  createAgent(): void {
+    if (this.busy()) return;
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return;
+    }
+    const permissions = [...this.createSelection()];
+    if (permissions.length === 0) {
+      this.feedback.set({ kind: 'error', message: 'Sélectionnez au moins une permission.' });
+      return;
+    }
+
+    const { displayName, agentType, brokerAccountId } = this.form.getRawValue();
+    this.start();
+    this.agentService.create(displayName.trim(), agentType).subscribe({
+      next: (agent) => {
+        this.applyChanges(agent.id, brokerAccountId, { added: permissions, removed: [] }).subscribe(
+          (failures) => {
+            this.closeCreation();
+            if (failures.length > 0) {
+              this.fail(
+                `Agent ${agent.displayName} créé, mais pas connecté à OpenCode. Non confirmé : ${failures.join(', ')}.`,
+              );
+              return;
+            }
+            this.connectNewAgent(agent);
+          },
+        );
+      },
+      error: () => this.fail('La création de l’agent n’a pas abouti.'),
+    });
+  }
+
   reconnectAgent(agent: Agent): void {
-    if (this.busy() || agent.status !== 'ACTIVE' || agent.agentType !== 'OPENCODE') return;
-    this.busy.set(true);
-    this.feedback.set(null);
-    this.agentService.reconnectToOpenCode().subscribe({
-      next: () => this.finishAction(`Session OpenCode rétablie pour ${agent.displayName}.`),
-      error: () =>
-        this.failAction(
-          'La reconnexion OpenCode a échoué. Vérifiez l’autorité configurée ou utilisez une récupération humaine explicite.',
-        ),
+    if (!this.canUseOpenCode(agent)) return;
+    this.run(this.agentService.reconnectToOpenCode(), {
+      success: `Session OpenCode rétablie pour ${agent.displayName}.`,
+      error:
+        'La reconnexion à OpenCode a échoué. Si OpenCode n’a plus sa clé, utilisez « Rétablir une clé perdue ».',
+      place: { agentId: agent.id },
     });
   }
 
   rotateAgent(agent: Agent): void {
-    if (this.busy() || agent.status !== 'ACTIVE' || agent.agentType !== 'OPENCODE') return;
     if (
+      !this.canUseOpenCode(agent) ||
       !window.confirm(
-        `Le credential OpenCode de « ${agent.displayName} » sera remplacé et l’ancien deviendra invalide. Continuer ?`,
+        `Remplacer la clé d’accès de « ${agent.displayName} » ? L’ancienne clé cessera de fonctionner.`,
       )
     )
       return;
-    this.busy.set(true);
-    this.feedback.set(null);
-    this.agentService.rotateOpenCodeCredential(agent.id).subscribe({
-      next: () =>
-        this.finishAction('Credential OpenCode renouvelé; le précédent est désormais invalide.'),
-      error: () => this.failAction('La rotation du credential OpenCode a échoué.'),
+    this.run(this.agentService.rotateOpenCodeCredential(agent.id), {
+      success: 'Clé d’accès remplacée. L’ancienne ne fonctionne plus.',
+      error:
+        'Le remplacement de la clé a échoué. L’ancienne clé peut déjà être annulée : vérifiez OpenCode puis recommencez.',
+      place: { agentId: agent.id, section: TECHNICAL },
     });
   }
 
   recoverAgent(agent: Agent): void {
-    if (this.busy() || agent.status !== 'ACTIVE' || agent.agentType !== 'OPENCODE') return;
     if (
+      !this.canUseOpenCode(agent) ||
       !window.confirm(
-        `Récupérer le credential perdu de « ${agent.displayName} » ? Les grants existants seront conservés.`,
+        `Rétablir la clé perdue de « ${agent.displayName} » ? Une nouvelle clé sera créée et les permissions seront conservées.`,
       )
     )
       return;
-    this.busy.set(true);
-    this.feedback.set(null);
-    this.agentService.recoverLostOpenCodeCredential(agent.id).subscribe({
-      next: () =>
-        this.finishAction('Credential OpenCode récupéré; les grants existants sont conservés.'),
-      error: () => this.failAction('La récupération humaine du credential OpenCode a échoué.'),
+    this.run(this.agentService.recoverLostOpenCodeCredential(agent.id), {
+      success: 'Clé d’accès rétablie. Les permissions sont conservées.',
+      error: 'Le rétablissement de la clé a échoué. Vérifiez OpenCode puis recommencez.',
+      place: { agentId: agent.id, section: TECHNICAL },
     });
   }
 
-  toggleStatus(agent: Agent): void {
-    if (this.busy() || agent.status === 'REVOKED') return;
-    this.busy.set(true);
-    const operation =
-      agent.status === 'ACTIVE'
-        ? this.agentService.suspend(agent.id)
-        : this.agentService.activate(agent.id);
-    operation.subscribe({
-      next: () => this.finishAction('Statut de l’agent mis à jour.'),
-      error: () => this.failAction('La mise à jour du statut a échoué.'),
+  suspendAgent(agent: Agent): void {
+    if (
+      this.busy() ||
+      agent.status !== 'ACTIVE' ||
+      !window.confirm(
+        `Suspendre « ${agent.displayName} » ? Il ne pourra plus rien faire et sa clé d’accès sera annulée.`,
+      )
+    )
+      return;
+    this.editor.set(null);
+    this.run(this.agentService.suspend(agent.id), {
+      success: 'Agent suspendu.',
+      error: 'La suspension de l’agent n’a pas pu être confirmée.',
+      place: { agentId: agent.id, section: TECHNICAL },
+    });
+  }
+
+  activateAgent(agent: Agent): void {
+    if (this.busy() || agent.status !== 'SUSPENDED') return;
+    this.run(this.agentService.activate(agent.id), {
+      success:
+        agent.agentType === 'OPENCODE'
+          ? 'Agent réactivé. Pour le reconnecter, utilisez « Remplacer la clé d’accès » dans les détails techniques.'
+          : 'Agent réactivé. Il lui faut encore une nouvelle clé d’accès.',
+      error: 'La réactivation de l’agent n’a pas pu être confirmée.',
+      place: { agentId: agent.id },
     });
   }
 
   revokeAgent(agent: Agent): void {
-    if (this.busy() || agent.status === 'REVOKED') return;
-    this.busy.set(true);
-    this.agentService.revoke(agent.id).subscribe({
-      next: () => this.finishAction('Agent révoqué.'),
-      error: () => this.failAction('La révocation de l’agent a échoué.'),
-    });
-  }
-
-  revokeGrant(agentId: string, grantId: string): void {
-    if (this.busy()) return;
-    this.busy.set(true);
-    this.agentService.revokeGrant(agentId, grantId).subscribe({
-      next: () => this.finishAction('Grant révoqué.'),
-      error: () => this.failAction('La révocation du grant a échoué.'),
-    });
-  }
-
-  addGrant(): void {
-    if (this.busy() || this.grantForm.invalid) {
-      this.grantForm.markAllAsTouched();
-      return;
-    }
-    const value = this.grantForm.getRawValue();
-    const resourceType = this.resourceTypeFor(value.permission);
-    const brokerAccountId = value.brokerAccountId || this.linkedBrokerAccountId(value.agentId);
-    if (!brokerAccountId) {
-      this.feedback.set({
-        kind: 'error',
-        message: 'Aucun compte broker n’est lié à cet agent.',
-      });
-      return;
-    }
-    this.busy.set(true);
-    this.feedback.set(null);
-    this.ensureResearchScope(brokerAccountId, resourceType === 'RESEARCH_SCOPE')
-      .pipe(
-        switchMap((scope) =>
-          this.agentService.createGrant(
-            agentIdOrThrow(value.agentId),
-            value.permission,
-            resourceType,
-            resourceType === 'RESEARCH_SCOPE' ? scope!.id : brokerAccountId,
-          ),
-        ),
+    if (
+      this.busy() ||
+      agent.status === 'REVOKED' ||
+      !window.confirm(
+        `Révoquer définitivement « ${agent.displayName} » ? Il faudra créer un nouvel agent pour le remplacer.`,
       )
-      .subscribe({
-        next: () => {
-          this.grantForm.reset({
-            agentId: value.agentId,
-            permission: 'research:inspect',
-            brokerAccountId: value.brokerAccountId,
-          });
-          this.finishAction('Permission ajoutée à l’agent.');
-        },
-        error: () => this.failAction('L’ajout de la permission a échoué.'),
-      });
-  }
-
-  resourceTypeFor(permission: AgentPermission): 'BROKER_ACCOUNT' | 'RESEARCH_SCOPE' {
-    return permission === 'research:export' ? 'RESEARCH_SCOPE' : 'BROKER_ACCOUNT';
+    )
+      return;
+    this.editor.set(null);
+    this.run(this.agentService.revoke(agent.id), {
+      success: `Agent ${agent.displayName} révoqué.`,
+      error: 'La révocation de l’agent n’a pas pu être confirmée.',
+      place: { agentId: agent.id, section: TECHNICAL },
+    });
   }
 
   approveOperation(request: AgentOperationRequest): void {
     if (this.busy() || request.status !== 'PENDING_APPROVAL') return;
-    this.busy.set(true);
-    this.agentService.approveOperation(request.id).subscribe({
-      next: () => this.finishAction('Opération approuvée. L’agent doit encore la déclencher.'),
-      error: () => this.failAction('L’approbation de l’opération a échoué.'),
+    this.run(this.agentService.approveOperation(request.id), {
+      success: 'Demande approuvée. L’agent doit encore lancer l’opération.',
+      error: 'La demande n’a pas pu être approuvée. Elle a peut-être expiré.',
     });
   }
 
   rejectOperation(request: AgentOperationRequest): void {
     if (this.busy() || request.status !== 'PENDING_APPROVAL') return;
-    this.busy.set(true);
-    this.agentService.rejectOperation(request.id).subscribe({
-      next: () => this.finishAction('Opération rejetée.'),
-      error: () => this.failAction('Le rejet de l’opération a échoué.'),
+    this.run(this.agentService.rejectOperation(request.id), {
+      success: 'Demande refusée.',
+      error: 'La demande n’a pas pu être refusée. Elle a peut-être expiré.',
     });
   }
 
-  accountLabel(accountId: string): string {
-    const account = this.brokerAccounts().find((item) => item.id === accountId);
-    return account ? `${account.displayName} · ${account.provider}` : accountId;
-  }
-
-  grantLabel(grant: AgentGrant): string {
-    if (grant.resourceType === 'RESEARCH_SCOPE') {
-      const scope = this.researchScopes().find((item) => item.id === grant.resourceId);
-      return `${grant.permission} · univers de ${this.accountLabel(scope?.brokerAccountId ?? grant.resourceId)}`;
-    }
-    return `${grant.permission} · ${this.accountLabel(grant.resourceId)}`;
-  }
-
-  permissions(grants: AgentGrant[]): string {
-    return grants
-      .filter((grant) => grant.status === 'ACTIVE')
-      .map((grant) => grant.permission)
-      .join(', ');
-  }
-
-  activeGrants(grants: AgentGrant[]): AgentGrant[] {
-    return grants.filter((grant) => grant.status === 'ACTIVE');
-  }
-
-  private loadGrants(agents: Agent[]): void {
-    if (agents.length === 0) {
-      this.grants.set({});
-      return;
-    }
-    forkJoin(agents.map((agent) => this.agentService.listGrants(agent.id))).subscribe({
-      next: (grantLists) =>
-        this.grants.set(
-          Object.fromEntries(agents.map((agent, index) => [agent.id, grantLists[index]])),
-        ),
-      error: () =>
-        this.feedback.set({ kind: 'error', message: 'Les grants des agents sont indisponibles.' }),
+  editPermissions(agent: Agent, access: AccountAccess): void {
+    this.feedback.set(null);
+    this.editor.set({
+      agentId: agent.id,
+      accountKey: access.key,
+      newAccount: false,
+      selected: access.permissions,
     });
   }
 
-  private finishAction(message: string): void {
-    this.busy.set(false);
-    this.feedback.set({ kind: 'success', message });
-    this.reload();
+  addAccount(agent: Agent): void {
+    this.feedback.set(null);
+    this.editor.set({
+      agentId: agent.id,
+      accountKey: '',
+      newAccount: true,
+      selected: NO_PERMISSIONS,
+    });
   }
 
-  private failAction(message: string): void {
-    this.busy.set(false);
-    this.feedback.set({ kind: 'error', message });
+  updateEditor(change: Partial<Pick<PermissionEditor, 'accountKey' | 'selected'>>): void {
+    this.editor.update((editor) => editor && { ...editor, ...change });
   }
 
-  private linkedBrokerAccountId(agentId: string): string | null {
+  savePermissions(): void {
+    const editor = this.editor();
+    const changes = this.changes();
+    const total = changes.added.length + changes.removed.length;
+    if (this.busy() || !editor?.accountKey || total === 0) return;
+
+    const place: Place = { agentId: editor.agentId, section: editor.accountKey };
+    this.start();
+    this.applyChanges(editor.agentId, editor.accountKey, changes).subscribe((failures) => {
+      this.editor.set(null);
+      if (failures.length > 0) {
+        this.fail(`Changements non confirmés : ${failures.join(', ')}.`, place);
+        return;
+      }
+      this.succeed('Permissions enregistrées.', place);
+    });
+  }
+
+  isEditing(agent: Agent, access: AccountAccess): boolean {
+    const editor = this.editor();
+    return editor?.agentId === agent.id && !editor.newAccount && editor.accountKey === access.key;
+  }
+
+  isAddingAccount(agent: Agent): boolean {
+    const editor = this.editor();
+    return editor?.agentId === agent.id && editor.newAccount;
+  }
+
+  /** The service refuses new permissions for an agent that is not active. */
+  canAdd(agent: Agent, access: AccountAccess): boolean {
+    return agent.status === 'ACTIVE' && access.known;
+  }
+
+  accountsWithoutAccess(agent: Agent): BrokerAccount[] {
+    const access = this.access()[agent.id];
+    if (!access || agent.status !== 'ACTIVE') return [];
+    return this.brokerAccounts().filter(({ id }) => !access.some(({ key }) => key === id));
+  }
+
+  expiryOf(access: AccountAccess, permission: string): string | null {
+    return access.grants.find((grant) => grant.permission === permission)?.expiresAt ?? null;
+  }
+
+  agentName(agentId: string): string {
+    return this.agents().find(({ id }) => id === agentId)?.displayName ?? 'Un agent inconnu';
+  }
+
+  accountName(accountId: string): string {
     return (
-      this.grants()[agentId]?.find(
-        (grant) =>
-          grant.status === 'ACTIVE' &&
-          (grant.permission === 'accounts:read' || grant.permission === 'positions:read') &&
-          grant.resourceType === 'BROKER_ACCOUNT',
-      )?.resourceId ?? null
+      this.brokerAccounts().find(({ id }) => id === accountId)?.displayName ?? 'Compte introuvable'
     );
   }
 
-  private ensureResearchScope(
+  /** The message for one place. It moves up when that place is no longer on the page. */
+  feedbackFor(agentId?: string, section?: string): Feedback | null {
+    const feedback = this.feedback();
+    if (!feedback) return null;
+    const place = this.visiblePlace(feedback);
+    return place.agentId === agentId && place.section === section ? feedback : null;
+  }
+
+  private visiblePlace({ agentId, section }: Place): Place {
+    const agent = this.agents().find(({ id }) => id === agentId);
+    const onAccount = this.access()[agentId ?? '']?.some(({ key }) => key === section) ?? false;
+    if (!agent || (agent.status === 'REVOKED' && !onAccount)) return {};
+    return section === TECHNICAL || onAccount ? { agentId, section } : { agentId };
+  }
+
+  private accessOf({ agentId, accountKey }: PermissionEditor): AccountAccess | undefined {
+    return this.access()[agentId]?.find(({ key }) => key === accountKey);
+  }
+
+  private canUseOpenCode(agent: Agent): boolean {
+    return !this.busy() && agent.status === 'ACTIVE' && agent.agentType === 'OPENCODE';
+  }
+
+  private loadGrants(agents: Agent[]): Observable<Record<string, AgentGrant[] | null>> {
+    if (agents.length === 0) return of({});
+    return forkJoin(
+      Object.fromEntries(
+        agents.map((agent) => [
+          agent.id,
+          this.agentService.listGrants(agent.id).pipe(catchError(() => of(null))),
+        ]),
+      ),
+    );
+  }
+
+  /** Sends the changes one by one, removals first, and returns those that are not confirmed. */
+  private applyChanges(
+    agentId: string,
+    accountKey: string,
+    { added, removed }: PermissionChanges,
+  ): Observable<string[]> {
+    const access = this.access()[agentId]?.find(({ key }) => key === accountKey);
+    const label = (permission: string) => permissionLabel(permission, access?.unknownPermissions);
+    const removals = (access?.grants ?? [])
+      .filter(({ permission }) => removed.includes(permission))
+      .map((grant) =>
+        this.failureOf(
+          this.agentService.revokeGrant(agentId, grant.id),
+          `retirer « ${label(grant.permission)} »`,
+        ),
+      );
+    const additions = added.map((permission) =>
+      this.failureOf(
+        this.grant(agentId, permission as AgentPermission, accountKey),
+        `ajouter « ${label(permission)} »`,
+      ),
+    );
+    return concat(...removals, ...additions).pipe(
+      toArray(),
+      map((results) => results.filter((failure) => failure !== null)),
+    );
+  }
+
+  private failureOf(call: Observable<unknown>, change: string): Observable<string | null> {
+    return call.pipe(
+      map(() => null),
+      catchError(() => of(change)),
+    );
+  }
+
+  private grant(
+    agentId: string,
+    permission: AgentPermission,
     brokerAccountId: string,
-    required: boolean,
-  ): Observable<ResearchScope | null> {
-    if (!required) {
-      return of(null);
+  ): Observable<AgentGrant> {
+    if (permission !== 'research:export') {
+      return this.agentService.createGrant(agentId, permission, 'BROKER_ACCOUNT', brokerAccountId);
     }
+    return this.researchScope(brokerAccountId).pipe(
+      switchMap((scope) =>
+        this.agentService.createGrant(agentId, permission, 'RESEARCH_SCOPE', scope.id),
+      ),
+    );
+  }
+
+  private researchScope(brokerAccountId: string): Observable<ResearchScope> {
     const existing = this.researchScopes().find(
       (scope) => scope.status === 'ACTIVE' && scope.brokerAccountId === brokerAccountId,
     );
     return existing ? of(existing) : this.agentService.createResearchScope(brokerAccountId);
   }
-}
 
-function agentIdOrThrow(agentId: string): string {
-  if (!agentId) {
-    throw new Error('An agent is required');
+  private connectNewAgent(agent: Agent): void {
+    this.agentService.connectToOpenCode(agent.id).subscribe({
+      next: () => this.succeed(`Agent ${agent.displayName} créé et connecté à OpenCode.`),
+      error: () =>
+        this.fail(
+          `Agent ${agent.displayName} créé, mais la connexion à OpenCode a échoué.` +
+            (agent.agentType === 'OPENCODE'
+              ? ' Redémarrez OpenCode, puis utilisez « Remplacer la clé d’accès » dans les détails techniques de l’agent.'
+              : ''),
+        ),
+    });
   }
-  return agentId;
+
+  private closeCreation(): void {
+    this.createRequested.set(false);
+    this.createSelection.set(DEFAULT_PERMISSIONS);
+    this.form.reset();
+  }
+
+  private run(
+    call: Observable<unknown>,
+    { success, error, place }: { success: string; error: string; place?: Place },
+  ): void {
+    this.start();
+    call.subscribe({
+      next: () => this.succeed(success, place),
+      error: () => this.fail(error, place),
+    });
+  }
+
+  private start(): void {
+    this.busy.set(true);
+    this.feedback.set(null);
+  }
+
+  private succeed(message: string, place: Place = {}): void {
+    this.finish({ kind: 'success', message, ...place });
+  }
+
+  private fail(message: string, place: Place = {}): void {
+    this.finish({ kind: 'error', message, ...place });
+  }
+
+  /** The page is always read again, because a failed call may still have changed something. */
+  private finish(feedback: Feedback): void {
+    this.busy.set(false);
+    this.feedback.set(feedback);
+    this.reload();
+  }
 }
