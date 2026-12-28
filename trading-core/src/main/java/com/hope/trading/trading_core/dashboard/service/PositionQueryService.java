@@ -125,7 +125,8 @@ public class PositionQueryService {
                     source, valuationStatus(market, price, currentPrice, accountCurrency, marketCatalogAvailable),
                     market == null ? null : market.getQuoteAsset(),
                     provider == null ? null : provider.name(),
-                    provider == null ? null : position.dataAt()
+                    provider == null ? null : position.dataAt(),
+                    null
             );
         }).toList();
     }

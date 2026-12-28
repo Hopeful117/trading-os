@@ -51,6 +51,7 @@ export interface OpenPositionDashboardView {
   quoteAsset: string | null;
   provider?: string | null;
   observedAt?: string | null;
+  contractIssue?: string | null;
 }
 
 export interface RiskRuleDashboardView {

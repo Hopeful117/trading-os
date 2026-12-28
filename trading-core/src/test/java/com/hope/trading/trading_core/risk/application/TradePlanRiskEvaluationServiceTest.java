@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.risk.application;
 
+import com.hope.trading.trading_core.shared.domain.model.ContractResolutionIssue;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -325,6 +326,29 @@ class TradePlanRiskEvaluationServiceTest {
         assertThat(response.reasons()).extracting(RiskEvaluationModels.Reason::code)
                 .containsExactly("POSITION_PROTECTION_INCOMPLETE");
         verify(persistence, never()).acknowledgment(any(), any(), anyLong(), any(), any(), any());
+    }
+
+    @Test
+    void anOpenPositionWithoutAContractRefusesRiskWithAnExplicitReason() {
+        var position = new BrokerRiskFactsPort.Position(UUID.randomUUID(), "p1", "provider", "BTCUSD",
+                BigDecimal.ONE, new BigDecimal("100"), new BigDecimal("100"), BigDecimal.TEN,
+                BigDecimal.ONE, List.of(new BrokerRiskFactsPort.Stop("s1", "provider-stop",
+                BigDecimal.ONE, new BigDecimal("90"))));
+        availableContext(List.of(position));
+        var trade = com.hope.trading.trading_core.model.Trade.builder().brokerPositionReference("p1")
+                .contractIssue(ContractResolutionIssue.MARKET_UNKNOWN).build();
+        accounts.findById(accountId).orElseThrow().getTrades().add(trade);
+
+        Response refused = service.evaluate(command("key", 3));
+
+        assertThat(refused.status()).isEqualTo("CONTEXT_UNAVAILABLE");
+        assertThat(refused.approved()).isFalse();
+        assertThat(refused.reasons()).extracting(RiskEvaluationModels.Reason::code)
+                .containsExactly("POSITION_CONTRACT_MARKET_UNKNOWN");
+        verify(market, never()).value(any(), any(), any(), any(), any());
+
+        trade.setContractIssue(null);
+        assertThat(service.evaluate(command("key", 3)).status()).isEqualTo("COMPLETED");
     }
 
     @Test

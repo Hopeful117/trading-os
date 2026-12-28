@@ -1,5 +1,12 @@
 package com.hope.trading.trading_core.broker.service;
 
+import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountService;
+import com.hope.trading.trading_core.market_data.service.FinancialContractUnresolvedException;
+import com.hope.trading.trading_core.shared.domain.model.FinancialContractProvenance;
+import com.hope.trading.trading_core.shared.domain.model.QuantityUnit;
+import com.hope.trading.trading_core.shared.domain.model.CurrencyCode;
+import com.hope.trading.trading_core.shared.domain.model.InstrumentFinancialContract;
+import com.hope.trading.trading_core.shared.domain.model.ContractResolutionIssue;
 import com.hope.trading.trading_core.broker.apiClient.BrokerApiClient;
 import com.hope.trading.trading_core.broker.apiClient.BrokerAccountSnapshotV2Client;
 import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountRepository;
@@ -693,14 +700,18 @@ class BrokerSynchronizationServiceImplTest {
     }
 
     private V2Context v2Context() {
+        return v2Context(BrokerProvider.KRAKEN);
+    }
+
+    private V2Context v2Context(UUID provider) {
         UUID ownerId = UUID.randomUUID();
-        BrokerAccount brokerAccount = BrokerAccount.create(ownerId, BrokerProvider.KRAKEN,
+        BrokerAccount brokerAccount = BrokerAccount.create(ownerId, provider,
                 ExecutionMode.LIVE, "Kraken live", java.time.Instant.now());
         User owner = new User();
         owner.setUserId(ownerId);
         Account account = Account.builder()
                 .brokerAccountId(brokerAccount.id())
-                .broker(BrokerProvider.KRAKEN.toString())
+                .broker(provider.toString())
                 .name("Kraken live")
                 .baseCurrency("USD")
                 .user(owner)
@@ -714,7 +725,7 @@ class BrokerSynchronizationServiceImplTest {
     private BrokerAccountSnapshotV2Dto v2Snapshot(BrokerAccount brokerAccount,
                                                    List<BrokerPositionSnapshotV2Dto> positions,
                                                    List<BrokerDealSnapshotV2Dto> deals) {
-        return new BrokerAccountSnapshotV2Dto(brokerAccount.id(), BrokerProvider.KRAKEN,
+        return new BrokerAccountSnapshotV2Dto(brokerAccount.id(), brokerAccount.providerRegistrationReference(),
                 "external-1", Map.of("USD", new BigDecimal("6000")), positions,
                 java.time.Instant.now(), new BrokerAccountFactsV2Dto("USD", new BigDecimal("6000"),
                         new BigDecimal("6000"), new BigDecimal("100"), new BigDecimal("5900")),
@@ -735,4 +746,59 @@ class BrokerSynchronizationServiceImplTest {
     }
 
     private record V2Context(UUID ownerId, BrokerAccount brokerAccount, Account account) { }
+
+    @Test
+    void anUnknownMarketDoesNotCancelTheSynchronizationAndIsRetried() {
+        V2Context context = v2Context();
+        when(financialContracts.resolveIfCfd("EUR/USD")).thenReturn(eurUsdContract());
+        when(financialContracts.resolveIfCfd("US500")).thenThrow(new FinancialContractUnresolvedException(
+                ContractResolutionIssue.MARKET_UNKNOWN, "financial contract market is unavailable"));
+        when(brokerAccountSnapshotV2Client.getAccountSnapshot(context.brokerAccount.id())).thenReturn(
+                v2Snapshot(context.brokerAccount, List.of(position("known", "EUR/USD", "1000"),
+                        position("unknown", "US500", "1")), List.of()));
+
+        service.synchronize(context.ownerId, context.brokerAccount.id());
+
+        assertThat(context.account.getBalances()).hasSize(1);
+        assertThat(context.account.getTrades()).hasSize(2);
+        Trade known = tradeOf(context, "known");
+        assertThat(known.getContractIssue()).isNull();
+        assertThat(known.getProductType()).isEqualTo(InstrumentProductType.CFD);
+        Trade unknown = tradeOf(context, "unknown");
+        assertThat(unknown.getContractIssue()).isEqualTo(ContractResolutionIssue.MARKET_UNKNOWN);
+        assertThat(unknown.getProductType()).isNull();
+        assertThat(unknown.getContractMultiplier()).isNull();
+
+        org.mockito.Mockito.doReturn(eurUsdContract()).when(financialContracts).resolveIfCfd("US500");
+        service.synchronize(context.ownerId, context.brokerAccount.id());
+
+        assertThat(tradeOf(context, "unknown").getContractIssue()).isNull();
+        assertThat(tradeOf(context, "unknown").getProductType()).isEqualTo(InstrumentProductType.CFD);
+    }
+
+    @Test
+    void aCTraderPositionNeverUsesAnotherProductSharingItsSymbol() {
+        V2Context context = v2Context(BrokerAccountService.CTRADER_PROVIDER);
+        when(financialContracts.resolveIfCfd("ETH/USD")).thenReturn(null);
+        BrokerAccountSnapshotV2Dto snapshot = v2Snapshot(context.brokerAccount,
+                List.of(position("position-1", "ETH/USD", "1")), List.of());
+        when(brokerAccountSnapshotV2Client.getAccountSnapshot(context.brokerAccount.id())).thenReturn(snapshot);
+
+        service.synchronize(context.ownerId, context.brokerAccount.id());
+
+        assertThat(tradeOf(context, "position-1").getContractIssue())
+                .isEqualTo(ContractResolutionIssue.MARKET_UNKNOWN);
+    }
+
+    private static Trade tradeOf(V2Context context, String reference) {
+        return context.account.getTrades().stream()
+                .filter(trade -> reference.equals(trade.getBrokerPositionReference())).findFirst().orElseThrow();
+    }
+
+    private static InstrumentFinancialContract eurUsdContract() {
+        return new InstrumentFinancialContract("EUR/USD", InstrumentProductType.CFD, new CurrencyCode("EUR"),
+                new CurrencyCode("USD"), QuantityUnit.UNDERLYING_UNITS, BigDecimal.ONE, 5, 2,
+                new BigDecimal("1000"), new BigDecimal("1000"),
+                new FinancialContractProvenance("market-data", 1, java.time.Instant.now()));
+    }
 }

@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.market_data.service;
 
+import com.hope.trading.trading_core.shared.domain.model.ContractResolutionIssue;
 import com.hope.trading.trading_core.market_data.apiClient.MarketDataClient;
 import com.hope.trading.trading_core.market_data.dto.MarketConstraints;
 import com.hope.trading.trading_core.market_data.dto.MarketResponse;
@@ -155,5 +156,26 @@ class InstrumentFinancialContractResolverTest {
                 .marketConstraints(MarketConstraints.builder().minimumOrderSize(new BigDecimal("0.01"))
                         .orderStepSize(new BigDecimal("0.01")).quantityPrecision(2).pricePrecision(5).build())
                 .build();
+    }
+
+    @Test
+    void distinguishesWhyAPositionContractIsUnresolved() {
+        MarketResponse cfd = MarketResponse.builder().symbol("EUR/USD")
+                .productType(InstrumentProductType.CFD).build();
+
+        when(marketData.findAll()).thenReturn(List.of());
+        assertIssue(ContractResolutionIssue.MARKET_UNKNOWN);
+        when(marketData.findAll()).thenReturn(List.of(cfd, cfd));
+        assertIssue(ContractResolutionIssue.MARKET_AMBIGUOUS);
+        when(marketData.findAll()).thenReturn(List.of(cfd));
+        assertIssue(ContractResolutionIssue.CONTRACT_INCOMPLETE);
+        when(marketData.findAll()).thenThrow(new RuntimeException("connection refused"));
+        assertIssue(ContractResolutionIssue.MARKET_DATA_UNAVAILABLE);
+    }
+
+    private void assertIssue(ContractResolutionIssue expected) {
+        assertThatThrownBy(() -> resolver.resolveIfCfd("EUR/USD"))
+                .isInstanceOfSatisfying(FinancialContractUnresolvedException.class,
+                        exception -> assertThat(exception.issue()).isEqualTo(expected));
     }
 }

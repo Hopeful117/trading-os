@@ -240,6 +240,12 @@ public class TradePlanRiskEvaluationService {
                 account.getBrokerAccountId());
         boolean paperAccount = brokerAccount.executionMode()
                 == com.hope.trading.trading_core.brokeraccount.domain.ExecutionMode.PAPER;
+        if (!paperAccount) {
+            var contractIssue = OpenPositionContractCheck.firstIssue(brokerSnapshot.positions(), account,
+                    financialContracts, com.hope.trading.trading_core.brokeraccount.application.BrokerAccountService
+                            .CTRADER_PROVIDER.equals(brokerAccount.providerRegistrationReference()));
+            if (contractIssue.isPresent()) throw unavailable(contractIssue.get().riskReasonCode());
+        }
         Map<String, String> invariantAdmission = InvariantEvidenceAdmission.resolve(
                 brokerSnapshot, requirements, account, paperAccount);
 

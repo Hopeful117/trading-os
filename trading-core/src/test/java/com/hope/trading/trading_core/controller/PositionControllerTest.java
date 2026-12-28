@@ -160,6 +160,25 @@ class PositionControllerTest {
     }
 
     @Test
+    void aCTraderPositionShowsWhyItsContractIsUnresolved() throws Exception {
+        useCTraderAccount();
+        when(brokerAccountSnapshots.getLatestAccountSnapshot(brokerAccountId)).thenReturn(cTraderSnapshot(
+                brokerAccountId, Instant.now(), List.of(cTraderPosition()), List.of()));
+        OpenPositionDashboardView view = new OpenPositionDashboardView("900", accountId, null, "EUR/USD", null,
+                null, null, null, null, null, null, null, null, null, null, null, null, false, null, null, null,
+                null, null, null);
+        when(positionQueryService.findCTraderPositions(any(), any(), any(), any(), any())).thenReturn(List.of(view));
+        account.getTrades().add(com.hope.trading.trading_core.model.Trade.builder().brokerPositionReference("900")
+                .contractIssue(com.hope.trading.trading_core.shared.domain.model
+                        .ContractResolutionIssue.MARKET_UNKNOWN).build());
+
+        mvc.perform(get("/api/v1/accounts/{accountId}/positions", accountId).principal(authentication()))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$[0].contractIssue").value("MARKET_UNKNOWN"));
+    }
+
+    @Test
     void cTraderIntelligenceUsesTheStoredSnapshot() throws Exception {
         useCTraderAccount();
         when(brokerAccountSnapshots.getLatestAccountSnapshot(brokerAccountId)).thenReturn(cTraderSnapshot(

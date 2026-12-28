@@ -276,6 +276,19 @@ export class Positions {
   }
 
   /** cTrader positions come from the last synchronization and are closed in cTrader. */
+  contractIssueLabel(issue: string): string {
+    switch (issue) {
+      case 'MARKET_UNKNOWN':
+        return 'ce marché est absent du catalogue de Trading OS';
+      case 'MARKET_AMBIGUOUS':
+        return 'plusieurs marchés du catalogue correspondent';
+      case 'MARKET_DATA_UNAVAILABLE':
+        return 'le catalogue des marchés était indisponible pendant la synchronisation';
+      default:
+        return 'les caractéristiques du contrat sont incomplètes';
+    }
+  }
+
   isCTrader(position: OpenPositionDashboardView): boolean {
     return position.provider === 'CTRADER';
   }
