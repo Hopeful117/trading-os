@@ -49,24 +49,72 @@ class CTraderDataStreamProviderTest {
     private static final MarketStreamRequest TICKER = new MarketStreamRequest(MarketStreamType.TICKER, null);
 
     @Test
-    void ignoresIncompleteQuotesUntilBothSidesAreAvailable() {
+    void completesAQuoteWithTheLastKnownOtherSide() {
         Fixture fixture = new Fixture();
-        MarketStreamRequest request = new MarketStreamRequest(MarketStreamType.TICKER, null);
-        fixture.provider.subscribe(List.of(fixture.market), request).block();
+        fixture.provider.subscribe(List.of(fixture.market), TICKER).block();
 
-        fixture.emit(new CTraderOpenApiClient.CTraderSpotEvent(42, 123450L, null,
-                RECEIVED.minusSeconds(1)));
-        fixture.emit(new CTraderOpenApiClient.CTraderSpotEvent(42, null, 123550L,
-                RECEIVED));
-        fixture.emit(new CTraderOpenApiClient.CTraderSpotEvent(42, 123450L, 123550L,
-                RECEIVED));
+        fixture.emit(quote(123450L, null, RECEIVED.minusSeconds(3)));
+        assertThat(fixture.tickers).isEmpty();
+        fixture.emit(quote(null, 123550L, RECEIVED.minusSeconds(2)));
+        fixture.emit(quote(123460L, null, RECEIVED.minusSeconds(1)));
+        fixture.emit(quote(null, null, RECEIVED));
 
-        assertThat(fixture.tickers).hasSize(1);
+        assertThat(fixture.tickers).hasSize(2);
         assertThat(fixture.tickers.getFirst().bid()).isEqualByComparingTo("1.2345");
         assertThat(fixture.tickers.getFirst().ask()).isEqualByComparingTo("1.2355");
-        assertThat(fixture.tickers.getFirst().last()).isNull();
-        assertThat(fixture.tickers.getFirst().fetchedAt()).isEqualTo(RECEIVED);
-        assertThat(fixture.tickers.getFirst().providerSymbol()).isEqualTo("42");
+        assertThat(fixture.tickers.getLast().bid()).isEqualByComparingTo("1.2346");
+        assertThat(fixture.tickers.getLast().ask()).isEqualByComparingTo("1.2355");
+        assertThat(fixture.tickers.getLast().occurredAt()).isEqualTo(RECEIVED.minusSeconds(1));
+        assertThat(fixture.tickers.getLast().last()).isNull();
+        assertThat(fixture.tickers.getLast().fetchedAt()).isEqualTo(RECEIVED);
+        assertThat(fixture.tickers.getLast().providerSymbol()).isEqualTo("42");
+    }
+
+    @Test
+    void doesNotPublishABidAboveTheAskWhileTheOtherSideIsStillComing() {
+        Fixture fixture = new Fixture();
+        fixture.provider.subscribe(List.of(fixture.market), TICKER).block();
+
+        fixture.emit(quote(123450L, 123460L, RECEIVED));
+        fixture.emit(quote(123470L, null, RECEIVED));
+        assertThat(fixture.tickers).hasSize(1);
+        fixture.emit(quote(null, 123480L, RECEIVED));
+
+        assertThat(fixture.tickers).hasSize(2);
+        assertThat(fixture.tickers.getLast().bid()).isEqualByComparingTo("1.2347");
+        assertThat(fixture.tickers.getLast().ask()).isEqualByComparingTo("1.2348");
+    }
+
+    @Test
+    void doesNotCompleteAQuoteWithAPriceOfThePreviousConnection() throws Exception {
+        Fixture fixture = new Fixture();
+        fixture.provider.subscribe(List.of(fixture.market), TICKER).block();
+        fixture.emit(quote(123450L, 123550L, RECEIVED));
+
+        fixture.terminate();
+        fixture.awaitStreamCount(2);
+        fixture.awaitSpotSubscription(42);
+        fixture.emit(quote(123460L, null, RECEIVED));
+
+        assertThat(fixture.tickers).hasSize(1);
+    }
+
+    @Test
+    void doesNotCompleteAQuoteWithAPriceReceivedBeforeTheMarketWasLeft() {
+        Fixture fixture = new Fixture();
+        fixture.provider.subscribe(List.of(fixture.market), TICKER).block();
+        fixture.emit(quote(123450L, 123550L, RECEIVED));
+
+        fixture.provider.unsubscribe(List.of(fixture.market), TICKER).block();
+        fixture.emit(quote(null, 123560L, RECEIVED));
+        fixture.provider.subscribe(List.of(fixture.market), TICKER).block();
+        fixture.emit(quote(123460L, null, RECEIVED));
+
+        assertThat(fixture.tickers).hasSize(1);
+    }
+
+    private static CTraderOpenApiClient.CTraderSpotEvent quote(Long bid, Long ask, Instant occurredAt) {
+        return new CTraderOpenApiClient.CTraderSpotEvent(42, bid, ask, occurredAt);
     }
 
     @Test
