@@ -7,6 +7,7 @@ import {
   BehaviorSubject,
   catchError,
   combineLatest,
+  distinctUntilChanged,
   finalize,
   map,
   merge,
@@ -21,6 +22,7 @@ import {
 import { v4 as uuidv4 } from 'uuid';
 import { Account } from '../../../../core/models/account.model';
 import {
+  ClosedTradeView,
   OpenPositionDashboardView,
   PositionProtectionStatus,
   PositionSource,
@@ -34,6 +36,12 @@ import { PositionService } from '../../../../core/services/position.service';
 
 interface AccountsState {
   accounts: Account[];
+  loading: boolean;
+  error: boolean;
+}
+
+interface ClosedTradesState {
+  trades: ClosedTradeView[];
   loading: boolean;
   error: boolean;
 }
@@ -169,6 +177,24 @@ export class Positions {
       );
     }),
     shareReplay({ bufferSize: 1, refCount: true }),
+  );
+
+  readonly closedTrades$: Observable<ClosedTradesState | null> = this.viewModel$.pipe(
+    map((viewModel) => viewModel.selectedAccountId),
+    distinctUntilChanged(),
+    switchMap((accountId) =>
+      accountId === null
+        ? of(null)
+        : merge(timer(0, 60_000), this.refreshPositions).pipe(
+            switchMap(() =>
+              this.positionService.getClosedTrades(accountId).pipe(
+                map((trades) => ({ trades, loading: false, error: false })),
+                catchError(() => of({ trades: [], loading: false, error: true })),
+              ),
+            ),
+            startWith({ trades: [], loading: true, error: false }),
+          ),
+    ),
   );
 
   selectAccount(accountId: string): void {

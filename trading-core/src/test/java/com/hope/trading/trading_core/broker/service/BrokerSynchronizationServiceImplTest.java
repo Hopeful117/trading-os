@@ -823,4 +823,58 @@ class BrokerSynchronizationServiceImplTest {
                         new BigDecimal("1000"), new BigDecimal("1.06971"), new BigDecimal("0.03"), executedAt))),
                 any());
     }
+
+    @Test
+    void aPositionOpenedAndClosedBetweenTwoSynchronizationsIsRecordedOnce() {
+        V2Context context = v2Context(BrokerAccountService.CTRADER_PROVIDER);
+        java.time.Instant opened = java.time.Instant.parse("2026-12-27T23:28:13Z");
+        List<BrokerDealSnapshotV2Dto> deals = List.of(
+                deal("close", "BUY", "1000", "1.06991", "-0.20", opened.plusSeconds(1571), true),
+                deal("open-1", "SELL", "400", "1.06970", null, opened, false),
+                deal("open-2", "SELL", "600", "1.06980", null, opened.plusSeconds(1), false));
+        when(brokerAccountSnapshotV2Client.getAccountSnapshot(context.brokerAccount.id()))
+                .thenReturn(v2Snapshot(context.brokerAccount, List.of(), deals));
+
+        service.synchronize(context.ownerId, context.brokerAccount.id());
+        service.synchronize(context.ownerId, context.brokerAccount.id());
+
+        assertThat(context.account.getTrades()).singleElement().satisfies(trade -> {
+            assertThat(trade.getTradeStatus()).isEqualTo(TradeStatus.CLOSED);
+            assertThat(trade.getType()).isEqualTo(TradeType.SELL);
+            assertThat(trade.getQuantity()).isEqualByComparingTo("1000");
+            assertThat(trade.getEntryPrice()).isEqualByComparingTo("1.06976");
+            assertThat(trade.getExitPrice()).isEqualByComparingTo("1.06991");
+            assertThat(trade.getPnl()).isEqualByComparingTo("-0.20");
+            assertThat(trade.getOpenedAt()).isEqualTo(opened);
+            assertThat(trade.getClosedAt()).isEqualTo(opened.plusSeconds(1571));
+        });
+    }
+
+    @Test
+    void aClosedPositionWithoutCompleteEvidenceIsNotRecorded() {
+        V2Context context = v2Context(BrokerAccountService.CTRADER_PROVIDER);
+        java.time.Instant opened = java.time.Instant.parse("2026-12-27T23:28:13Z");
+        BrokerDealSnapshotV2Dto opening = deal("open", "SELL", "1000", "1.06971", null, opened, false);
+        List<List<BrokerDealSnapshotV2Dto>> incomplete = List.of(
+                List.of(deal("close", "BUY", "1000", "1.06991", "-0.20", opened.plusSeconds(9), true)),
+                List.of(opening),
+                List.of(opening, deal("close", "BUY", "400", "1.06991", "-0.08", opened.plusSeconds(9), true)),
+                List.of(opening, deal("close", "BUY", "1000", "1.06991", null, opened.plusSeconds(9), true)),
+                List.of(opening, deal("close", "SELL", "1000", "1.06991", "-0.20", opened.plusSeconds(9), true)));
+
+        for (List<BrokerDealSnapshotV2Dto> deals : incomplete) {
+            when(brokerAccountSnapshotV2Client.getAccountSnapshot(context.brokerAccount.id()))
+                    .thenReturn(v2Snapshot(context.brokerAccount, List.of(), deals));
+            service.synchronize(context.ownerId, context.brokerAccount.id());
+        }
+
+        assertThat(context.account.getTrades()).isEmpty();
+    }
+
+    private BrokerDealSnapshotV2Dto deal(String reference, String side, String quantity, String price, String pnl,
+                                         java.time.Instant executedAt, boolean closing) {
+        return new BrokerDealSnapshotV2Dto(reference, "17787677", "EUR/USD", "USD", side,
+                new BigDecimal(quantity), new BigDecimal(price), new BigDecimal("0.03"), null,
+                pnl == null ? null : new BigDecimal(pnl), executedAt, closing);
+    }
 }

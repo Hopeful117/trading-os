@@ -451,3 +451,42 @@ select {
   color: #94a3b8;
   font-size: 0.85rem;
 }
+
+.closed-trades {
+  margin-top: 2rem;
+
+  h2 {
+    margin: 0;
+    font-size: 1.25rem;
+  }
+
+  .closed-trades-note {
+    margin: 0.25rem 0 1rem;
+    opacity: 0.7;
+  }
+
+  .closed-trades-scroll {
+    overflow-x: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  th,
+  td {
+    padding: 0.6rem 0.75rem;
+    border-bottom: 1px solid rgb(148 163 184 / 20%);
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .positive {
+    color: #4ade80;
+  }
+
+  .negative {
+    color: #f87171;
+  }
+}
