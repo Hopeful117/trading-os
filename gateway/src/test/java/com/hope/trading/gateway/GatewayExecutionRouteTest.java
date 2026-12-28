@@ -118,6 +118,13 @@ class GatewayExecutionRouteTest {
     }
 
     @Test
+    void plansPreparedByAnAgentReachTradingCore() {
+        assertThat(matches(route("agent-business-read"), HttpMethod.POST, "/api/v1/agent/trade-plans/manual")).isTrue();
+        assertThat(matches(route("trade-plan-risk-evaluations"), HttpMethod.GET,
+                "/api/v1/trade-plans/11111111-1111-1111-1111-111111111111/agent-preparation")).isTrue();
+    }
+
+    @Test
     void challengeCatalogRouteForwardsToTradingCore() {
         Route route = route("challenge-lifecycle");
 

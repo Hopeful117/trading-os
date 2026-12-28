@@ -55,6 +55,7 @@ public class AgentAccessPolicyFilter extends OncePerRequestFilter {
                     || path.matches(AGENT_ACCOUNTS + "/[^/]+/market-capabilities$")
                      || path.equals(AGENT_APPROVALS)
                      || path.matches(AGENT_PLANS + "/opportunities/[^/]+$")
+                     || path.equals(AGENT_PLANS + "/manual")
                      || path.matches(AGENT_PLANS + "/[^/]+/versions/[^/]+/decision-forms$")
                      || path.matches(AGENT_DECISION_FORMS + "/[^/]+/decision$")
                       || path.matches(AGENT_RISK + "/[^/]+/versions/[^/]+$")

@@ -65,6 +65,15 @@ describe('TradePlanService', () => {
     expect(received).toEqual([null]);
   });
 
+  it('gets which agent prepared the plan, or null', () => {
+    const received: unknown[] = [];
+    service.getAgentPreparation('tp-1').subscribe((value) => received.push(value));
+    http
+      .expectOne(`${environment.gatewayUrl}v1/trade-plans/tp-1/agent-preparation`)
+      .flush(null, { status: 204, statusText: 'No Content' });
+    expect(received).toEqual([null]);
+  });
+
   it('gets a human approval challenge', () => {
     service.getApproval('challenge-1').subscribe();
     const req = http.expectOne(`${environment.gatewayUrl}v1/trade-plan-approvals/challenge-1`);

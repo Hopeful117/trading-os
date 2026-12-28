@@ -56,6 +56,17 @@ class AgentAccessPolicyFilterTest {
         SecurityContextHolder.clearContext();
     }
 
+    @Test
+    void allowsPreparingAPlanButNotTheTradersOwnCreationRoute() throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(agentAuthentication());
+
+        assertThat(statusOf("POST", "/api/v1/agent/trade-plans/manual")).isEqualTo(200);
+        assertThat(statusOf("GET", "/api/v1/agent/trade-plans/manual")).isEqualTo(403);
+        assertThat(statusOf("POST", "/api/v1/trade-plans/manual")).isEqualTo(403);
+        assertThat(statusOf("GET", "/api/v1/trade-plans/" + UUID.randomUUID() + "/agent-preparation")).isEqualTo(403);
+        SecurityContextHolder.clearContext();
+    }
+
     private int statusOf(String method, String path) throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
         filter.doFilter(new MockHttpServletRequest(method, path), response, mock(FilterChain.class));

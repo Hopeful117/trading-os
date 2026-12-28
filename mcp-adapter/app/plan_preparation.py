@@ -1,0 +1,82 @@
+"""Prepare one proposed Trade Plan from a discussion with the trader (ADR-105).
+
+The tool sends the intention only. Trading OS reads the price and calculates the planned risk, and the
+proposal has no effect until the trader decides on it.
+"""
+
+from __future__ import annotations
+
+import json
+from decimal import Decimal
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.client import GatewayClientError, client_from_environment, web_url
+
+Price = Annotated[Decimal, Field(gt=0, max_digits=24, decimal_places=12)]
+Condition = Annotated[str, Field(min_length=1, max_length=300)]
+
+
+class PlanTarget(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    price: Annotated[Price, Field(description="Take-profit price.")]
+    allocation_percent: Annotated[Decimal, Field(gt=0, le=100, decimal_places=4,
+                                                 description="Share of the quantity closed there, in percent.")]
+
+
+def prepare_trade_plan(
+    broker_account_id: Annotated[UUID, Field(description="Authorized broker-account UUID.")],
+    market_id: Annotated[UUID, Field(description="Canonical market UUID of a CFD, from list_markets.")],
+    direction: Annotated[Literal["LONG", "SHORT"], Field(description="Direction agreed with the trader.")],
+    entry_type: Annotated[Literal["MARKET", "LIMIT"], Field(description="Order type.")],
+    quantity: Annotated[Price, Field(description="Quantity in units of the base asset, not in lots.")],
+    stop_loss: Annotated[Price, Field(description="Stop-loss price. Trading OS calculates the planned risk from it.")],
+    stop_rationale: Annotated[str, Field(min_length=1, max_length=500, description="Why the stop is there.")],
+    take_profits: Annotated[list[PlanTarget], Field(min_length=1, max_length=5, description="Take-profit levels.")],
+    thesis: Annotated[str, Field(min_length=1, max_length=2000, description="Reason of the trade.")],
+    confirmation_conditions: Annotated[list[Condition], Field(min_length=1, max_length=10,
+                                                              description="What would confirm the idea.")],
+    invalidation_conditions: Annotated[list[Condition], Field(min_length=1, max_length=10,
+                                                              description="What would invalidate the idea.")],
+    idempotency_key: Annotated[str, Field(min_length=1, max_length=200,
+                                          description="Stable key. Reuse it only to retry the same request.")],
+    entry_price: Annotated[Price | None, Field(description="Required for LIMIT, forbidden for MARKET.")] = None,
+    management_rules: Annotated[list[Condition] | None, Field(max_length=10,
+                                                              description="Optional management rules.")] = None,
+) -> str:
+    """Create one proposed Trade Plan with the values the trader agreed to in the conversation.
+
+    Trading OS supplies the current price and the planned risk; there is no field for them. The plan is
+    marked as prepared by the agent, accepts nothing and places no order. Show the returned values to the
+    trader before calling decide_trade_plan. After a timeout, retry with the same idempotency_key.
+    """
+    payload = {
+        "brokerAccountId": str(broker_account_id),
+        "marketId": str(market_id),
+        "direction": direction,
+        "entryType": entry_type,
+        "entryPrice": None if entry_price is None else _number(entry_price),
+        "quantity": _number(quantity),
+        "stopLoss": _number(stop_loss),
+        "stopRationale": stop_rationale,
+        "takeProfits": [{"price": _number(target.price), "allocationPercent": _number(target.allocation_percent)}
+                        for target in take_profits],
+        "thesis": thesis,
+        "confirmationConditions": confirmation_conditions,
+        "invalidationConditions": invalidation_conditions,
+        "managementRules": management_rules or [],
+    }
+    try:
+        plan = json.loads(client_from_environment().post(
+            "/api/v1/agent/trade-plans/manual", payload, idempotency_key))
+    except GatewayClientError as error:
+        return json.dumps(error.as_dict())
+    return json.dumps({**plan, "planUrl": f"{web_url()}/trade-planning/plans/{plan['tradePlanId']}"
+                                          f"/versions/{plan['tradePlanVersion']}"})
+
+
+def _number(value: Decimal) -> str:
+    return format(value, "f")
