@@ -66,6 +66,10 @@ Four parts, each with its own pull request, in this order. Each one is useful al
 | `MAX_TOTAL_DRAWDOWN` | Perte totale | the starting balance |
 
 - Claude receives the reason of every refusal of its tools, and a next step that fits it. No code is invented.
+- Added on 2026-12-28 with the approval of the human engineer, for the Positions page:
+  - A cTrader account without an open position shows the time of the last synchronization and asks to check in
+    cTrader. It never says that no position is open now. A late synchronization is shown as a warning.
+  - An account linked to no broker account says so, instead of "temporarily unavailable".
 
 ### Part 3: One Form for Every Refusal
 
@@ -100,6 +104,8 @@ Part 2:
 - [ ] A reason without values keeps its code, and nothing is invented. Older evaluations are readable too.
 - [ ] No tool answers "Gateway request failed" when the service gave a reason.
 - [ ] A synchronization to repeat later is not described as a definitive refusal.
+- [ ] The Positions page gives the time of an old synchronization without a position, and warns when it is late.
+- [ ] An account linked to no broker account is not described as a temporary failure.
 
 Part 3:
 

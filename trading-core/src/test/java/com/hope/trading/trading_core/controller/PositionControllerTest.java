@@ -45,7 +45,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -147,16 +146,38 @@ class PositionControllerTest {
     @Test
     void anOldEmptySnapshotDoesNotProveThatNoPositionIsOpen() throws Exception {
         useCTraderAccount();
+        Instant observedAt = Instant.now().minusSeconds(1740);
         when(brokerAccountSnapshots.getLatestAccountSnapshot(brokerAccountId))
                 .thenReturn(cTraderSnapshot(brokerAccountId, Instant.now(), List.of(), List.of()))
-                .thenReturn(cTraderSnapshot(brokerAccountId, Instant.now().minusSeconds(360), List.of(), List.of()));
+                .thenReturn(cTraderSnapshot(brokerAccountId, observedAt, List.of(), List.of()))
+                .thenReturn(cTraderSnapshot(brokerAccountId, Instant.now().minusSeconds(2160), List.of(), List.of()));
 
         mvc.perform(get("/api/v1/accounts/{accountId}/positions", accountId).principal(authentication()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isEmpty());
         mvc.perform(get("/api/v1/accounts/{accountId}/positions", accountId).principal(authentication()))
                 .andExpect(status().isServiceUnavailable())
-                .andExpect(content().string("POSITION_SNAPSHOT_TOO_OLD"));
+                .andExpect(jsonPath("$.code").value("POSITION_SNAPSHOT_TOO_OLD"))
+                .andExpect(jsonPath("$.observedAt").value(observedAt.toString()))
+                .andExpect(jsonPath("$.late").value(false))
+                .andExpect(jsonPath("$.nextStep").value("RETRY_LATER"));
+        mvc.perform(get("/api/v1/accounts/{accountId}/positions", accountId).principal(authentication()))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.late").value(true))
+                .andExpect(jsonPath("$.nextStep").value("ACT_FIRST"));
+    }
+
+    @Test
+    void anAccountLinkedToNoBrokerAccountSaysThatWaitingChangesNothing() throws Exception {
+        account.setBrokerAccountId(null);
+        when(accountService.getAccountById(accountId, username)).thenReturn(account);
+
+        for (String path : List.of("/positions", "/positions/900/intelligence")) {
+            mvc.perform(get("/api/v1/accounts/" + accountId + path).principal(authentication()))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("ACCOUNT_NOT_LINKED"))
+                    .andExpect(jsonPath("$.nextStep").value("ACT_FIRST"));
+        }
     }
 
     @Test

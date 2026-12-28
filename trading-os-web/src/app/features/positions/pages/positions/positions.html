@@ -73,6 +73,21 @@
       <section class="state-panel">Aucun compte sélectionné.</section>
     } @else if (vm.positions.length === 0 && vm.positionsError) {
       <section class="state-panel error">{{ vm.positionsError }}</section>
+    } @else if (vm.lastEmpty; as last) {
+      <section
+        class="state-panel"
+        [class]="last.lateReason ? 'warning' : 'empty'"
+        data-testid="last-empty-snapshot"
+      >
+        <p>
+          Aucune position ouverte à {{ last.observedAt | date: observedFormat(last.observedAt) }},
+          lors de la dernière synchronisation.
+        </p>
+        @if (last.lateReason) {
+          <p>{{ last.lateReason }}</p>
+        }
+        <p>Une position ouverte depuis n'apparaît pas ici : vérifiez dans cTrader.</p>
+      </section>
     } @else if (vm.positions.length === 0) {
       <section class="state-panel empty">Aucune position ouverte.</section>
     } @else {

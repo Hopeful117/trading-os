@@ -50,6 +50,13 @@ interface ClosedTradesState {
   error: boolean;
 }
 
+/** No position was open at the last synchronization, which is too old to say so for now. */
+interface LastEmptySnapshot {
+  observedAt: string;
+  /** Why the information is late, when a newer synchronization should already exist. */
+  lateReason: string | null;
+}
+
 interface PositionCloseState {
   accountId: string | null;
   positionId: string;
@@ -72,6 +79,7 @@ interface PositionsViewModel {
   positions: OpenPositionDashboardView[];
   positionsLoading: boolean;
   positionsError: string | null;
+  lastEmpty: LastEmptySnapshot | null;
   closeStates: Map<string, PositionCloseState>;
   closeResults: PositionCloseState[];
 }
@@ -133,6 +141,7 @@ export class Positions {
           positions: [] as OpenPositionDashboardView[],
           positionsLoading: false,
           positionsError: null,
+          lastEmpty: null,
           closeStates: new Map(),
           closeResults: this.closeResultStates(selectedAccountId),
         });
@@ -150,22 +159,26 @@ export class Positions {
                 positions,
                 positionsLoading: false,
                 positionsError: null,
+                lastEmpty: null,
                 closeStates: this.closeStates,
                 closeResults: this.closeResultStates(selectedAccountId),
               };
             }),
-            catchError((error: unknown) =>
-              of({
+            catchError((error: unknown) => {
+              const lastEmpty = this.lastEmptySnapshot(error);
+              if (lastEmpty) this.lastPositionsByAccount.delete(selectedAccountId);
+              return of({
                 accountsState,
                 selectedAccountId,
                 accountSelectionError,
                 positions: this.lastPositionsByAccount.get(selectedAccountId) ?? [],
                 positionsLoading: false,
-                positionsError: this.positionsErrorMessage(error),
+                positionsError: lastEmpty ? null : this.positionsErrorMessage(error),
+                lastEmpty,
                 closeStates: this.closeStates,
                 closeResults: this.closeResultStates(selectedAccountId),
-              }),
-            ),
+              });
+            }),
           ),
         ),
         startWith({
@@ -175,6 +188,7 @@ export class Positions {
           positions: [] as OpenPositionDashboardView[],
           positionsLoading: true,
           positionsError: null,
+          lastEmpty: null,
           closeStates: new Map(),
           closeResults: this.closeResultStates(selectedAccountId),
         }),
@@ -321,9 +335,25 @@ export class Positions {
   }
 
   private positionsErrorMessage(error: unknown): string {
-    return error instanceof HttpErrorResponse && error.error === 'POSITION_SNAPSHOT_TOO_OLD'
-      ? 'La dernière synchronisation est trop ancienne pour confirmer qu’aucune position n’est ouverte. Synchronisez le compte ou vérifiez dans cTrader.'
-      : 'Les données des positions sont temporairement indisponibles.';
+    return (
+      serviceRefusal(error)?.detail ??
+      'Les données des positions sont temporairement indisponibles.'
+    );
+  }
+
+  private lastEmptySnapshot(error: unknown): LastEmptySnapshot | null {
+    const refusal = serviceRefusal(error);
+    const body = error instanceof HttpErrorResponse ? error.error : null;
+    if (refusal?.code !== 'POSITION_SNAPSHOT_TOO_OLD' || Number.isNaN(Date.parse(body.observedAt)))
+      return null;
+    return { observedAt: body.observedAt, lateReason: body.late ? refusal.detail : null };
+  }
+
+  /** The time alone is only clear for today. */
+  observedFormat(observedAt: string): string {
+    return new Date(observedAt).toDateString() === new Date().toDateString()
+      ? 'HH:mm'
+      : "HH:mm 'le' dd/MM/yyyy";
   }
 
   /** cTrader positions come from the last synchronization and are closed in cTrader. */

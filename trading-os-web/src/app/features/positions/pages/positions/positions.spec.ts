@@ -200,14 +200,62 @@ describe('Positions', () => {
     expect(text()).not.toContain('Kraken');
   });
 
-  it('does not claim that no position is open when the last synchronization is too old', async () => {
+  describe('last synchronization without a position, too old to prove that none is open now', () => {
+    const observed = (observedAt: Date, late: boolean) =>
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 503,
+            error: {
+              code: 'POSITION_SNAPSHOT_TOO_OLD',
+              detail: 'La synchronisation automatique du compte est arrêtée ou en retard.',
+              nextStep: late ? 'ACT_FIRST' : 'RETRY_LATER',
+              observedAt: observedAt.toISOString(),
+              late,
+            },
+          }),
+      );
+    const panel = () =>
+      fixture.nativeElement.querySelector('[data-testid="last-empty-snapshot"]') as HTMLElement;
+
+    it('gives the time of the synchronization and asks to check in cTrader', async () => {
+      const now = new Date();
+      positionService.getPositions.mockReturnValue(observed(now, false));
+      await create();
+
+      const time = [now.getHours(), now.getMinutes()].map((n) => String(n).padStart(2, '0'));
+      expect(panel().textContent).toContain(`Aucune position ouverte à ${time.join(':')},`);
+      expect(panel().textContent).toContain('vérifiez dans cTrader');
+      expect(panel().textContent).not.toContain('retard');
+      expect(panel().classList).toContain('empty');
+      expect(text()).not.toContain('temporairement indisponibles');
+    });
+
+    it('warns with the date when the automatic synchronization is late', async () => {
+      positionService.getPositions.mockReturnValue(observed(new Date(2026, 0, 5, 9, 7), true));
+      await create();
+
+      expect(panel().textContent).toContain('09:07 le 05/01/2026');
+      expect(panel().textContent).toContain('en retard');
+      expect(panel().classList).toContain('warning');
+    });
+  });
+
+  it('says that an account is linked to no broker account', async () => {
+    const detail = 'Ce compte n’est relié à aucun compte broker.';
     positionService.getPositions.mockReturnValue(
-      throwError(() => new HttpErrorResponse({ status: 503, error: 'POSITION_SNAPSHOT_TOO_OLD' })),
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 409,
+            error: { code: 'ACCOUNT_NOT_LINKED', detail, nextStep: 'ACT_FIRST' },
+          }),
+      ),
     );
     await create();
 
-    expect(text()).toContain('La dernière synchronisation est trop ancienne');
-    expect(text()).not.toContain('Aucune position ouverte');
+    expect(text()).toContain(detail);
+    expect(text()).not.toContain('temporairement');
   });
 
   it('displays PnL with correct classes', async () => {
