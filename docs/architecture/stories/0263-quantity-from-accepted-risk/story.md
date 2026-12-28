@@ -1,6 +1,6 @@
 # Story 0263: Calculate the Quantity From the Accepted Risk
 
-**Status:** Approved by the human engineer on 2026-12-28 with ADR-106. Developed, waiting for review and for the trial
+**Status:** Completed on 2026-12-28 after the trial on "FTMO Free Trial 100K"
 **Primary modules:** `trading-core`, `mcp-adapter`
 **Baseline:** `main` at `5b803ee3`
 
@@ -65,16 +65,16 @@ quantity. Approving this Story also approves a new `ADR-106`, limited to this:
 
 ## Acceptance Criteria
 
-- [ ] With an amount and no quantity, the plan contains the largest allowed quantity whose planned risk
+- [x] With an amount and no quantity, the plan contains the largest allowed quantity whose planned risk
       does not exceed the amount.
-- [ ] A request with both values, or with neither, is refused and creates nothing.
-- [ ] An amount too small for the market minimum is refused with the smallest possible risk.
-- [ ] An amount that breaks a position limit of the account is refused with the name of the limit and the
+- [x] A request with both values, or with neither, is refused and creates nothing.
+- [x] An amount too small for the market minimum is refused with the smallest possible risk.
+- [x] An amount that breaks a position limit of the account is refused with the name of the limit and the
       largest quantity allowed.
-- [ ] Without reliable equity or without the account limits, the request is refused, not guessed.
-- [ ] The calculation is correct when the quote currency differs from the account currency.
-- [ ] A request with a quantity behaves as in Story 0262.
-- [ ] No decision, risk evaluation or order is started.
+- [x] Without reliable equity or without the account limits, the request is refused, not guessed.
+- [x] The calculation is correct when the quote currency differs from the account currency.
+- [x] A request with a quantity behaves as in Story 0262.
+- [x] No decision, risk evaluation or order is started.
 
 ## Constraints
 
@@ -118,3 +118,20 @@ quantity. Approving this Story also approves a new `ADR-106`, limited to this:
 - Trading Core and MCP Adapter tests, `git diff --check`.
 - With execution disabled, on "FTMO Free Trial 100K": one plan created from an amount, one amount too
   small, and one amount above the exposure limit.
+
+## Trial Results
+
+Done on 2026-12-28 on "FTMO Free Trial 100K" with EUR/USD, LONG at market, price 1.06664, stop at 1.0637,
+execution disabled.
+
+| Amount | Result | Quantity | Risk at the stop |
+|---|---|---|---|
+| 200 USD | Plan `6f82ef40-932d-3874-a7de-21a8921ecf28`, accepted in the form | 68,000 | 199.92 USD |
+| 1 USD | Refused with `RISK_AMOUNT_TOO_SMALL` | smallest: 1,000 | 2.94 USD |
+| 800 USD | Refused with `RISK_AMOUNT_ABOVE_MAX_EXPOSURE` | largest: 187,000 | 549.78 USD |
+
+- The official evaluation approved the plan: position risk 0.2%, value 72.5% of the equity, no warning.
+- The two refused requests left no record. No execution intent or authorization was created.
+- Covered by automated tests only: both values or neither, position-risk limit, currency conversion,
+  unreliable or old account facts, and repeated request.
+- A session opened before the installation keeps the old tool, without the amount. A new session is needed.
