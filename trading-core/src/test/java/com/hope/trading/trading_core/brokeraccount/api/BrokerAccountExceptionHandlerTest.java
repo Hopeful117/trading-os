@@ -35,7 +35,9 @@ class BrokerAccountExceptionHandlerTest {
         assertThat(response.getStatusCode().value()).isEqualTo(409);
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().getProperties())
-                .containsEntry("code", "BROKER_SNAPSHOT_DEFERRED");
+                .containsEntry("code", "BROKER_SNAPSHOT_DEFERRED")
+                .containsEntry("nextStep", "RETRY_LATER");
+        assertThat(response.getBody().getDetail()).contains("Réessayez dans deux minutes");
     }
 
     @Test

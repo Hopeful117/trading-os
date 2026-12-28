@@ -2,10 +2,11 @@ package com.hope.trading.trading_core.execution.api;
 
 import com.hope.trading.trading_core.api.NextStep;
 import com.hope.trading.trading_core.execution.domain.exception.*;
+import com.hope.trading.trading_core.executionauthorization.ExecutionAuthorizationController;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 
-@RestControllerAdvice(assignableTypes=ExecutionController.class)
+@RestControllerAdvice(assignableTypes={ExecutionController.class, ExecutionAuthorizationController.class})
 public class ExecutionExceptionHandler {
     @ExceptionHandler(ExecutionNotFoundException.class)
     ResponseEntity<ProblemDetail> notFound(RuntimeException e){

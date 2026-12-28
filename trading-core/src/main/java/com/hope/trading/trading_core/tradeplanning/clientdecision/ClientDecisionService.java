@@ -8,6 +8,7 @@ import com.hope.trading.trading_core.agent.model.AgentPermission;
 import com.hope.trading.trading_core.agent.model.AgentResourceType;
 import com.hope.trading.trading_core.agent.operation.application.AgentOperationException;
 import com.hope.trading.trading_core.agent.repository.AgentIdentityRepository;
+import com.hope.trading.trading_core.api.NextStep;
 import com.hope.trading.trading_core.broker.synchronization.AccountFactsRefreshService;
 import com.hope.trading.trading_core.broker.synchronization.BrokerRefusal;
 import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountRepository;
@@ -144,7 +145,10 @@ public class ClientDecisionService {
             boolean refused = refusal.status() >= 400 && refusal.status() < 500;
             form.notRecorded(refused);
             forms.save(form);
-            throw refused ? failure(409, "TRADE_PLAN_DECISION_REFUSED") : failure(503, "DECISION_OUTCOME_UNKNOWN");
+            if (!refused) throw failure(503, "DECISION_OUTCOME_UNKNOWN");
+            throw refusal.details().get("downstreamReason") instanceof String reason
+                    ? new AgentOperationException(409, "TRADE_PLAN_DECISION_REFUSED", reason)
+                    : failure(409, "TRADE_PLAN_DECISION_REFUSED");
         }
         form.recorded(decided.version(), clock.instant());
         forms.save(form);
@@ -158,21 +162,35 @@ public class ClientDecisionService {
             refresh.refreshIfOld(accountId, ownerId, username);
             RiskEvaluationModels.Response response = risk.evaluate(new RiskEvaluationModels.Command(ownerId,
                     plan.id(), plan.version(), accountId, "client-decision:" + formId, clock.instant()));
-            return new Risk(true, response.approved(), reasons(response.reasons()), reasons(response.warnings()), null);
+            return new Risk(true, response.approved(), reasons(response.reasons()), reasons(response.warnings()),
+                    null, null, null);
         } catch (RuntimeException failure) {
             log.warn("client_decision_risk_not_evaluated formId={} type={}", formId, failure.getClass().getSimpleName());
-            return new Risk(false, false, List.of(), List.of(), codeOf(failure));
+            return notEvaluated(failure);
         }
     }
 
-    private static String codeOf(RuntimeException failure) {
-        if (failure instanceof RiskEvaluationException evaluation) return evaluation.code();
-        if (failure instanceof FeignException.Conflict) return BrokerRefusal.codeOf(failure);
-        return "RISK_EVALUATION_UNAVAILABLE";
+    private static Risk notEvaluated(RuntimeException failure) {
+        if (failure instanceof RiskEvaluationException evaluation) {
+            return notEvaluated(evaluation.code(), evaluation.getMessage(),
+                    evaluation.status() >= 500 ? NextStep.RETRY_LATER : NextStep.ACT_FIRST);
+        }
+        if (failure instanceof FeignException.Conflict) {
+            String code = BrokerRefusal.codeOf(failure);
+            return notEvaluated(code, BrokerRefusal.sentence(code), BrokerRefusal.nextStep(code));
+        }
+        return notEvaluated("RISK_EVALUATION_UNAVAILABLE",
+                "Le contrôle du risque n’a pas pu être fait. Réessayez dans quelques minutes depuis la page du plan.",
+                NextStep.RETRY_LATER);
+    }
+
+    private static Risk notEvaluated(String code, String detail, NextStep nextStep) {
+        return new Risk(false, false, List.of(), List.of(), code, detail, nextStep);
     }
 
     private static List<Reason> reasons(List<RiskEvaluationModels.Reason> values) {
-        return values.stream().map(value -> new Reason(value.code(), value.message())).toList();
+        return values.stream().map(value -> new Reason(value.code(), value.message(), value.detail(),
+                value.metrics())).toList();
     }
 
     private UUID authorize(AgentPrincipal agent, UUID brokerAccountId, String correlationId) {

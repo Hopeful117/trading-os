@@ -1,6 +1,6 @@
 # Story 0267: Errors the Trader Can Understand and Act On
 
-**Status:** Approved by the human engineer on 2026-12-28, starting with part 1. Part 1 developed, waiting for review
+**Status:** Approved by the human engineer on 2026-12-28. Part 1 merged (PR 336). Part 2 developed, waiting for review
 **Primary modules:** `trading-core`, `broker-service`, `mcp-adapter`, `trading-os-web`
 **Also changed:** `market-intelligence` and `market-data`, for the format of their refusals only
 **Baseline:** `main` at `5ce5e0ca`

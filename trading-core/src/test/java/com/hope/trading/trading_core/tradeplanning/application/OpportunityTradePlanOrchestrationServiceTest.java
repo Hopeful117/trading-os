@@ -12,6 +12,8 @@ import feign.Request;
 import feign.Response;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -208,15 +210,16 @@ class OpportunityTradePlanOrchestrationServiceTest {
                         .isEqualTo("PROFILE_CURRENCY_MISMATCH"));
     }
 
-    @Test
-    void marketIntelligenceRejectionPropagatesUpstreamStatus() {
+    @ParameterizedTest
+    @ValueSource(strings = {"message", "error"})
+    void marketIntelligenceRejectionPropagatesUpstreamStatus(String field) {
         var request = Request.create(Request.HttpMethod.POST, "http://market-intelligence", Map.of(),
                 null, StandardCharsets.UTF_8, null);
         FeignException rejection = FeignException.errorStatus("POST", Response.builder()
                 .status(422)
                 .reason("Unprocessable Entity")
                 .request(request)
-                .body("{\"message\":\"MARKET_THESIS_PREPARATION_BLOCKED_NO_TRADE\"}", StandardCharsets.UTF_8)
+                .body("{\"" + field + "\":\"MARKET_THESIS_PREPARATION_BLOCKED_NO_TRADE\"}", StandardCharsets.UTF_8)
                 .build());
         when(marketIntelligence.generateFromOpportunity(any(), any(), any()))
                 .thenThrow(rejection);

@@ -22,7 +22,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class OpportunityTradePlanOrchestrationService {
     private static final Pattern DOWNSTREAM_MESSAGE =
-            Pattern.compile("\\\"message\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"");
+            Pattern.compile("\\\"(?:message|error)\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"");
     private final AccountRepository accounts;
     private final TradePlanningProfileService profiles;
     private final MarketIntelligenceTradePlanningClient marketIntelligence;

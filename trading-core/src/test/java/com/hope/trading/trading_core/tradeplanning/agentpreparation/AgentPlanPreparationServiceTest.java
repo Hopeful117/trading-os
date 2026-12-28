@@ -304,7 +304,7 @@ class AgentPlanPreparationServiceTest {
         assertThat(detailOf(risking("800"), "RISK_AMOUNT_ABOVE_MAX_POSITION_RISK"))
                 .contains("128000 ", "499.20 USD");
         limits("500", "900");
-        assertThat(detailOf(risking("800"), "RISK_AMOUNT_ABOVE_MAX_EXPOSURE")).contains("no quantity");
+        assertThat(detailOf(risking("800"), "RISK_AMOUNT_ABOVE_MAX_EXPOSURE")).contains("aucune quantité");
         assertThat(stored).isEmpty();
     }
 

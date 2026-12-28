@@ -1,9 +1,12 @@
 package com.hope.trading.trading_core.tradeplanning.clientdecision;
 
+import com.hope.trading.trading_core.api.NextStep;
 import com.hope.trading.trading_core.tradeplanning.clientdecision.ClientDecisionEntity.Decision;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public final class ClientDecisionDtos {
@@ -31,12 +34,13 @@ public final class ClientDecisionDtos {
     public record Result(Decision decision, UUID tradePlanId, long tradePlanVersion, Risk risk) {
     }
 
-    /** {@code failure} is set when the plan is accepted but its risk could not be evaluated. */
+    /** The failure fields are set when the plan is accepted but its risk could not be evaluated. */
     public record Risk(boolean evaluated, boolean approved, List<Reason> reasons, List<Reason> warnings,
-                       String failure) {
+                       String failure, String failureDetail, NextStep failureNextStep) {
     }
 
-    public record Reason(String code, String message) {
+    /** {@code detail} is the sentence for the trader; {@code metrics} are the values of the evaluation. */
+    public record Reason(String code, String message, String detail, Map<String, BigDecimal> metrics) {
     }
 
     /** What the web interface shows about a decision taken in an agent's client. */

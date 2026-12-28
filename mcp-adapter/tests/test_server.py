@@ -436,6 +436,7 @@ def test_authorized_position_read_returns_structured_sanitized_error(fake_client
             "status": 503,
             "correlationId": "corr-123",
             "retryable": True,
+            "nextStep": None,
             "nextAction": "Retry after the broker service is reachable.",
         }
     }
@@ -469,9 +470,7 @@ async def test_active_scan_http_ownership_denial_is_sanitized(monkeypatch, statu
     assert result.is_error is False
     diagnostics = json.loads(result.content[0].text)
     assert diagnostics["error"]["status"] == status_code
-    assert diagnostics["error"]["code"] in {
-        "PERMISSION_DENIED", "ACCOUNT_ACCESS_DENIED", "UPSTREAM_UNAVAILABLE"
-    }
+    assert diagnostics["error"]["code"] in {"PERMISSION_DENIED", "UPSTREAM_UNAVAILABLE"}
     assert "private" not in result.content[0].text
     assert "must not escape" not in result.content[0].text
 
@@ -519,3 +518,28 @@ async def test_server_starts_over_stdio():
         "execute_approved_agent_operation",
             "decide_trade_plan",
     }
+
+
+@pytest.mark.parametrize("status, next_step", [
+    (None, "RETRY_LATER"), (200, None), (408, None), (409, None), (500, None), (503, "RETRY_LATER"),
+])
+def test_a_lost_order_answer_is_never_offered_again_before_a_check(fake_client, status, next_step):
+    fake_client.error = GatewayClientError("lost", code="X", status=status, retryable=True, next_step=next_step)
+
+    error = json.loads(server.execute_human_authorized_trade(
+        "00000000-0000-0000-0000-000000000005", "key"))["error"]
+
+    assert error["nextStep"] == "CHECK_OUTCOME"
+    assert error["retryable"] is False
+    assert "inconnu" in error["message"]
+
+
+def test_a_clear_order_refusal_keeps_its_reason(fake_client):
+    fake_client.error = GatewayClientError("Le marché est fermé.", code="MARKET_CLOSED", status=409,
+                                           retryable=True, next_step="RETRY_LATER")
+
+    error = json.loads(server.execute_human_authorized_trade(
+        "00000000-0000-0000-0000-000000000005", "key"))["error"]
+
+    assert error["message"] == "Le marché est fermé."
+    assert error["nextStep"] == "RETRY_LATER"

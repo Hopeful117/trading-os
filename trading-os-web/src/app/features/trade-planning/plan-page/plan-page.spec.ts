@@ -261,6 +261,19 @@ describe('PlanPage', () => {
       expect(element('execute-button')).toBeNull();
     });
 
+    it('shows the sentence of the service with the measured value and the limit', () => {
+      const detail = 'Valeur totale des positions : 213,5 % du capital, limite 200 %';
+      open(
+        of({
+          ...fakeRiskDecision('REJECTED'),
+          reasons: [{ code: 'MAX_EXPOSURE', message: 'maximum-exposure', detail }],
+        }),
+      );
+
+      expect(element('stored-risk').textContent).toContain(detail);
+      expect(element('stored-risk').textContent).not.toContain('maximum-exposure');
+    });
+
     it('keeps the page usable without a result or when it cannot be read', () => {
       for (const risk$ of [of(null), throwError(() => new Error('down'))]) {
         TestBed.resetTestingModule();

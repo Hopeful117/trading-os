@@ -14,18 +14,31 @@ from urllib.parse import urlparse
 import httpx
 
 
+# What to do for each next step a service gives (ADR-108).
+NEXT_ACTIONS = {
+    "CORRECT_REQUEST": "Tell the trader the reason. The request must change before it is sent again.",
+    "RETRY_LATER": "Tell the trader the reason. The same request can be sent again later, not immediately.",
+    "ACT_FIRST": "Tell the trader the reason. Something else must be done first: do not repeat this request.",
+    "CHECK_OUTCOME": "The outcome is not certain. Check it before anything else and do not repeat this request.",
+}
+UNKNOWN_NEXT_ACTION = "Tell the trader the reason. Trading OS gave no next step: do not repeat this request."
+
+
 class GatewayClientError(RuntimeError):
     """Sanitized, structured error exposed to the MCP tool boundary."""
 
     def __init__(self, message: str, *, code: str = "INTERNAL_ERROR", status: int | None = None,
                  correlation_id: str | None = None, retryable: bool = False,
-                 next_action: str = "Inspect the error and retry only when advised."):
+                 next_action: str = "Inspect the error and retry only when advised.",
+                 next_step: str | None = None, reasons: dict[str, Any] | None = None):
         super().__init__(message)
         self.code = code
         self.status = status
         self.correlation_id = correlation_id
         self.retryable = retryable
         self.next_action = next_action
+        self.next_step = next_step
+        self.reasons = reasons or {}
 
     def as_dict(self) -> dict[str, object]:
         return {
@@ -35,7 +48,9 @@ class GatewayClientError(RuntimeError):
                 "status": self.status,
                 "correlationId": self.correlation_id,
                 "retryable": self.retryable,
+                "nextStep": self.next_step,
                 "nextAction": self.next_action,
+                **self.reasons,
             }
         }
 
@@ -198,16 +213,17 @@ class TradingOsClient:
             except GatewayClientError:
                 raise
             except httpx.TimeoutException as error:
-                raise GatewayClientError("Gateway request timed out", code="UPSTREAM_UNAVAILABLE",
-                                         correlation_id=correlation_id, retryable=True,
-                                         next_action="Retry after the Gateway is reachable.") from error
+                raise self._no_answer("Trading OS n'a pas répondu à temps.", correlation_id) from error
             except httpx.RequestError as error:
-                raise GatewayClientError("Gateway is unavailable", code="UPSTREAM_UNAVAILABLE",
-                                         correlation_id=correlation_id, retryable=True,
-                                         next_action="Retry after the Gateway is reachable.") from error
+                raise self._no_answer("Trading OS est injoignable.", correlation_id) from error
         raise GatewayClientError("Agent access token expired", code="TOKEN_EXPIRED", status=401,
                                  correlation_id=correlation_id, retryable=False,
                                  next_action="Reconnect only if the underlying agent credential is invalid or revoked.")
+
+    @staticmethod
+    def _no_answer(message: str, correlation_id: str) -> GatewayClientError:
+        return GatewayClientError(message, code="UPSTREAM_UNAVAILABLE", correlation_id=correlation_id,
+                                  retryable=True, next_step="RETRY_LATER", next_action=NEXT_ACTIONS["RETRY_LATER"])
 
     def _read_body(self, response: httpx.Response, limit_message: str) -> bytearray:
         body = bytearray()
@@ -222,16 +238,6 @@ class TradingOsClient:
 
     def _http_error(self, response: httpx.Response, body: bytearray,
                     correlation_id: str) -> GatewayClientError:
-        safe_code = {
-            400: "INVALID_REQUEST",
-            401: "AUTHENTICATION_FAILED",
-            403: "PERMISSION_DENIED",
-            404: "ACCOUNT_ACCESS_DENIED",
-            409: "ACCOUNT_FACTS_INCOMPLETE",
-            502: "UPSTREAM_UNAVAILABLE",
-            503: "UPSTREAM_UNAVAILABLE",
-            504: "UPSTREAM_UNAVAILABLE",
-        }.get(response.status_code, "INTERNAL_ERROR")
         details: dict[str, Any] = {}
         try:
             parsed = json.loads(bytes(body).decode(response.encoding or "utf-8"))
@@ -239,13 +245,53 @@ class TradingOsClient:
                 details = parsed
         except (UnicodeDecodeError, json.JSONDecodeError):
             pass
-        code = details.get("code") if isinstance(details.get("code"), str) else safe_code
-        message = details.get("detail") if isinstance(details.get("detail"), str) else "Gateway request failed"
+        status = response.status_code
+        # Without a code from the service, the error names the HTTP status and nothing more.
+        code = _text(details.get("code")) or f"HTTP_{status}"
+        message = _reason_text(details, response.reason_phrase) or (
+            f"Trading OS a refusé la demande sans donner de raison (HTTP {status})." if status < 500
+            else f"Un service de Trading OS a échoué sans donner de raison (HTTP {status}).")
+        next_step = details.get("nextStep")
+        if next_step not in NEXT_ACTIONS:
+            next_step = "RETRY_LATER" if status in {502, 503, 504} else None
         response_correlation = response.headers.get("X-Correlation-ID") or response.headers.get("X-Request-ID")
-        return GatewayClientError(message, code=code, status=response.status_code,
-                                   correlation_id=response_correlation or correlation_id,
-                                   retryable=response.status_code in {502, 503, 504},
-                                   next_action="Retry only when the error is marked retryable.")
+        return GatewayClientError(message, code=code, status=status,
+                                  correlation_id=response_correlation or correlation_id,
+                                  retryable=next_step == "RETRY_LATER", next_step=next_step,
+                                  next_action=NEXT_ACTIONS.get(next_step, UNKNOWN_NEXT_ACTION),
+                                  reasons=_reasons(details))
+
+
+def _text(value: object) -> str | None:
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def _reason_text(details: dict[str, Any], status_name: str) -> str | None:
+    """The reason of the service. The services use three names for it until all of them follow ADR-108."""
+    for field in ("detail", "message", "error"):
+        text = _text(details.get(field))
+        # "Not Found" and the like repeat the status. They are not a reason.
+        if text is not None and text != status_name:
+            return text
+    return None
+
+
+def _reasons(details: dict[str, Any]) -> dict[str, Any]:
+    """The refused or missing points a service lists, limited to the fields meant for the trader."""
+    kept: dict[str, Any] = {}
+    for field in ("reasons", "warnings"):
+        values = details.get(field)
+        if not isinstance(values, list):
+            continue
+        items = [value if isinstance(value, str) else
+                 {key: value[key] for key in ("code", "message", "detail", "metrics") if value.get(key)}
+                 for value in values if isinstance(value, (str, dict))]
+        if items:
+            kept[field] = items
+    downstream = _text(details.get("downstreamReason"))
+    if downstream is not None:
+        kept["downstreamReason"] = downstream
+    return kept
 
 
 _cached_client: TradingOsClient | None = None

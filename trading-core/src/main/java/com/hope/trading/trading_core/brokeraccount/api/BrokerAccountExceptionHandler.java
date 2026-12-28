@@ -48,12 +48,10 @@ public class BrokerAccountExceptionHandler {
     @ExceptionHandler(FeignException.Conflict.class)
     ResponseEntity<ProblemDetail> snapshotDeferred(FeignException.Conflict exception) {
         String code = BrokerRefusal.codeOf(exception);
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, switch (code) {
-            case BrokerRefusal.SNAPSHOT_DEFERRED -> "Broker account snapshot is temporarily unavailable";
-            case BrokerRefusal.AUTHORIZATION_REQUIRED -> "The broker account must be connected again";
-            default -> "Broker provider rejected the request";
-        });
+        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                BrokerRefusal.sentence(code));
         detail.setProperty("code", code);
+        detail.setProperty("nextStep", BrokerRefusal.nextStep(code).name());
         return ResponseEntity.status(HttpStatus.CONFLICT).body(detail);
     }
 }

@@ -75,6 +75,8 @@ export interface RiskReason {
   ruleVersion: string | null;
   severity: string;
   message: string;
+  /** The sentence of the service with the measured value and the limit, when it has them. */
+  detail?: string | null;
   metrics?: Record<string, number>;
 }
 
