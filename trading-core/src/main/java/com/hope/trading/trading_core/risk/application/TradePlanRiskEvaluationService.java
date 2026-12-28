@@ -56,6 +56,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
@@ -160,6 +161,13 @@ public class TradePlanRiskEvaluationService {
         Response response = transactions.execute(status -> evaluateOfficial(command, true));
         if (response == null) throw new IllegalStateException("Risk preflight transaction returned no result");
         return response;
+    }
+
+    /** Reads the last official result of this plan version. It evaluates nothing. */
+    @Transactional(readOnly = true)
+    public Optional<Response> latest(UUID actorId, UUID tradePlanId, long tradePlanVersion) {
+        return persistence.latestEvaluation(actorId, tradePlanId, tradePlanVersion)
+                .map(RiskPersistence.StoredEvaluation::response);
     }
 
     public boolean hasRejectedPreflight(UUID actorId, UUID tradePlanId, long tradePlanVersion, UUID accountId) {

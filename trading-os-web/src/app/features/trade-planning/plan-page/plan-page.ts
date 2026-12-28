@@ -84,7 +84,7 @@ export type PlanView =
       ticker$?: Observable<TickerEvent>;
     }
   | { status: 'deciding' }
-  | { status: 'accepted'; plan: TradePlanResponse }
+  | { status: 'accepted'; plan: TradePlanResponse; storedRisk?: RiskDecisionResponse | null }
   | { status: 'refreshingAccount' }
   | { status: 'evaluatingRisk' }
   | { status: 'rejected'; plan: TradePlanResponse }
@@ -778,6 +778,13 @@ export class PlanPage implements OnDestroy {
     if (plan.status === 'EXECUTED') return this.loadExecutedPlanView(plan);
     if (plan.status === 'PROPOSED' || plan.status === 'DRAFT') {
       return this.loadProposalView(plan, marketId);
+    }
+    if (plan.status === 'ACCEPTED') {
+      // Only informs the trader: a new evaluation is still needed before an order.
+      return this.tradePlanService.getLatestRiskEvaluation(plan.id, plan.version).pipe(
+        catchError(() => of(null)),
+        map((storedRisk): PlanView => ({ status: 'accepted', plan, storedRisk })),
+      );
     }
     if (plan.status !== 'READY_TO_EXECUTE') return of(this.toViewForPlan(plan));
 

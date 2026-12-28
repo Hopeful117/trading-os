@@ -10,6 +10,7 @@ import com.hope.trading.trading_core.brokeraccount.domain.ExecutionMode;
 import com.hope.trading.trading_core.helper.Role;
 import com.hope.trading.trading_core.model.User;
 import com.hope.trading.trading_core.repository.UserRepository;
+import com.hope.trading.trading_core.risk.application.RiskEvaluationModels.Response;
 import com.hope.trading.trading_core.risk.application.RiskProfileCatalogService;
 import com.hope.trading.trading_core.risk.application.RiskProfileValidator;
 import java.math.BigDecimal;
@@ -89,6 +90,35 @@ class RiskPersistenceTest {
                 Integer.class, user, "monitoring-key")).isEqualTo(1);
         assertThat(jdbc.queryForObject("select count(*) from risk_evaluation where actor_id=? and idempotency_key like ?",
                 Integer.class, user, "challenge:challenge-1:account:%:evaluation:%")).isEqualTo(1);
+    }
+
+    @Test
+    void latestEvaluationIsTheLastOfficialOneOfThatOwnerAndPlanVersion() {
+        UUID user = UUID.randomUUID();
+        UUID account = UUID.randomUUID();
+        UUID plan = UUID.randomUUID();
+        jdbc.update("insert into users(user_id,username,password,email,role) values(?,?,?,?,?)",
+                user, "latest-risk", "x", "latest-risk@test.local", "ROLE_USER");
+        jdbc.update("insert into accounts(account_id,name,base_currency,peak_equity,equity,user_id) values(?,?,?,?,?,?)",
+                account, "latest", "USD", 0, 0, user);
+        Instant first = Instant.parse("2026-12-28T12:00:00Z");
+        evaluated(user, account, plan, 2, first, "PRE_TRADE");
+        UUID last = evaluated(user, account, plan, 2, first.plusSeconds(60), "PRE_TRADE");
+        evaluated(user, account, plan, 2, first.plusSeconds(120), "PREFLIGHT");
+        evaluated(user, account, plan, 3, first.plusSeconds(180), "PRE_TRADE");
+
+        assertThat(persistence.latestEvaluation(user, plan, 2)).get()
+                .extracting(stored -> stored.response().evaluationId()).isEqualTo(last);
+        assertThat(persistence.latestEvaluation(user, plan, 1)).isEmpty();
+        assertThat(persistence.latestEvaluation(UUID.randomUUID(), plan, 2)).isEmpty();
+    }
+
+    private UUID evaluated(UUID user, UUID account, UUID plan, long version, Instant at, String mode) {
+        UUID id = UUID.randomUUID();
+        persistence.evaluation(id, user, id.toString(), plan, version, account, at, "COMPLETED", "APPROVED", null,
+                java.util.Map.of(), new Response(id, plan, version, account, "COMPLETED", "APPROVED", true,
+                        List.of(), List.of(), java.util.Map.of(), at, null), mode);
+        return id;
     }
 
     @Test
