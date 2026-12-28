@@ -156,6 +156,13 @@
               </div>
             </div>
 
+            @if (position.contractIssue) {
+              <p class="contract-issue" role="status" data-testid="position-contract-issue">
+                Marché non identifié : {{ contractIssueLabel(position.contractIssue) }}. Le calcul
+                du risque est refusé pour ce compte jusqu'à une synchronisation qui l'identifie.
+              </p>
+            }
+
             <div class="position-details">
               <div class="detail">
                 <span class="detail-label">Exposition</span>

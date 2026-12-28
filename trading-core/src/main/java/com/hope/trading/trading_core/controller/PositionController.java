@@ -188,7 +188,19 @@ public class PositionController {
     private List<OpenPositionDashboardView> cTraderPositions(Account account, BrokerAccountSnapshotV2Dto snapshot) {
         BigDecimal equity = snapshot.account() == null ? null : snapshot.account().equity();
         return positionQueryService.findCTraderPositions(account.getAccountId(),
-                brokerMapper.toPositionFacts(snapshot), equity, Instant.now(), account.getBaseCurrency());
+                        brokerMapper.toPositionFacts(snapshot), equity, Instant.now(), account.getBaseCurrency())
+                .stream()
+                .map(position -> withContractIssue(position, account))
+                .toList();
+    }
+
+    private OpenPositionDashboardView withContractIssue(OpenPositionDashboardView position, Account account) {
+        return account.getTrades().stream()
+                .filter(trade -> trade.getContractIssue() != null
+                        && position.positionId().equals(trade.getBrokerPositionReference()))
+                .findFirst()
+                .map(trade -> position.withContractIssue(trade.getContractIssue()))
+                .orElse(position);
     }
 
     private BigDecimal paperBalance(Account account) {

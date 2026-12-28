@@ -3,6 +3,7 @@ package com.hope.trading.trading_core.model;
 import com.hope.trading.trading_core.helper.TradeStatus;
 import com.hope.trading.trading_core.helper.TradeType;
 import com.hope.trading.trading_core.shared.domain.model.InstrumentProductType;
+import com.hope.trading.trading_core.shared.domain.model.ContractResolutionIssue;
 import com.hope.trading.trading_core.shared.domain.model.InstrumentFinancialContract;
 import com.hope.trading.trading_core.shared.domain.model.QuantityUnit;
 import jakarta.persistence.*;
@@ -68,6 +69,11 @@ public class Trade {
 
     @Column(name = "contract_observed_at")
     private Instant contractObservedAt;
+
+    /** Why the last synchronization could not confirm the contract, or null when it could. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "contract_issue", length = 32)
+    private ContractResolutionIssue contractIssue;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

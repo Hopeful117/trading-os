@@ -20,10 +20,13 @@ import com.hope.trading.trading_core.model.Account;
 import com.hope.trading.trading_core.model.AccountBalance;
 import com.hope.trading.trading_core.model.Trade;
 import com.hope.trading.trading_core.model.User;
+import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountService;
+import com.hope.trading.trading_core.market_data.service.FinancialContractUnresolvedException;
 import com.hope.trading.trading_core.market_data.service.InstrumentFinancialContractResolver;
 import com.hope.trading.trading_core.repository.AccountRepository;
 import com.hope.trading.trading_core.repository.TradeRepository;
 import com.hope.trading.trading_core.repository.UserRepository;
+import com.hope.trading.trading_core.shared.domain.model.ContractResolutionIssue;
 import com.hope.trading.trading_core.shared.domain.model.InstrumentProductType;
 import com.hope.trading.trading_core.service.TradingCalculatorService;
 import lombok.RequiredArgsConstructor;
@@ -157,7 +160,8 @@ public class BrokerSynchronizationServiceImpl implements BrokerSynchronizationSe
         if (positionsAvailable) {
             validateUniqueProviderPositionReferences(snapshot.positions());
             replaceOpenPositions(account, snapshot.positions(),
-                    dealsAvailable ? snapshot.deals() : List.of(), dealsAvailable);
+                    dealsAvailable ? snapshot.deals() : List.of(), dealsAvailable,
+                    BrokerAccountService.CTRADER_PROVIDER.equals(brokerAccount.providerRegistrationReference()));
         }
         applySnapshotMetadata(account, snapshot);
         applyDerivedEquityMetadata(account, snapshot.account() == null
@@ -354,7 +358,7 @@ public class BrokerSynchronizationServiceImpl implements BrokerSynchronizationSe
                             .build();
 
                     account.addTrade(trade);
-                    applyFinancialContractIfRequired(trade, trade.getSymbol());
+                    applyFinancialContractIfRequired(trade, trade.getSymbol(), false);
                 });
 
 
@@ -364,7 +368,7 @@ public class BrokerSynchronizationServiceImpl implements BrokerSynchronizationSe
     private void replaceOpenPositions(Account account,
                                       List<BrokerPositionSnapshotV2Dto> positions,
                                       List<BrokerDealSnapshotV2Dto> deals,
-                                      boolean dealsAvailable) {
+                                      boolean dealsAvailable, boolean cfdOnly) {
         Map<String, Trade> tradesByReference = new HashMap<>();
         account.getTrades().stream()
                 .filter(trade -> trade.getBrokerPositionReference() != null)
@@ -398,7 +402,7 @@ public class BrokerSynchronizationServiceImpl implements BrokerSynchronizationSe
             } else {
                 updateOpenPosition(trade, position);
             }
-            applyFinancialContractIfRequired(trade, position.instrument());
+            applyFinancialContractIfRequired(trade, position.instrument(), cfdOnly);
             if (dealsAvailable) {
                 List<BrokerDealSnapshotV2Dto> positionDeals = dealsForPosition(deals, reference);
                 if (imported) {
@@ -420,13 +424,30 @@ public class BrokerSynchronizationServiceImpl implements BrokerSynchronizationSe
         }
     }
 
-    private void applyFinancialContractIfRequired(Trade trade, String instrument) {
+    /**
+     * An unresolved contract never cancels the synchronization. It is recorded on the position, and risk
+     * stays refused until a later synchronization resolves it.
+     *
+     * @param cfdOnly the broker trades CFDs only, so another product sharing the symbol is not the market
+     */
+    private void applyFinancialContractIfRequired(Trade trade, String instrument, boolean cfdOnly) {
         if (trade.getProductType() != null && trade.getProductType() != InstrumentProductType.CFD) {
             return;
         }
-        var contract = financialContracts.resolveIfCfd(instrument);
-        if (contract != null) {
-            trade.applyFinancialContract(contract);
+        trade.setContractIssue(null);
+        try {
+            var contract = financialContracts.resolveIfCfd(instrument);
+            if (contract != null) {
+                trade.applyFinancialContract(contract);
+            } else if (cfdOnly) {
+                trade.setContractIssue(ContractResolutionIssue.MARKET_UNKNOWN);
+            }
+        } catch (FinancialContractUnresolvedException unresolved) {
+            trade.setContractIssue(unresolved.issue());
+        }
+        if (trade.getContractIssue() != null) {
+            log.warn("broker_position_contract_unresolved instrument={} issue={}",
+                    instrument, trade.getContractIssue());
         }
     }
 

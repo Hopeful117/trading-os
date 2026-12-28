@@ -220,6 +220,14 @@ class ExecutionTimeRiskRevalidationServiceTest {
 
     private ExecutionTimeRiskRevalidationService completePaperService(
             List<RiskFactsProvider.ClosedTrade> deals, BigDecimal currentBalance) {
+        return completeService(deals, currentBalance,
+                com.hope.trading.trading_core.brokeraccount.domain.ExecutionMode.PAPER, List.of());
+    }
+
+    private ExecutionTimeRiskRevalidationService completeService(
+            List<RiskFactsProvider.ClosedTrade> deals, BigDecimal currentBalance,
+            com.hope.trading.trading_core.brokeraccount.domain.ExecutionMode mode,
+            List<RiskFactsProvider.Position> positions) {
         RiskFactsProvider facts = mock(RiskFactsProvider.class);
         Account account = Account.builder().accountId(accountId).brokerAccountId(intent.brokerAccountId())
                 .user(com.hope.trading.trading_core.model.User.builder().userId(intent.initiatorId()).build())
@@ -227,7 +235,7 @@ class ExecutionTimeRiskRevalidationServiceTest {
         BrokerAccount paperBroker = mock(BrokerAccount.class);
         when(paperBroker.id()).thenReturn(intent.brokerAccountId());
         when(paperBroker.ownerId()).thenReturn(intent.initiatorId());
-        when(paperBroker.executionMode()).thenReturn(com.hope.trading.trading_core.brokeraccount.domain.ExecutionMode.PAPER);
+        when(paperBroker.executionMode()).thenReturn(mode);
         when(paperBroker.provider()).thenReturn(com.hope.trading.trading_core.brokeraccount.domain.BrokerProvider.KRAKEN);
         when(accounts.findById(accountId)).thenReturn(Optional.of(account));
         when(brokerAccounts.findByIdAndOwnerId(intent.brokerAccountId(), intent.initiatorId()))
@@ -241,7 +249,7 @@ class ExecutionTimeRiskRevalidationServiceTest {
                 Map.of("USD", currentBalance, "ETH", BigDecimal.ZERO),
                  new RiskFactsProvider.Account("USD", currentBalance, currentBalance, BigDecimal.ZERO, null,
                          paperEquity(currentBalance)),
-                List.of(), deals, List.of(), "paper-facts"));
+                positions, deals, List.of(), "paper-facts"));
          when(market.value(any(), any(), any(), any())).thenAnswer(invocation -> {
             List<MarketValuationPort.Instrument> instruments = invocation.getArgument(2);
             List<MarketValuationPort.Asset> assets = invocation.getArgument(3);
@@ -281,6 +289,23 @@ class ExecutionTimeRiskRevalidationServiceTest {
         return new ExecutionTimeRiskRevalidationService(
                 accounts, brokerAccounts, tradePlans, facts, market, requiredMargins, persistence, clock,
                 transactionManager, lifecycle, new RiskProfileValidator());
+    }
+
+    @Test
+    void anOpenLivePositionWithoutAContractRefusesTheExecution() {
+        RiskFactsProvider.Position position = mock(RiskFactsProvider.Position.class);
+        when(position.sourcePositionReference()).thenReturn("p1");
+        var service = completeService(List.of(), new BigDecimal("10000"),
+                com.hope.trading.trading_core.brokeraccount.domain.ExecutionMode.LIVE, List.of(position));
+        accounts.findById(accountId).orElseThrow().getTrades().add(
+                com.hope.trading.trading_core.model.Trade.builder().brokerPositionReference("p1")
+                        .contractIssue(com.hope.trading.trading_core.shared.domain.model
+                                .ContractResolutionIssue.MARKET_UNKNOWN).build());
+
+        var outcome = service.evaluateAndPersist(intent, now);
+
+        assertThat(outcome.approved()).isFalse();
+        assertThat(outcome.reasonCode()).isEqualTo("POSITION_CONTRACT_MARKET_UNKNOWN");
     }
 
     @Test

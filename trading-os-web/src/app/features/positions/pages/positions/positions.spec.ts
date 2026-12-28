@@ -116,6 +116,17 @@ describe('Positions', () => {
     expect(text()).toContain('Short');
   });
 
+  it('explains that an unidentified market blocks the risk calculation', async () => {
+    positionService.getPositions.mockReturnValue(
+      of([{ ...positions[0], provider: 'CTRADER', contractIssue: 'MARKET_UNKNOWN' }]),
+    );
+    await create();
+
+    const notice = fixture.nativeElement.querySelector('[data-testid="position-contract-issue"]');
+    expect(notice.textContent).toContain('absent du catalogue');
+    expect(notice.textContent).toContain('risque est refusé');
+  });
+
   it('displays protection status', async () => {
     await create();
     expect(text()).toContain('Stop loss manquant');
