@@ -54,7 +54,9 @@ export interface ExecutionDto {
   averageFillPrice: number | null;
   totalFees: number | null;
   lastFilledAt?: string | null;
+  /** One French sentence. */
   failureReason: string | null;
+  failureCode?: string | null;
 }
 
 export interface ExecutionSummaryDto {

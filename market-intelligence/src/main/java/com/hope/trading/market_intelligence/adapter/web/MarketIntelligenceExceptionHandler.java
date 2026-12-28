@@ -13,6 +13,7 @@ import com.hope.trading.market_intelligence.domain.execution.IllegalExecutionTra
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -21,71 +22,73 @@ import java.util.Map;
 @RestControllerAdvice
 public class MarketIntelligenceExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(MarketIntelligenceExceptionHandler.class);
-    private static final String ERROR = "error";
     @ExceptionHandler(TradePlanRiskHandoffException.class)
     ResponseEntity<Map<String, String>> tradePlanRiskHandoff(
             TradePlanRiskHandoffException exception) {
-        return ResponseEntity.status(exception.status()).body(Map.of(
-                 "code", exception.code(), ERROR, exception.getMessage()));
+        return Refusals.body(exception.status(), exception.code(), exception.getMessage());
     }
 
     @ExceptionHandler(TradePlanIdempotencyException.class)
     ResponseEntity<Map<String, String>> tradePlanIdempotency(
             TradePlanIdempotencyException exception) {
-        return ResponseEntity.status(exception.status()).body(Map.of(
-                "code", exception.code(), ERROR, exception.getMessage()));
+        return Refusals.body(exception.status(), exception.code(), exception.getMessage());
     }
 
     @ExceptionHandler(AnalysisExecutionNotFoundException.class)
     ResponseEntity<Map<String, String>> notFound(AnalysisExecutionNotFoundException exception) {
-        return ResponseEntity.status(404).body(Map.of(ERROR, exception.getMessage()));
+        return Refusals.body(404, "ANALYSIS_NOT_FOUND", exception.getMessage());
     }
 
     @ExceptionHandler(ActiveScanScopeResolutionException.class)
     ResponseEntity<Map<String, String>> activeScanScopeResolution(
             ActiveScanScopeResolutionException exception) {
-        return ResponseEntity.status(exception.status()).body(Map.of(
-                 "code", exception.code(), ERROR, exception.getMessage()));
+        return Refusals.body(exception.status(), exception.code(), exception.getMessage());
     }
 
     @ExceptionHandler(ActiveScanException.class)
     ResponseEntity<Map<String, String>> activeScan(ActiveScanException exception) {
-        return ResponseEntity.status(exception.status()).body(Map.of(
-                 "code", exception.code(), ERROR, exception.getMessage()));
+        return Refusals.body(exception.status(), exception.code(), exception.getMessage());
     }
 
     @ExceptionHandler(ResearchException.class)
     ResponseEntity<Map<String, String>> research(ResearchException exception) {
-        return ResponseEntity.status(exception.status()).body(Map.of(
-                "code", exception.code(), "error", exception.getMessage()));
+        return Refusals.body(exception.status(), exception.code(), exception.getMessage());
     }
 
     @ExceptionHandler(HistoricalResearchException.class)
     ResponseEntity<Map<String, String>> historicalResearch(HistoricalResearchException exception) {
-        return ResponseEntity.status(exception.status()).body(Map.of(
-                "code", exception.code(), ERROR, exception.getMessage()));
+        return Refusals.body(exception.status(), exception.code(), exception.getMessage());
     }
 
     @ExceptionHandler(IllegalExecutionTransitionException.class)
     ResponseEntity<Map<String, String>> conflict(RuntimeException exception) {
         log.warn("Runtime request rejected as conflict: {}", exception.getMessage());
-        return ResponseEntity.status(409).body(Map.of(ERROR, exception.getMessage()));
+        return Refusals.body(409, "ANALYSIS_STATE_CONFLICT", exception.getMessage());
     }
 
     @ExceptionHandler(OpportunityInterpretationRejectedException.class)
     ResponseEntity<Map<String, String>> opportunityInterpretationRejected(
             OpportunityInterpretationRejectedException exception) {
-        return ResponseEntity.status(exception.status()).body(Map.of("code", exception.code(), ERROR, exception.getMessage()));
+        return Refusals.body(exception.status(), exception.code(), exception.getMessage());
     }
 
     @ExceptionHandler(OpportunityInterpretationIdempotencyException.class)
     ResponseEntity<Map<String, String>> opportunityInterpretationIdempotency(
             OpportunityInterpretationIdempotencyException exception) {
-        return ResponseEntity.status(409).body(Map.of(ERROR, exception.getMessage()));
+        return Refusals.body(409, "IDEMPOTENCY_CONFLICT", exception.getMessage());
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
     ResponseEntity<Map<String, String>> invalidRequest(IllegalArgumentException exception) {
-        return ResponseEntity.badRequest().body(Map.of(ERROR, exception.getMessage()));
+        return Refusals.body(400, "INVALID_REQUEST", exception.getMessage());
+    }
+
+    /** The reason starts with the code. Without this, the framework hides it from the client. */
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<Map<String, String>> refused(ResponseStatusException exception) {
+        int status = exception.getStatusCode().value();
+        String reason = exception.getReason();
+        String code = reason == null || reason.isBlank() ? "HTTP_" + status : reason.split(":", 2)[0];
+        return Refusals.body(status, code, reason);
     }
 }

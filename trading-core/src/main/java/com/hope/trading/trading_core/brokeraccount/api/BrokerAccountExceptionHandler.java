@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.brokeraccount.api;
 
+import com.hope.trading.trading_core.api.Refusals;
 import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountNotFoundException;
 import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountOwnershipException;
 import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountSnapshotIncompleteException;
@@ -24,25 +25,23 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class BrokerAccountExceptionHandler {
     @ExceptionHandler({BrokerAccountNotFoundException.class, BrokerAccountOwnershipException.class})
     ResponseEntity<ProblemDetail> notFound(RuntimeException exception) {
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND,
-                "Broker account was not found");
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(detail);
+        return Refusals.problem(HttpStatus.NOT_FOUND, "BROKER_ACCOUNT_NOT_FOUND");
     }
 
     @ExceptionHandler(InvalidBrokerConnectionTransitionException.class)
     ResponseEntity<ProblemDetail> conflict(InvalidBrokerConnectionTransitionException exception) {
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(detail);
+        return Refusals.problem(HttpStatus.CONFLICT, "BROKER_CONNECTION_STATE_CONFLICT");
     }
 
     @ExceptionHandler(BrokerAccountSnapshotIncompleteException.class)
     ResponseEntity<ProblemDetail> snapshotIncomplete(BrokerAccountSnapshotIncompleteException exception) {
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
-        detail.setProperty("code", "BROKER_ACCOUNT_SNAPSHOT_INCOMPLETE");
+        ResponseEntity<ProblemDetail> response =
+                Refusals.problem(HttpStatus.CONFLICT, "BROKER_ACCOUNT_SNAPSHOT_INCOMPLETE");
+        ProblemDetail detail = response.getBody();
         detail.setProperty("completeness", exception.completeness());
         detail.setProperty("freshness", exception.freshness());
         detail.setProperty("reasons", exception.reasons());
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(detail);
+        return response;
     }
 
     @ExceptionHandler(FeignException.Conflict.class)

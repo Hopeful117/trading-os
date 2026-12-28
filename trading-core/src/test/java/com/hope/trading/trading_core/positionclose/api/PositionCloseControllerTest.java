@@ -115,7 +115,7 @@ class PositionCloseControllerTest {
 
     @Test
     void concurrentCloseIsMappedToConflictResponse() {
-        ResponseEntity<java.util.Map<String, String>> response = controller.concurrentPaperExit(
+        ResponseEntity<java.util.Map<String, Object>> response = controller.concurrentPaperExit(
                 mock(ObjectOptimisticLockingFailureException.class));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);

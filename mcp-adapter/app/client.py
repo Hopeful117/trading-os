@@ -267,7 +267,7 @@ def _text(value: object) -> str | None:
 
 
 def _reason_text(details: dict[str, Any], status_name: str) -> str | None:
-    """The reason of the service. The services use three names for it until all of them follow ADR-108."""
+    """The French sentence of the service (ADR-108), or the technical message when there is none."""
     for field in ("detail", "message", "error"):
         text = _text(details.get(field))
         # "Not Found" and the like repeat the status. They are not a reason.
@@ -291,6 +291,10 @@ def _reasons(details: dict[str, Any]) -> dict[str, Any]:
     downstream = _text(details.get("downstreamReason"))
     if downstream is not None:
         kept["downstreamReason"] = downstream
+    # The precise technical reason helps the agent correct its request. The sentence is for the trader.
+    technical = _text(details.get("message")) or _text(details.get("error"))
+    if _text(details.get("detail")) and technical not in (None, details["detail"], details.get("code")):
+        kept["technicalMessage"] = technical
     return kept
 
 

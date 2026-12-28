@@ -1,5 +1,4 @@
 import { AsyncPipe, DatePipe } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, input, signal } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -20,15 +19,8 @@ import {
   RiskProfileCatalogEntry,
 } from '../../../../core/models/risk-profile.model';
 import { BrokerAccountService } from '../../../../core/services/broker-account.service';
+import { refusalMessage } from '../../../../core/utils/service-refusal';
 import { formatRatio, RISK_RULES } from '../../account-labels';
-
-const REFUSALS: Record<string, string> = {
-  RISK_POLICY_SET_BY_CHALLENGE: 'Un challenge en cours fixe la politique de ce compte.',
-  RISK_POLICY_CHANGED_MEANWHILE:
-    'La politique a changé depuis son affichage. Vérifiez-la avant de recommencer.',
-  RISK_POLICY_UNCHANGED: 'Le compte utilise déjà cette politique.',
-  RISK_POLICY_NOT_ELIGIBLE: 'Cette politique n’est plus disponible.',
-};
 
 type PolicyState = { view: AccountRiskPolicyView | null; error: boolean };
 
@@ -117,11 +109,13 @@ export class AccountRiskPolicy {
       })
       .subscribe({
         next: () => this.finish('success', 'La politique de risque a été changée.'),
-        error: (failure: HttpErrorResponse) =>
+        error: (failure: unknown) =>
           this.finish(
             'error',
-            REFUSALS[failure.error?.code] ??
+            refusalMessage(
+              failure,
               'Le changement n’a pas pu être confirmé. Vérifiez la politique affichée.',
+            ),
           ),
       });
   }

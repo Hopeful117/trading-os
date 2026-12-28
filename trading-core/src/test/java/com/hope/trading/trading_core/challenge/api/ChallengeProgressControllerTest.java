@@ -48,7 +48,7 @@ class ChallengeProgressControllerTest {
                         .principal(new TestingAuthenticationToken(UserDto.builder()
                                 .userId(USER_ID).username("user").role(Role.ROLE_USER).build(), null)))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").doesNotExist());
+                .andExpect(jsonPath("$.code").value("CHALLENGE_RESOURCE_NOT_FOUND"));
     }
 
     @Test
@@ -61,7 +61,7 @@ class ChallengeProgressControllerTest {
                         .principal(new TestingAuthenticationToken(UserDto.builder()
                                 .userId(USER_ID).username("user").role(Role.ROLE_USER).build(), null)))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").doesNotExist());
+                .andExpect(jsonPath("$.code").value("CHALLENGE_RESOURCE_NOT_FOUND"));
     }
 
     private static final UUID USER_ID = UUID.randomUUID();

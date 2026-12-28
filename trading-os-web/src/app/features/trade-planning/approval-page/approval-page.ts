@@ -4,7 +4,7 @@ import { ActivatedRoute } from '@angular/router';
 import { catchError, EMPTY, finalize, map, of, startWith, Subject, switchMap } from 'rxjs';
 import { TradePlanApprovalResponse } from '../../../core/models/trade-plan.model';
 import { TradePlanService } from '../../../core/services/trade-plan.service';
-import { tradeFlowErrorMessage } from '../../../core/utils/trade-flow-error';
+import { errorMessage } from '../../../core/utils/service-refusal';
 
 @Component({
   selector: 'app-approval-page',
@@ -207,9 +207,7 @@ export class ApprovalPage {
       .subscribe({
         next: () => this.refresh$.next(),
         error: (error: unknown) =>
-          this.decisionError.set(
-            tradeFlowErrorMessage(error, 'La décision n’a pas pu être confirmée.'),
-          ),
+          this.decisionError.set(errorMessage(error, 'La décision n’a pas pu être confirmée.')),
       });
   }
 }

@@ -34,7 +34,7 @@ public class TradeOutcomeController {
                                                        Authentication authentication) {
         requireOwned(accountId, authentication);
         if (from != null && to != null && !from.isBefore(to)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "from must be before to");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_PERIOD");
         }
         return ResponseEntity.ok(service.findByAccount(accountId, strategyId, instrument, status, from, to).stream()
                 .map(TradeOutcomeDto::from).toList());
@@ -48,10 +48,10 @@ public class TradeOutcomeController {
         try {
             result = TradeOutcomeDto.from(service.find(id));
         } catch (java.util.NoSuchElementException missing) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Trade outcome not found", missing);
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "TRADE_OUTCOME_NOT_FOUND", missing);
         }
         if (!result.accountId().equals(accountId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Trade outcome does not belong to account");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "TRADE_OUTCOME_FORBIDDEN");
         }
         return ResponseEntity.ok(result);
     }
@@ -61,6 +61,6 @@ public class TradeOutcomeController {
         accounts.findById(accountId)
                 .filter(account -> account.getUser() != null && userId.equals(account.getUser().getUserId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN,
-                        "Account is not owned by the authenticated user"));
+                        "ACCOUNT_FORBIDDEN"));
     }
 }

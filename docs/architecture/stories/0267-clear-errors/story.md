@@ -1,6 +1,6 @@
 # Story 0267: Errors the Trader Can Understand and Act On
 
-**Status:** Approved by the human engineer on 2026-12-28. Part 1 merged (PR 336). Part 2 developed, waiting for review
+**Status:** Approved by the human engineer on 2026-12-28. Part 1 merged (PR 336). Part 2 merged (PR 337) and tried. Part 3 developed, waiting for review
 **Primary modules:** `trading-core`, `broker-service`, `mcp-adapter`, `trading-os-web`
 **Also changed:** `market-intelligence` and `market-data`, for the format of their refusals only
 **Baseline:** `main` at `5ce5e0ca`
@@ -152,3 +152,15 @@ All parts:
 - Part 2: on "FTMO Free Trial 100K" with execution disabled, one plan of 200,000 units of EUR/USD refused by the
   evaluation. Compare Claude, the plan page and the database. The MCP Adapter change needs a new Claude session.
 - The trader reads the messages in the built-in browser before each merge.
+
+## Trial of Part 2 (2026-12-28)
+
+- Plan `95f153bf-b477-3c36-88a7-eb1da308f4c9`, version 2: EUR/USD LONG, 200,000 units, stop 1.064, evaluated at
+  21:11:23 UTC with `TRADING_OS_CFD_RISK` 1.0.0. Order execution was disabled.
+- Result: `REJECTED`, with the single reason `MAX_EXPOSURE` and no warning. The stored value is 2.133445973…, the
+  limit is 2.0. The three other limits are respected.
+- Claude, the plan page and the database give the same sentence: "Valeur totale des positions : 213,34 % du
+  capital, limite 200 %".
+- No execution intent and no execution authorization exist for this plan. The Positions page was checked for both
+  accounts.
+- Not seen in real use: a risk warning, a limit reached exactly, and the orange alert for a late synchronization.

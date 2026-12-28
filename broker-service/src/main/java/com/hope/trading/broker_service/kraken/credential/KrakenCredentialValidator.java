@@ -42,7 +42,7 @@ public class KrakenCredentialValidator implements BrokerCredentialValidator {
             result = probe.probe(credentials);
         } catch (IllegalArgumentException exception) {
             return response(CredentialValidationOutcome.UNSUPPORTED_CREDENTIAL_FORMAT, Set.of(), Set.of(),
-                    validatedAt, "UNSUPPORTED_FORMAT", "Credential format is not supported");
+                    validatedAt, "UNSUPPORTED_FORMAT", "Le format des clés n’est pas accepté.");
         }
         Set<BrokerPermission> required = permissionsPolicy.requiredForReadOnly(provider());
         Set<BrokerPermission> missing = EnumSet.noneOf(BrokerPermission.class);
@@ -52,21 +52,21 @@ public class KrakenCredentialValidator implements BrokerCredentialValidator {
         return switch (result.outcome()) {
             case SUCCESS -> missing.isEmpty()
                     ? response(CredentialValidationOutcome.VALID, result.granted(), Set.of(), validatedAt,
-                    "VALIDATED", "Broker credentials validated")
+                    "VALIDATED", "Clés validées")
                     : response(CredentialValidationOutcome.INSUFFICIENT_PERMISSIONS, result.granted(), missing,
-                    validatedAt, "MISSING_READ_PERMISSIONS", "Required read-only permissions are missing");
+                    validatedAt, "MISSING_READ_PERMISSIONS", "Les clés n’ont pas les droits de lecture nécessaires.");
             case INVALID_CREDENTIALS -> response(CredentialValidationOutcome.INVALID_CREDENTIALS, Set.of(), required,
-                    validatedAt, "AUTHENTICATION_REJECTED", "Broker rejected the credentials");
+                    validatedAt, "AUTHENTICATION_REJECTED", "Le broker refuse ces clés.");
             case PERMISSION_DENIED -> response(CredentialValidationOutcome.INSUFFICIENT_PERMISSIONS,
                     result.granted(), missing, validatedAt, "PERMISSION_DENIED",
-                    "Required read-only permissions are missing");
+                    "Les clés n’ont pas les droits de lecture nécessaires.");
             case RATE_LIMITED -> response(CredentialValidationOutcome.RATE_LIMITED, result.granted(), missing,
-                    validatedAt, "RATE_LIMITED", "Broker temporarily rate limited validation");
+                    validatedAt, "RATE_LIMITED", "Trop de demandes ont été envoyées au broker. Attendez avant de recommencer.");
             case UNAVAILABLE -> response(CredentialValidationOutcome.BROKER_UNAVAILABLE, result.granted(), missing,
-                    validatedAt, "BROKER_UNAVAILABLE", "Broker is temporarily unavailable");
+                    validatedAt, "BROKER_UNAVAILABLE", "Le broker est temporairement indisponible.");
             case UNEXPECTED_RESPONSE -> response(CredentialValidationOutcome.UNEXPECTED_PROVIDER_RESPONSE,
                     result.granted(), missing, validatedAt, "UNEXPECTED_RESPONSE",
-                    "Broker response could not be validated safely");
+                    "La réponse du broker est incompréhensible. Les clés n’ont pas pu être vérifiées.");
         };
     }
 

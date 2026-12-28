@@ -289,7 +289,7 @@ public class BrokerCredentialConnectionService {
                                                   CredentialValidationResult validation) {
         return new CredentialValidationResponse(validation.outcome(), connection.technicalStatus(),
                 validation.missingPermissions(), validation.validatedAt(),
-                validation.diagnostics() == null ? "Validation completed" : validation.diagnostics().safeMessage());
+                validation.diagnostics() == null ? "Vérification terminée" : validation.diagnostics().safeMessage());
     }
 
     private BrokerConnectionResponse map(BrokerConnection connection) {

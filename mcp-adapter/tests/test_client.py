@@ -401,6 +401,17 @@ def test_client_gives_the_next_step_of_the_service(monkeypatch, next_step, retry
     assert error["nextAction"] == NEXT_ACTIONS[next_step]
 
 
+def test_client_keeps_the_technical_message_beside_the_sentence(monkeypatch):
+    error = _refusal(
+        monkeypatch,
+        422,
+        {"code": "INVALID_PLAN", "detail": "Le plan est incomplet.", "message": "stopLoss must be below entry"},
+    )
+
+    assert error["message"] == "Le plan est incomplet."
+    assert error["technicalMessage"] == "stopLoss must be below entry"
+
+
 def test_client_does_not_take_the_status_name_for_a_reason(monkeypatch):
     error = _refusal(monkeypatch, 404, {"status": 404, "error": "Not Found", "path": "/private"})
 

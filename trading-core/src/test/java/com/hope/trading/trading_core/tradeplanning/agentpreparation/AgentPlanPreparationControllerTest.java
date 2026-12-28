@@ -41,9 +41,9 @@ class AgentPlanPreparationControllerTest {
     void refusesAMissingStopLossOrReasonWithTheNameOfTheField() throws Exception {
         send(body("null", "\"Above the last high\"")).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_PLAN_REQUEST"))
-                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.startsWith("stopLoss")));
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.endsWith(": stopLoss.")));
         send(body("\"1.0725\"", "\" \"")).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.startsWith("stopRationale")));
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.endsWith(": stopRationale.")));
         send(body("\"abc\"", "\"x\"")).andExpect(status().isBadRequest());
         verifyNoInteractions(service);
     }

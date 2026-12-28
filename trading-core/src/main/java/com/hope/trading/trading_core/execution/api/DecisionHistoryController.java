@@ -31,7 +31,7 @@ public class DecisionHistoryController {
         accounts.findById(accountId)
                 .filter(account -> account.getUser() != null && userId.equals(account.getUser().getUserId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN,
-                        "Account is not owned by the authenticated user"));
+                        "ACCOUNT_FORBIDDEN"));
         return ResponseEntity.ok(history.findByAccount(accountId));
     }
 }

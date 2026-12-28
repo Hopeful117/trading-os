@@ -21,8 +21,9 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class OpportunityTradePlanOrchestrationService {
-    private static final Pattern DOWNSTREAM_MESSAGE =
-            Pattern.compile("\\\"(?:message|error)\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"");
+    /** Only the sentence written for the trader (ADR-108), never a technical message. */
+    private static final Pattern DOWNSTREAM_SENTENCE =
+            Pattern.compile("\\\"detail\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"");
     private final AccountRepository accounts;
     private final TradePlanningProfileService profiles;
     private final MarketIntelligenceTradePlanningClient marketIntelligence;
@@ -150,7 +151,7 @@ public class OpportunityTradePlanOrchestrationService {
     private String downstreamReason(FeignException exception) {
         String body = exception.contentUTF8();
         if (body == null || body.isBlank()) return null;
-        Matcher matcher = DOWNSTREAM_MESSAGE.matcher(body);
+        Matcher matcher = DOWNSTREAM_SENTENCE.matcher(body);
         return matcher.find() ? matcher.group(1) : null;
     }
 

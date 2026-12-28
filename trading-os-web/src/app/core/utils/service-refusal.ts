@@ -22,11 +22,31 @@ export function serviceRefusal(error: unknown): ServiceRefusal | null {
   const body = error instanceof HttpErrorResponse ? error.error : null;
   return typeof body?.code === 'string' &&
     typeof body.detail === 'string' &&
-    // Some services still send the code as the sentence.
-    body.detail !== body.code &&
     NEXT_STEPS.includes(body.nextStep)
     ? { code: body.code, detail: body.detail, nextStep: body.nextStep }
     : null;
+}
+
+/** The sentence of the service, or the one of the page when no service gave a reason. */
+export function refusalMessage(error: unknown, fallback: string): string {
+  return serviceRefusal(error)?.detail ?? fallback;
+}
+
+/** Like {@link refusalMessage}, with a sentence for the HTTP status when no service gave a reason. */
+export function errorMessage(error: unknown, fallback: string): string {
+  const refusal = serviceRefusal(error);
+  if (refusal) return refusal.detail;
+  if (!(error instanceof HttpErrorResponse)) return fallback;
+  if (error.status === 404) return 'L’élément demandé est introuvable.';
+  if (error.status === 403) return 'Vous n’avez pas l’autorisation de faire cette action.';
+  if (error.status === 409) {
+    return 'L’action a été refusée dans l’état actuel, sans raison précise. Rechargez la page avant de recommencer.';
+  }
+  if (error.status === 422) return 'L’action a été refusée par les règles de Trading OS.';
+  if (error.status >= 500 || error.status === 0) {
+    return 'Les services de trading sont temporairement indisponibles. Réessayez plus tard.';
+  }
+  return fallback;
 }
 
 /**

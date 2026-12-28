@@ -85,7 +85,7 @@ class ChallengeLifecycleControllerTest {
                         .content("{\"definitionId\":\"" + UUID.randomUUID()
                                 + "\",\"definitionVersion\":\"1.0.0\"}"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.detail").value("Challenge resource was not found"));
+                .andExpect(jsonPath("$.detail").value("Ce compte ou ce challenge est introuvable."));
     }
 
     @Test
@@ -98,7 +98,7 @@ class ChallengeLifecycleControllerTest {
                         .content("{\"definitionId\":\"" + UUID.randomUUID()
                                 + "\",\"definitionVersion\":\"1.0.0\"}"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.detail").value("Challenge resource was not found"));
+                .andExpect(jsonPath("$.detail").value("Ce compte ou ce challenge est introuvable."));
     }
 
     @Test
@@ -108,7 +108,7 @@ class ChallengeLifecycleControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"definitionVersion\":\"\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("Request validation failed"));
+                .andExpect(jsonPath("$.detail").value("La demande est incomplète ou n’est pas valide."));
     }
 
     @Test
@@ -119,7 +119,7 @@ class ChallengeLifecycleControllerTest {
                         .content("{\"definitionId\":\"" + UUID.randomUUID()
                                 + "\",\"definitionVersion\":\"1.0.0\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("Request could not be read"));
+                .andExpect(jsonPath("$.detail").value("La demande est incomplète ou n’est pas valide."));
     }
 
     @Test
@@ -129,7 +129,7 @@ class ChallengeLifecycleControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"definitionId\":"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("Request could not be read"));
+                .andExpect(jsonPath("$.detail").value("La demande est incomplète ou n’est pas valide."));
     }
 
     private TestingAuthenticationToken authentication() {

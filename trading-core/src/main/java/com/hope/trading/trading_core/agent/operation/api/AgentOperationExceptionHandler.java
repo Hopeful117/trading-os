@@ -1,4 +1,5 @@
 package com.hope.trading.trading_core.agent.operation.api;
+import com.hope.trading.trading_core.api.Refusals;
 import com.hope.trading.trading_core.agent.operation.application.AgentOperationException;
 import com.hope.trading.trading_core.executionauthorization.ExecutionAuthorizationController;
 import com.hope.trading.trading_core.tradeplanning.agentpreparation.AgentPlanPreparationController;
@@ -10,5 +11,7 @@ import org.springframework.web.bind.annotation.*;
         ClientDecisionController.class, AgentPlanPreparationController.class, TradePlanApprovalController.class})
 public class AgentOperationExceptionHandler {
     @ExceptionHandler(AgentOperationException.class)
-    ResponseEntity<ProblemDetail> handle(AgentOperationException e) { var detail = ProblemDetail.forStatusAndDetail(HttpStatus.valueOf(e.status()), e.detail()); detail.setProperty("code", e.getMessage()); detail.setProperty("nextStep", e.nextStep().name()); return ResponseEntity.status(e.status()).body(detail); }
+    ResponseEntity<ProblemDetail> handle(AgentOperationException e) {
+        return Refusals.problem(HttpStatus.valueOf(e.status()), e.getMessage(), e.detail());
+    }
 }

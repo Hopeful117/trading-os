@@ -944,7 +944,11 @@ describe('PlanPage', () => {
         () =>
           new HttpErrorResponse({
             status: 409,
-            error: { code: 'VERSION_CONFLICT' },
+            error: {
+              code: 'VERSION_CONFLICT',
+              detail: 'Ce plan a changé. Rechargez-le.',
+              nextStep: 'ACT_FIRST',
+            },
           }),
       ),
     );
@@ -1118,13 +1122,22 @@ describe('PlanPage', () => {
     accountServiceMock.refreshOldFacts.mockReturnValueOnce(
       throwError(
         () =>
-          new HttpErrorResponse({ status: 409, error: { code: 'BROKER_AUTHORIZATION_REQUIRED' } }),
+          new HttpErrorResponse({
+            status: 409,
+            error: {
+              code: 'BROKER_AUTHORIZATION_REQUIRED',
+              detail: 'L’autorisation cTrader a expiré. Reconnectez le compte.',
+              nextStep: 'ACT_FIRST',
+            },
+          }),
       ),
     );
     fixture.nativeElement.querySelector('[data-testid="execute-button"]')?.click();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('l’autorisation cTrader a expiré');
+    expect(fixture.nativeElement.textContent).toContain(
+      'Les données du compte sont trop anciennes. L’autorisation cTrader a expiré.',
+    );
     expect(validate).not.toHaveBeenCalled();
     expect(execute).not.toHaveBeenCalled();
 

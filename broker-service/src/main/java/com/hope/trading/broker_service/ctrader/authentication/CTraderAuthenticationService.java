@@ -107,7 +107,7 @@ public class CTraderAuthenticationService {
                 + "&scope=" + SCOPE
                 + "&product=web"
                 + "&state=" + encode(state);
-        return response(attempt, url, "Authorization initiated");
+        return response(attempt, url, "Autorisation commencée");
     }
 
     @Transactional(noRollbackFor = CTraderAuthenticationException.class)
@@ -129,7 +129,7 @@ public class CTraderAuthenticationService {
             UUID tokenReference = persistToken(attempt, token);
             attempt.discovered(tokenReference, accountIds);
             attempts.save(attempt);
-            return response(attempt, null, "Select an authorized cTrader account");
+            return response(attempt, null, "Choisissez un compte cTrader autorisé");
         } catch (CTraderAuthenticationException exception) {
             if (attempt.status() == CTraderAuthorizationAttemptStatus.INITIATED) {
                 attemptConsumer.fail(attempt.id(), safeCode(exception));
@@ -205,7 +205,7 @@ public class CTraderAuthenticationService {
                             externalAccountId,
                             validatedAt),
                     null);
-            return response(attempt, null, "cTrader account bound and account authorization validated");
+            return response(attempt, null, "Compte cTrader relié et autorisation vérifiée");
         }
     }
 
@@ -236,12 +236,12 @@ public class CTraderAuthenticationService {
 
     private String safeStatus(CTraderAuthorizationAttempt attempt) {
         return switch (attempt.status()) {
-            case INITIATED -> "Authorization pending";
-            case ACCOUNT_SELECTION_REQUIRED -> "Select an authorized cTrader account";
-            case BOUND -> "cTrader account bound";
-            case FAILED -> "Authorization failed";
-            case EXPIRED -> "Authorization expired";
-            case REVOKED -> "Authorization revoked";
+            case INITIATED -> "Autorisation en attente";
+            case ACCOUNT_SELECTION_REQUIRED -> "Choisissez un compte cTrader autorisé";
+            case BOUND -> "Compte cTrader relié";
+            case FAILED -> "L’autorisation a échoué";
+            case EXPIRED -> "L’autorisation a expiré";
+            case REVOKED -> "L’autorisation a été retirée";
         };
     }
 

@@ -5,25 +5,22 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import java.util.Map;
+
 @RestControllerAdvice
 public class MarketDataExceptionHandler {
     @ExceptionHandler(MarketDataProviderException.class)
-    public ResponseEntity<ProviderError> handleProviderFailure(MarketDataProviderException exception) {
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                .body(new ProviderError(exception.code(), exception.getMessage()));
+    public ResponseEntity<Map<String, String>> handleProviderFailure(MarketDataProviderException exception) {
+        return Refusals.body(HttpStatus.SERVICE_UNAVAILABLE.value(), exception.code(), exception.getMessage());
     }
 
     @ExceptionHandler(OrderBookReplayUnavailableException.class)
-    public ResponseEntity<ProviderError> handleUnavailableReplay(OrderBookReplayUnavailableException exception) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(new ProviderError("ORDER_BOOK_REPLAY_UNAVAILABLE", exception.getMessage()));
+    public ResponseEntity<Map<String, String>> handleUnavailableReplay(OrderBookReplayUnavailableException exception) {
+        return Refusals.body(HttpStatus.CONFLICT.value(), "ORDER_BOOK_REPLAY_UNAVAILABLE", exception.getMessage());
     }
 
     @ExceptionHandler(UnsupportedOperationException.class)
-    public ResponseEntity<Void> handleUnsupportedOperation() {
-        return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
-    }
-
-    public record ProviderError(String code, String message) {
+    public ResponseEntity<Map<String, String>> handleUnsupportedOperation() {
+        return Refusals.body(HttpStatus.NOT_IMPLEMENTED.value(), "MARKET_DATA_NOT_SUPPORTED", null);
     }
 }

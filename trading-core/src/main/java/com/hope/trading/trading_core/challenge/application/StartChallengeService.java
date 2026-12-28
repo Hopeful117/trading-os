@@ -42,7 +42,8 @@ public class StartChallengeService {
             throw new ChallengeOwnershipException("Account is not owned by the caller");
         }
         if (instances.existsByAccountIdAndStatus(account.getAccountId(), ChallengeStatus.ACTIVE)) {
-            throw new ChallengeConflictException("Account already has an ACTIVE Challenge");
+            throw new ChallengeConflictException("CHALLENGE_ALREADY_ACTIVE",
+                    "Account already has an ACTIVE Challenge");
         }
 
         ChallengeDefinition definition = definitions.findById(
@@ -50,7 +51,8 @@ public class StartChallengeService {
                 .orElseThrow(() -> new ChallengeNotFoundException("Challenge definition does not exist"));
         if (definition.requiredSettlementModel() != null
                 && definition.requiredSettlementModel() != account.getSettlementModel()) {
-            throw new ChallengeValidationException("Account settlement model does not match Challenge requirement");
+            throw new ChallengeValidationException("CHALLENGE_SETTLEMENT_MISMATCH",
+                    "Account settlement model does not match Challenge requirement");
         }
         if (riskPersistence.profile(definition.riskPolicyId(), definition.riskPolicyVersion()).isEmpty()) {
             throw new ChallengeConfigurationException("Challenge Risk Policy does not exist");
@@ -60,19 +62,23 @@ public class StartChallengeService {
                     .orElseThrow(() -> new ChallengeConfigurationException("Challenge Risk-day configuration is missing"));
             if (!definition.riskTimeZone().equals(configuration.riskTimeZone())
                     || !definition.riskDayResetTime().equals(java.time.LocalTime.parse(configuration.riskDayResetTime()))) {
-                throw new ChallengeValidationException("Account Risk-day configuration does not match Challenge definition");
+                throw new ChallengeValidationException("CHALLENGE_RISK_DAY_MISMATCH",
+                        "Account Risk-day configuration does not match Challenge definition");
             }
         }
 
         BigDecimal accountStartingBalance = account.getStartingBalance();
         if (accountStartingBalance == null || accountStartingBalance.signum() <= 0) {
-            throw new ChallengeValidationException("Account starting balance must be positive");
+            throw new ChallengeValidationException("CHALLENGE_STARTING_BALANCE_INVALID",
+                    "Account starting balance must be positive");
         }
         if (!definition.capitalCurrency().equalsIgnoreCase(account.getBaseCurrency())) {
-            throw new ChallengeValidationException("Challenge capital currency does not match Account currency");
+            throw new ChallengeValidationException("CHALLENGE_CURRENCY_MISMATCH",
+                    "Challenge capital currency does not match Account currency");
         }
         if (accountStartingBalance.compareTo(definition.startingCapital()) != 0) {
-            throw new ChallengeValidationException("Account starting balance does not match Challenge capital");
+            throw new ChallengeValidationException("CHALLENGE_CAPITAL_MISMATCH",
+                    "Account starting balance does not match Challenge capital");
         }
 
         return instances.save(ChallengeInstance.start(UUID.randomUUID(), account.getAccountId(), definition,

@@ -32,6 +32,7 @@ import { MarketResponse } from '../../../core/models/market-response';
 import { marketProductTypeLabel } from '../../../core/models/market-response';
 import { OpportunityResponse } from '../../../core/models/opportunity.model';
 import { ChallengeReadiness } from '../../../core/models/decision-context.model';
+import { serviceRefusal } from '../../../core/utils/service-refusal';
 import { TradePreparationFailure } from '../../../core/utils/trade-flow-error';
 import { AccountService } from '../../../core/services/account.service';
 import { ActiveScanService } from '../../../core/services/active-scan.service';
@@ -62,7 +63,7 @@ export type ScanPanelView =
   | { status: 'submitting' }
   | { status: 'running'; scan: ActiveScanResponse }
   | { status: 'terminal'; scan: ActiveScanResponse }
-  | { status: 'error'; error: ScanSessionError; reasons?: string[] };
+  | { status: 'error'; error: ScanSessionError; reasons?: string[]; detail?: string };
 
 @Component({
   selector: 'app-scan-panel',
@@ -407,21 +408,24 @@ export class ScanPanel {
       return { status: 'error', error: 'INELIGIBLE', reasons: error.reasons };
     }
 
+    const detail = serviceRefusal(error)?.detail;
     if (error instanceof HttpErrorResponse) {
       if (error.status === 409) {
-        return { status: 'error', error: 'CONFLICT' };
+        return { status: 'error', error: 'CONFLICT', detail };
       }
 
       if (error.status === 401 || error.status === 403) {
-        return { status: 'error', error: 'UNAUTHORIZED' };
+        return { status: 'error', error: 'UNAUTHORIZED', detail };
       }
 
       if (error.status === 422) {
-        return { status: 'error', error: 'INELIGIBLE', reasons: ['INELIGIBLE_MARKET_SCOPE'] };
+        return detail
+          ? { status: 'error', error: 'INELIGIBLE', detail }
+          : { status: 'error', error: 'INELIGIBLE', reasons: ['INELIGIBLE_MARKET_SCOPE'] };
       }
     }
 
-    return { status: 'error', error: 'UNAVAILABLE' };
+    return { status: 'error', error: 'UNAVAILABLE', detail };
   }
 }
 

@@ -1,5 +1,6 @@
 package com.hope.trading.broker_service.broker.api.controller;
 
+import com.hope.trading.broker_service.api.Refusals;
 import com.hope.trading.broker_service.broker.domain.exception.BrokerExceptions.*;
 import java.time.Instant;
 import org.springframework.http.*;import org.springframework.web.bind.annotation.*;
@@ -15,6 +16,6 @@ public final class BrokerExceptionHandler {
     @ExceptionHandler(BrokerUnavailableException.class) ResponseEntity<Problem> unavailable(BrokerUnavailableException e){return response(HttpStatus.SERVICE_UNAVAILABLE,"BROKER_UNAVAILABLE","Broker is temporarily unavailable");}
     @ExceptionHandler(BrokerTechnicalException.class) ResponseEntity<Problem> technical(BrokerTechnicalException e){return response(HttpStatus.BAD_GATEWAY,"BROKER_PROTOCOL_ERROR","Broker communication failed");}
     @ExceptionHandler(IllegalArgumentException.class) ResponseEntity<Problem> invalidRequest(IllegalArgumentException e){return response(HttpStatus.BAD_REQUEST,"INVALID_BROKER_REQUEST","Broker request is invalid");}
-    private ResponseEntity<Problem> response(HttpStatus status,String code,String message){return ResponseEntity.status(status).body(new Problem(code,message,Instant.now()));}
-    record Problem(String code,String message,Instant timestamp){}
+    private ResponseEntity<Problem> response(HttpStatus status,String code,String message){return ResponseEntity.status(status).body(new Problem(code,message,Refusals.sentence(code),Refusals.nextStep(code,status.value()).name(),Instant.now()));}
+    record Problem(String code,String message,String detail,String nextStep,Instant timestamp){}
 }

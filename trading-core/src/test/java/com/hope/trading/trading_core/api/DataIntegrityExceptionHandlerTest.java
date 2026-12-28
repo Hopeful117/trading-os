@@ -16,7 +16,9 @@ class DataIntegrityExceptionHandlerTest {
                         + "violates unique constraint \"accounts_user_broker_key\""));
 
         assertThat(response.getStatusCode().value()).isEqualTo(409);
-        assertThat(response.getBody()).isEqualTo("Operation conflicts with existing data");
+        assertThat(response.getBody().getDetail()).doesNotContain("accounts_user_broker_key");
+        assertThat(response.getBody().getProperties()).containsEntry("code", "DATA_CONFLICT")
+                .containsEntry("nextStep", "CHECK_OUTCOME");
     }
 
     @Test

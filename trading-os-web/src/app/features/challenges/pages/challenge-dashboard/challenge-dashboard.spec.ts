@@ -145,7 +145,11 @@ describe('ChallengeDashboard', () => {
         () =>
           new HttpErrorResponse({
             status: 409,
-            error: { detail: 'Account already has an ACTIVE Challenge' },
+            error: {
+              code: 'ACTIVE_CHALLENGE_EXISTS',
+              detail: 'Ce compte a déjà un challenge en cours.',
+              nextStep: 'ACT_FIRST',
+            },
           }),
       ),
     );
@@ -155,7 +159,7 @@ describe('ChallengeDashboard', () => {
     await nextTask();
     fixture.detectChanges();
 
-    expect(text()).toContain('Account already has an ACTIVE Challenge');
+    expect(text()).toContain('Ce compte a déjà un challenge en cours.');
   });
 
   it('renders PASSED and BREACHED as terminal states', async () => {

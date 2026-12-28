@@ -13,7 +13,7 @@ import { MarketResponse } from '../../../core/models/market-response';
 import { AccountService } from '../../../core/services/account.service';
 import { BrokerAccountService } from '../../../core/services/broker-account.service';
 import { MarketService } from '../../../core/services/market.service';
-import { tradeFlowErrorMessage } from '../../../core/utils/trade-flow-error';
+import { errorMessage } from '../../../core/utils/service-refusal';
 import { ManualTradeTicket } from '../manual-trade-ticket/manual-trade-ticket';
 
 type ManualAccount = Account & { brokerAccount: BrokerAccount };
@@ -68,10 +68,7 @@ export class ManualTradePage {
     catchError((error: unknown) =>
       of<ManualTradeView>({
         status: 'error',
-        message: tradeFlowErrorMessage(
-          error,
-          'Les comptes ou les marchés n’ont pas pu être chargés.',
-        ),
+        message: errorMessage(error, 'Les comptes ou les marchés n’ont pas pu être chargés.'),
       }),
     ),
     startWith<ManualTradeView>({ status: 'loading' }),

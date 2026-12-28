@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.agent.api;
 
+import com.hope.trading.trading_core.api.Refusals;
 import com.hope.trading.trading_core.agent.application.AgentLifecycleException;
 import com.hope.trading.trading_core.agent.application.AgentNotFoundException;
 import com.hope.trading.trading_core.agent.application.AgentGrantException;
@@ -14,37 +15,27 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class AgentExceptionHandler {
     @ExceptionHandler(AgentNotFoundException.class)
     ResponseEntity<ProblemDetail> notFound(AgentNotFoundException exception) {
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Agent was not found");
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(detail);
+        return Refusals.problem(HttpStatus.NOT_FOUND, "AGENT_NOT_FOUND");
     }
 
     @ExceptionHandler(AgentLifecycleException.class)
     ResponseEntity<ProblemDetail> conflict(AgentLifecycleException exception) {
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(detail);
+        return Refusals.problem(HttpStatus.CONFLICT, exception.code());
     }
 
     @ExceptionHandler(AgentAuthenticationException.class)
     ResponseEntity<ProblemDetail> unauthorized(AgentAuthenticationException exception) {
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(
-                HttpStatus.UNAUTHORIZED, "A human user authentication is required");
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(detail);
+        return Refusals.problem(HttpStatus.UNAUTHORIZED, "HUMAN_AUTHENTICATION_REQUIRED");
     }
 
     @ExceptionHandler(AgentTokenAuthenticationException.class)
     ResponseEntity<ProblemDetail> tokenUnauthorized(AgentTokenAuthenticationException exception) {
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(
-                HttpStatus.UNAUTHORIZED, "Invalid agent credentials");
-        detail.setProperty("code", "INVALID_AGENT_CREDENTIALS");
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(detail);
+        return Refusals.problem(HttpStatus.UNAUTHORIZED, "INVALID_AGENT_CREDENTIALS");
     }
 
     @ExceptionHandler(AgentGrantException.class)
     ResponseEntity<ProblemDetail> grantFailure(AgentGrantException exception) {
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(
-                HttpStatus.valueOf(exception.status()), exception.getMessage());
-        detail.setProperty("code", exception.code());
-        return ResponseEntity.status(exception.status()).body(detail);
+        return Refusals.problem(HttpStatus.valueOf(exception.status()), exception.code());
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
@@ -52,10 +43,7 @@ public class AgentExceptionHandler {
         if (!isActiveGrantConstraint(exception)) {
             throw exception;
         }
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(
-                HttpStatus.CONFLICT, "An equivalent active grant already exists");
-        detail.setProperty("code", "DUPLICATE_ACTIVE_GRANT");
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(detail);
+        return Refusals.problem(HttpStatus.CONFLICT, "DUPLICATE_ACTIVE_GRANT");
     }
 
     private boolean isActiveGrantConstraint(DataIntegrityViolationException exception) {

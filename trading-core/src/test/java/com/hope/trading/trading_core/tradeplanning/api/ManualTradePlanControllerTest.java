@@ -53,7 +53,7 @@ class ManualTradePlanControllerTest {
     @Test
     void mapsCommandFailureToResponse() {
         ManualTradePlanExceptionHandler handler = new ManualTradePlanExceptionHandler();
-        ResponseEntity<java.util.Map<String, String>> response = handler.command(
+        ResponseEntity<java.util.Map<String, Object>> response = handler.command(
                 new ManualTradePlanException("MARKET_NOT_FOUND", "Market does not exist", 404));
 
         assertThat(response.getStatusCode().value()).isEqualTo(404);

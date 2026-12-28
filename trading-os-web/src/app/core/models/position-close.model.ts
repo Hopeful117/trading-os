@@ -12,6 +12,8 @@ export interface PositionCloseResponse {
   status: PositionCloseStatus;
   externalOrderId: string | null;
   failureReason: string | null;
+  /** The reason in French; `failureReason` is its code. */
+  failureDetail?: string | null;
   resolvedMutationScope: string | null;
   reconciliationResult: ReconciliationResult;
 }

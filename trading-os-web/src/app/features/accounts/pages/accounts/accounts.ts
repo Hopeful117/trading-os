@@ -1,5 +1,4 @@
 import { AsyncPipe, DatePipe, NgTemplateOutlet } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
 import { Component, signal } from '@angular/core';
 import { AccountService } from '../../../../core/services/account.service';
 import { Account, AutomaticSynchronizationStatus } from '../../../../core/models/account.model';
@@ -40,6 +39,7 @@ import {
   CTRADER_PROVIDER_REGISTRATION_REFERENCE,
 } from '../../../../core/models/broker-account.model';
 import { RiskProfileCatalogEntry } from '../../../../core/models/risk-profile.model';
+import { refusalMessage } from '../../../../core/utils/service-refusal';
 
 type RiskProfileState = {
   profiles: RiskProfileCatalogEntry[];
@@ -236,7 +236,7 @@ export class Accounts {
       this.beginAction(recovery.id);
       this.brokerAccountService.connectExisting(recovery.id, this.credentials(command)).subscribe({
         next: (result) => this.handleCredentialResult(result, true),
-        error: () => this.handleCredentialError(),
+        error: (error: unknown) => this.handleCredentialError(error),
       });
       return;
     }
@@ -265,7 +265,7 @@ export class Accounts {
     this.beginAction(null);
     this.brokerAccountService.createAndConnect(command).subscribe({
       next: (result) => this.handleCredentialResult(result, false),
-      error: () => this.handleCredentialError(),
+      error: (error: unknown) => this.handleCredentialError(error),
     });
   }
 
@@ -817,12 +817,9 @@ export class Accounts {
         this.syncFeedback.set({ kind: 'success', message: 'Synchronisation réussie.' });
         this.loadAccounts();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.syncing.set(false);
-        this.syncFeedback.set({
-          kind: 'error',
-          message: 'Erreur lors de la synchronisation.',
-        });
+        this.syncFeedback.set({ kind: 'error', message: this.synchronizationError(error) });
       },
     });
   }
@@ -862,14 +859,7 @@ export class Accounts {
   }
 
   private synchronizationError(error: unknown): string {
-    const code = error instanceof HttpErrorResponse ? error.error?.code : null;
-    if (code === 'BROKER_SNAPSHOT_DEFERRED') {
-      return 'Le compte vient d’être synchronisé ou l’est en ce moment. Réessayez dans deux minutes.';
-    }
-    if (code === 'BROKER_AUTHORIZATION_REQUIRED') {
-      return 'L’autorisation cTrader a expiré ou a été retirée. Reconnectez le compte.';
-    }
-    return 'La synchronisation n’a pas pu être confirmée.';
+    return refusalMessage(error, 'La synchronisation n’a pas pu être confirmée.');
   }
 
   private loadBrokerAccounts(): void {
@@ -923,11 +913,14 @@ export class Accounts {
     this.clearSensitiveFields();
   }
 
-  private handleCredentialError(): void {
+  private handleCredentialError(error: unknown): void {
     this.connecting.set(false);
     this.connectionFeedback.set({
       kind: 'error',
-      message: "La connexion broker n'a pas pu être validée. Vérifiez vos clés API puis réessayez.",
+      message: refusalMessage(
+        error,
+        'La connexion broker n’a pas pu être confirmée. Vérifiez l’état du compte avant de recommencer.',
+      ),
     });
     this.clearSensitiveFields();
   }

@@ -1,5 +1,7 @@
 package com.hope.trading.trading_core.tradeplanning.api;
 
+import com.hope.trading.trading_core.agent.api.AgentOpportunityTradePlanController;
+import com.hope.trading.trading_core.api.Refusals;
 import com.hope.trading.trading_core.dto.UserDto;
 import com.hope.trading.trading_core.tradeplanning.application.*;
 import jakarta.validation.Valid;
@@ -46,15 +48,15 @@ public class AnalysisTradePlanController {
 }
 
 @RestControllerAdvice(assignableTypes = {
-        AnalysisTradePlanController.class, OpportunityTradePlanController.class
+        AnalysisTradePlanController.class, OpportunityTradePlanController.class,
+        AgentOpportunityTradePlanController.class
 })
 class AnalysisTradePlanGenerationExceptionHandler {
     @ExceptionHandler(AnalysisTradePlanGenerationException.class)
     ResponseEntity<Map<String, Object>> handle(AnalysisTradePlanGenerationException failure) {
-        Map<String, Object> response = new java.util.LinkedHashMap<>();
-        response.put("code", failure.code());
-        response.put("message", failure.getMessage());
-        response.putAll(failure.details());
-        return ResponseEntity.status(failure.status()).body(response);
+        var details = new java.util.LinkedHashMap<>(failure.details());
+        // The service that refused gave its own sentence: it is more precise than ours.
+        if (details.get("downstreamReason") instanceof String reason) details.put("detail", reason);
+        return Refusals.body(failure.status(), failure.code(), failure.getMessage(), details);
     }
 }
