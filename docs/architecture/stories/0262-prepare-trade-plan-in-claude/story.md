@@ -125,6 +125,9 @@ must add it in the Agents page.
   `GET /api/v1/trade-plans/{planId}/agent-preparation` tells the trader's web interface who prepared it.
 - The price is the latest one that Trading OS already has, at most five minutes old, which is the limit of
   the official risk evaluation. The planned risk is rounded up to the cent.
+- Changed on 2026-12-28 with the agreement of the human engineer: when no recent price is known, for example
+  after a restart, Trading Core asks the provider once for a new one, as the official evaluation does. This
+  replaces the constraint "No new market-data request to cTrader". Without an answer, the plan is refused.
 - The preparation record is saved before the plan is created, with the identifier of the future plan. A
   creation whose result is unknown can be repeated with the same key, price and risk.
 

@@ -24,9 +24,11 @@ class FakeGateway:
     def __init__(self):
         self.requests: list[tuple] = []
         self.error: GatewayClientError | None = None
+        self.timeout_seconds = None
 
     def post(self, path, payload, idempotency_key, timeout_seconds=None):
         self.requests.append((path, payload, idempotency_key))
+        self.timeout_seconds = timeout_seconds
         if self.error:
             raise self.error
         return json.dumps({"tradePlanId": PLAN, "tradePlanVersion": 1, "monetaryRisk": "3.9",
@@ -52,6 +54,8 @@ async def test_sends_the_intention_and_returns_the_stored_values(gateway):
 
     path, payload, key = gateway.requests[0]
     assert (path, key) == ("/api/v1/agent/trade-plans/manual", "plan-1")
+    # Trading OS can wait up to 18 seconds for a new price.
+    assert gateway.timeout_seconds > 18
     assert payload["stopLoss"] == "1.0725"
     assert payload["quantity"] == "1000"
     assert payload["entryPrice"] is None

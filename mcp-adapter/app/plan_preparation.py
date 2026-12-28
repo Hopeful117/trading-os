@@ -15,6 +15,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.client import GatewayClientError, client_from_environment, web_url
 
+# Trading OS can wait up to 18 seconds for a new price when it has no recent one.
+PREPARATION_TIMEOUT_SECONDS = 45.0
+
 Price = Annotated[Decimal, Field(gt=0, max_digits=24, decimal_places=12)]
 RiskAmount = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=2)]
 Condition = Annotated[str, Field(min_length=1, max_length=300)]
@@ -79,7 +82,8 @@ def prepare_trade_plan(
     }
     try:
         plan = json.loads(client_from_environment().post(
-            "/api/v1/agent/trade-plans/manual", payload, idempotency_key))
+            "/api/v1/agent/trade-plans/manual", payload, idempotency_key,
+            timeout_seconds=PREPARATION_TIMEOUT_SECONDS))
     except GatewayClientError as error:
         return json.dumps(error.as_dict())
     return json.dumps({**plan, "planUrl": f"{web_url()}/trade-planning/plans/{plan['tradePlanId']}"
