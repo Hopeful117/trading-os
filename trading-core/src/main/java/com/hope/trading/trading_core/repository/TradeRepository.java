@@ -16,6 +16,8 @@ public interface TradeRepository extends JpaRepository<Trade, UUID> {
 
     List<Trade> findAllByAccount_AccountId(UUID accountId);
 
+    List<Trade> findTop100ByAccount_AccountIdAndClosedAtIsNotNullOrderByClosedAtDesc(UUID accountId);
+
     int countByAccount_AccountIdAndClosedAtIsNotNull(UUID accountId);
 
     int countByAccount_AccountIdAndClosedAtIsNull(UUID accountId);

@@ -430,7 +430,90 @@ public class BrokerSynchronizationServiceImpl implements BrokerSynchronizationSe
                 .filter(trade -> !observedReferences.contains(trade.getBrokerPositionReference()))
                 .forEach(trade -> applyClosingDeals(trade,
                         dealsForPosition(deals, trade.getBrokerPositionReference()), false));
+            Set<String> knownReferences = new HashSet<>(tradesByReference.keySet());
+            knownReferences.addAll(observedReferences);
+            importClosedPositions(account, deals, knownReferences);
         }
+    }
+
+    /**
+     * A position opened and closed between two synchronizations was never observed open. It is recorded only
+     * when its deals prove its whole life.
+     */
+    private void importClosedPositions(Account account, List<BrokerDealSnapshotV2Dto> deals,
+                                       Set<String> knownReferences) {
+        Map<String, List<BrokerDealSnapshotV2Dto>> dealsByPosition = deals.stream()
+                .filter(deal -> deal.providerPositionReference() != null
+                        && !deal.providerPositionReference().isBlank()
+                        && !knownReferences.contains(deal.providerPositionReference()))
+                .collect(java.util.stream.Collectors.groupingBy(
+                        BrokerDealSnapshotV2Dto::providerPositionReference));
+        dealsByPosition.forEach((reference, positionDeals) -> {
+            String missingEvidence = missingClosedPositionEvidence(account, positionDeals);
+            if (missingEvidence != null) {
+                log.info("broker_closed_position_not_recorded positionReference={} reason={}",
+                        reference, missingEvidence);
+                return;
+            }
+            account.addTrade(closedTrade(reference, positionDeals));
+        });
+    }
+
+    private String missingClosedPositionEvidence(Account account, List<BrokerDealSnapshotV2Dto> deals) {
+        if (deals.stream().anyMatch(deal -> deal.providerTradeReference() == null || deal.instrument() == null
+                || !isPositive(deal.quantity()) || !isPositive(deal.price()) || deal.closedAt() == null
+                || !("BUY".equals(deal.side()) || "SELL".equals(deal.side())))) {
+            return "DEAL_FACT_INCOMPLETE";
+        }
+        List<BrokerDealSnapshotV2Dto> openings = deals.stream().filter(deal -> !deal.closingPosition()).toList();
+        List<BrokerDealSnapshotV2Dto> closings = deals.stream()
+                .filter(BrokerDealSnapshotV2Dto::closingPosition).toList();
+        if (openings.isEmpty()) return "OPENING_DEAL_MISSING";
+        if (closings.isEmpty()) return "CLOSING_DEAL_MISSING";
+        if (closings.stream().anyMatch(deal -> deal.realizedPnl() == null)) return "REALIZED_RESULT_MISSING";
+        if (closings.stream().anyMatch(deal -> !account.getBaseCurrency().equalsIgnoreCase(deal.settlementAsset()))) {
+            return "RESULT_CURRENCY_MISMATCH";
+        }
+        String side = openings.getFirst().side();
+        if (openings.stream().anyMatch(deal -> !side.equals(deal.side()))
+                || closings.stream().anyMatch(deal -> side.equals(deal.side()))
+                || deals.stream().map(BrokerDealSnapshotV2Dto::instrument).distinct().count() != 1
+                || deals.stream().map(BrokerDealSnapshotV2Dto::providerTradeReference).distinct().count()
+                != deals.size()) {
+            return "DEALS_CONTRADICTORY";
+        }
+        return totalQuantity(openings).compareTo(totalQuantity(closings)) == 0 ? null : "QUANTITY_MISMATCH";
+    }
+
+    private Trade closedTrade(String reference, List<BrokerDealSnapshotV2Dto> deals) {
+        List<BrokerDealSnapshotV2Dto> ordered = deals.stream()
+                .sorted(java.util.Comparator.comparing(BrokerDealSnapshotV2Dto::closedAt)).toList();
+        List<BrokerDealSnapshotV2Dto> openings = ordered.stream().filter(deal -> !deal.closingPosition()).toList();
+        BigDecimal quantity = totalQuantity(openings);
+        BigDecimal openingNotional = openings.stream()
+                .map(deal -> deal.price().multiply(deal.quantity()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        Trade trade = Trade.builder()
+                .symbol(openings.getFirst().instrument())
+                .type("BUY".equals(openings.getFirst().side()) ? TradeType.BUY : TradeType.SELL)
+                .entryPrice(openingNotional.divide(quantity, 12, RoundingMode.HALF_UP))
+                .quantity(quantity)
+                .tradeStatus(TradeStatus.OPEN)
+                // A deal carries its execution time in closedAt, whether it opens or closes the position.
+                .openedAt(openings.getFirst().closedAt())
+                .brokerPositionReference(reference)
+                .brokerOriginalQuantity(quantity)
+                .build();
+        applyClosingDeals(trade, ordered.stream().filter(BrokerDealSnapshotV2Dto::closingPosition).toList(), false);
+        return trade;
+    }
+
+    private BigDecimal totalQuantity(List<BrokerDealSnapshotV2Dto> deals) {
+        return deals.stream().map(BrokerDealSnapshotV2Dto::quantity).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private boolean isPositive(BigDecimal value) {
+        return value != null && value.signum() > 0;
     }
 
     /**

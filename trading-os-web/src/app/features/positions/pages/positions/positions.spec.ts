@@ -14,6 +14,7 @@ describe('Positions', () => {
   let fixture: ComponentFixture<Positions>;
   let positionService: {
     getPositions: ReturnType<typeof vi.fn>;
+    getClosedTrades: ReturnType<typeof vi.fn>;
     closePosition: ReturnType<typeof vi.fn>;
     reconcileClose: ReturnType<typeof vi.fn>;
   };
@@ -49,6 +50,7 @@ describe('Positions', () => {
   beforeEach(async () => {
     positionService = {
       getPositions: vi.fn(() => of(positions)),
+      getClosedTrades: vi.fn(() => of([])),
       closePosition: vi.fn(() => of({})),
       reconcileClose: vi.fn(() => of({})),
     };
@@ -108,6 +110,46 @@ describe('Positions', () => {
 
     expect(text()).toContain('BTC/USD');
     expect(text()).toContain('données des positions sont temporairement indisponibles');
+  });
+
+  it('lists closed trades even when no position is open', async () => {
+    positionService.getPositions.mockReturnValue(of([]));
+    positionService.getClosedTrades.mockReturnValue(
+      of([
+        {
+          tradeId: 't1',
+          symbol: 'EUR/USD',
+          side: 'SELL',
+          quantity: 1000,
+          entryPrice: 1.06971,
+          exitPrice: 1.06991,
+          grossPnl: -0.2,
+          currency: 'USD',
+          openedAt: '2026-12-27T23:28:13Z',
+          closedAt: '2026-12-27T23:54:24Z',
+        },
+      ]),
+    );
+    await create();
+
+    const closed = fixture.nativeElement.querySelector('[data-testid="closed-trades"]');
+    expect(positionService.getClosedTrades).toHaveBeenCalledWith('account-1');
+    expect(closed.textContent).toContain('EUR/USD');
+    expect(closed.textContent).toContain('-$0.20');
+    expect(closed.textContent).toContain('hors frais');
+  });
+
+  it('distinguishes loading, empty and unavailable closed trades', async () => {
+    await create();
+    expect(text()).toContain('Aucun trade fermé sur ce compte.');
+
+    positionService.getClosedTrades.mockReturnValue(new Observable(() => {}));
+    await create();
+    expect(text()).toContain('Chargement des trades fermés…');
+
+    positionService.getClosedTrades.mockReturnValue(throwError(() => new Error('down')));
+    await create();
+    expect(text()).toContain('Les trades fermés sont temporairement indisponibles.');
   });
 
   it('shows Long/Short labels correctly', async () => {
@@ -510,6 +552,7 @@ describe('Positions', () => {
     accountProvider: { getAccounts: () => Observable<Account[]> },
     posService: {
       getPositions: ReturnType<typeof vi.fn>;
+      getClosedTrades: ReturnType<typeof vi.fn>;
       closePosition: ReturnType<typeof vi.fn>;
       reconcileClose: ReturnType<typeof vi.fn>;
     },
@@ -540,6 +583,7 @@ describe('Positions', () => {
     accountProvider: { getAccounts: () => Observable<Account[]> },
     posService: {
       getPositions: ReturnType<typeof vi.fn>;
+      getClosedTrades: ReturnType<typeof vi.fn>;
       closePosition: ReturnType<typeof vi.fn>;
       reconcileClose: ReturnType<typeof vi.fn>;
     },

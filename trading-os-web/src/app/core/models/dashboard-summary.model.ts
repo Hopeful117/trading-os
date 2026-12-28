@@ -114,3 +114,17 @@ export interface DashboardSummary {
   freshness: DashboardFreshness;
   generatedAt: string;
 }
+
+/** The result excludes fees. */
+export interface ClosedTradeView {
+  tradeId: string;
+  symbol: string;
+  side: 'BUY' | 'SELL';
+  quantity: number;
+  entryPrice: number;
+  exitPrice: number | null;
+  grossPnl: number | null;
+  currency: string;
+  openedAt: string | null;
+  closedAt: string;
+}

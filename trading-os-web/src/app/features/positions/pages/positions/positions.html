@@ -317,5 +317,58 @@
         }
       </div>
     }
+
+    @if (closedTrades$ | async; as closed) {
+      <section class="closed-trades" data-testid="closed-trades">
+        <h2>Trades fermés</h2>
+        <p class="closed-trades-note">Résultats hors frais, limités aux 100 derniers trades.</p>
+        @if (closed.loading) {
+          <p>Chargement des trades fermés…</p>
+        } @else if (closed.error) {
+          <p class="negative">Les trades fermés sont temporairement indisponibles.</p>
+        } @else if (closed.trades.length === 0) {
+          <p>Aucun trade fermé sur ce compte.</p>
+        } @else {
+          <div class="closed-trades-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Marché</th>
+                  <th scope="col">Sens</th>
+                  <th scope="col">Quantité</th>
+                  <th scope="col">Entrée</th>
+                  <th scope="col">Sortie</th>
+                  <th scope="col">Résultat hors frais</th>
+                  <th scope="col">Ouvert le</th>
+                  <th scope="col">Fermé le</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (trade of closed.trades; track trade.tradeId) {
+                  <tr>
+                    <td>{{ trade.symbol }}</td>
+                    <td>{{ trade.side === 'BUY' ? 'Long' : 'Short' }}</td>
+                    <td>{{ trade.quantity | number: '1.0-8' }}</td>
+                    <td>{{ trade.entryPrice | number: '1.2-8' }}</td>
+                    <td>
+                      {{ trade.exitPrice !== null ? (trade.exitPrice | number: '1.2-8') : '—' }}
+                    </td>
+                    <td [class]="pnlClass(trade.grossPnl)">
+                      {{
+                        trade.grossPnl !== null
+                          ? (trade.grossPnl | currency: trade.currency)
+                          : 'Indisponible'
+                      }}
+                    </td>
+                    <td>{{ trade.openedAt ? (trade.openedAt | date: 'short') : '—' }}</td>
+                    <td>{{ trade.closedAt | date: 'short' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+    }
   }
 </div>
