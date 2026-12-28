@@ -1,0 +1,43 @@
+<dl data-testid="account-diagnostics">
+  @if (account().snapshotCompleteness) {
+    <dt>Données reçues</dt>
+    <dd data-testid="account-sync-state">
+      {{ account().synchronizationStatus }} · {{ account().snapshotCompleteness }} ·
+      {{ account().snapshotFreshness }}
+    </dd>
+    <dt>État pour le risque</dt>
+    <dd data-testid="account-risk-state">
+      {{ account().financialDataStatus || 'inconnu' }} ·
+      {{ account().riskEvidenceStatus || 'inconnu' }} ·
+      {{ account().tradingReadinessStatus || 'TRADING_NOT_AUTHORIZED' }}
+    </dd>
+  }
+  <dt>Positions, ordres, historique</dt>
+  <dd>
+    {{ account().positionAvailability || 'inconnu' }} ·
+    {{ account().orderAvailability || 'inconnu' }} ·
+    {{ account().dealAvailability || 'inconnu' }}
+  </dd>
+  @if (derivedEquity(); as equity) {
+    <dt>Capitaux propres estimés</dt>
+    <dd data-testid="derived-equity-diagnostic">
+      {{ equity }} · {{ account().derivedEquityProvenance }} ·
+      {{ account().derivedEquityValidationStatus }}
+    </dd>
+  }
+  @if (missingData().length > 0) {
+    <dt>Données manquantes</dt>
+    <dd data-testid="account-sync-reasons">
+      <ul>
+        @for (missing of missingData(); track missing.reason) {
+          <li>
+            {{ missing.label }}
+            @if (missing.label !== missing.reason) {
+              ({{ missing.reason }})
+            }
+          </li>
+        }
+      </ul>
+    </dd>
+  }
+</dl>

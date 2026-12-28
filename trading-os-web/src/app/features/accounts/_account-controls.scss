@@ -1,0 +1,81 @@
+/* Buttons, fields and messages shared by the parts of the Accounts page. */
+button {
+  padding: 0.55rem 0.95rem;
+  border: 1px solid #475569;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: #e2e8f0;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+}
+
+button:focus-visible,
+summary:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+button.primary {
+  border-color: #0369a1;
+  background: #0369a1;
+  color: #fff;
+}
+
+button.primary:hover:not(:disabled) {
+  border-color: #0284c7;
+  background: #0284c7;
+}
+
+button.danger {
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fca5a5;
+}
+
+button.danger:hover:not(:disabled) {
+  border-color: #f87171;
+  background: rgba(239, 68, 68, 0.12);
+}
+
+label {
+  display: grid;
+  gap: 0.4rem;
+}
+
+input,
+select {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0.6rem;
+  border: 1px solid #475569;
+  border-radius: 0.45rem;
+  background: #0f172a;
+  color: #f8fafc;
+  font: inherit;
+}
+
+.message {
+  margin: 0.9rem 0 0;
+}
+
+.message.success {
+  color: #86efac;
+}
+
+.message.error {
+  color: #fca5a5;
+}

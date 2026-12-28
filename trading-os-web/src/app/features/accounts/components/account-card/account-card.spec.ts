@@ -94,10 +94,42 @@ describe('AccountCard', () => {
 
     unavailableFixture.detectChanges();
 
-    expect(unavailableFixture.nativeElement.textContent).toContain('Unavailable');
-    expect(unavailableFixture.nativeElement.textContent).toContain('UNAVAILABLE_OR_ABSENT');
-    expect(unavailableFixture.nativeElement.textContent).toContain('TRADING_NOT_AUTHORIZED');
-    expect(unavailableFixture.nativeElement.textContent).toContain('EQUITY_UNAVAILABLE');
+    const text = unavailableFixture.nativeElement.textContent;
+    expect(text).toContain('Non fournis par le broker');
+    expect(text).toContain('Non fourni');
+    expect(text).toContain('Non disponible');
+    expect(text).not.toMatch(/[A-Z]+_[A-Z]+/);
+  });
+
+  it('never shows an estimated equity as the equity', () => {
+    const estimated = TestBed.createComponent(AccountCard);
+    estimated.componentInstance.account = {
+      ...component.account,
+      equity: null,
+      derivedEquityCandidate: 98765,
+    };
+    estimated.detectChanges();
+
+    expect(estimated.nativeElement.textContent).not.toMatch(/98\s765/);
+    expect(estimated.nativeElement.textContent).toContain('Non disponibles');
+  });
+
+  it('formats amounts and shows an unknown availability as unknown', () => {
+    const formatted = TestBed.createComponent(AccountCard);
+    formatted.componentInstance.account = {
+      ...component.account,
+      balances: { balances: { EUR: 1250.4, XBT: 0.02150001 } },
+      equity: 0,
+      positionAvailability: 'SOMETHING_NEW',
+    };
+    formatted.detectChanges();
+
+    const text = formatted.nativeElement.textContent;
+    expect(text).toMatch(/1\s250,40/);
+    expect(text).toContain('0,02150001');
+    expect(text).toContain('0,00 EUR');
+    expect(text).toContain('Inconnu');
+    expect(text).not.toContain('SOMETHING_NEW');
   });
 
   it('should convert string amounts to numbers', () => {

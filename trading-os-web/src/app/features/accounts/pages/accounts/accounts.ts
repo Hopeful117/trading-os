@@ -1,15 +1,26 @@
+import { AsyncPipe, DatePipe, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, signal } from '@angular/core';
 import { AccountService } from '../../../../core/services/account.service';
 import { Account, AutomaticSynchronizationStatus } from '../../../../core/models/account.model';
 import { AccountCard } from '../../components/account-card/account-card';
 import { AccountRiskPolicy } from '../../components/account-risk-policy/account-risk-policy';
+import { AccountDiagnostics } from '../../components/account-diagnostics/account-diagnostics';
 import {
+  connectionLabel,
+  connectionReason,
+  formatRatio,
+  providerLabel,
+  RISK_RULES,
+} from '../../account-labels';
+import {
+  BehaviorSubject,
   catchError,
   combineLatest,
   map,
   Observable,
   of,
+  ReplaySubject,
   shareReplay,
   startWith,
   Subscription,
@@ -17,7 +28,6 @@ import {
   takeWhile,
   timer,
 } from 'rxjs';
-import { AsyncPipe, DatePipe } from '@angular/common';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { BrokerAccountService } from '../../../../core/services/broker-account.service';
 import {
@@ -37,6 +47,28 @@ type RiskProfileState = {
   error: boolean;
 };
 
+/** One account on the page: a broker connection, its trading account, or both. */
+export type AccountPanel = {
+  id: string;
+  broker: BrokerAccount | null;
+  account: Account | null;
+};
+
+export type AccountState = {
+  accounts: Account[];
+  brokerAccounts: BrokerAccount[];
+  panels: AccountPanel[];
+  loading: boolean;
+  error: boolean;
+};
+
+type AccountSources = {
+  accounts: Observable<Account[]>;
+  brokerAccounts: Observable<BrokerAccount[]>;
+};
+
+const NO_ACCOUNTS = { accounts: [], brokerAccounts: [], panels: [] };
+
 const SYNCHRONIZATION_REFRESH_MS = 60_000;
 
 const SYNCHRONIZATION_REASONS: Record<string, string> = {
@@ -53,16 +85,63 @@ export type ConnectionFeedback =
 
 @Component({
   selector: 'app-accounts',
-  imports: [AccountCard, AccountRiskPolicy, AsyncPipe, DatePipe, ReactiveFormsModule],
+  imports: [
+    AccountCard,
+    AccountDiagnostics,
+    AccountRiskPolicy,
+    AsyncPipe,
+    DatePipe,
+    NgTemplateOutlet,
+    ReactiveFormsModule,
+  ],
   templateUrl: './accounts.html',
   styleUrl: './accounts.scss',
 })
 export class Accounts {
   accounts!: Observable<Account[]>;
   brokerAccounts!: Observable<BrokerAccount[]>;
-  accountState!: Observable<{ accounts: Account[]; brokerAccounts: BrokerAccount[] }>;
   riskProfileState!: Observable<RiskProfileState>;
-  synchronizations!: Observable<Record<string, AutomaticSynchronizationStatus>>;
+
+  private readonly accountSources = new ReplaySubject<AccountSources>(1);
+  private readonly synchronizationReload = new BehaviorSubject<void>(undefined);
+
+  /** Keeps the displayed accounts until a reload answers, so that open sections stay open. */
+  readonly accountState: Observable<AccountState> = this.accountSources.pipe(
+    switchMap((sources) =>
+      combineLatest(sources).pipe(
+        map((loaded) => ({
+          ...loaded,
+          panels: this.toPanels(loaded.accounts, loaded.brokerAccounts),
+          loading: false,
+          error: false,
+        })),
+        catchError(() => of({ ...NO_ACCOUNTS, loading: false, error: true })),
+      ),
+    ),
+    startWith({ ...NO_ACCOUNTS, loading: true, error: false }),
+    shareReplay({ bufferSize: 1, refCount: true }),
+  );
+
+  readonly synchronizations: Observable<Record<string, AutomaticSynchronizationStatus>> =
+    this.synchronizationReload.pipe(
+      switchMap(() => timer(0, SYNCHRONIZATION_REFRESH_MS)),
+      switchMap(() =>
+        this.accountService.automaticSynchronization().pipe(catchError(() => of([]))),
+      ),
+      map((statuses) =>
+        Object.fromEntries(statuses.map((status) => [status.brokerAccountId, status])),
+      ),
+      shareReplay({ bufferSize: 1, refCount: true }),
+    );
+
+  readonly riskRules = RISK_RULES;
+  readonly providerLabel = providerLabel;
+  readonly connectionLabel = connectionLabel;
+  readonly connectionReason = connectionReason;
+
+  readonly adding = signal(false);
+  /** Broker account of the last action: its messages are shown in its panel. */
+  readonly feedbackAccountId = signal<string | null>(null);
 
   readonly connecting = signal(false);
   readonly connectionFeedback = signal<ConnectionFeedback>(null);
@@ -124,6 +203,19 @@ export class Accounts {
     this.restoreCTraderAuthorization();
   }
 
+  openAccountForm(): void {
+    if (this.lifecycleBusy() || this.recoveryAccount() !== null) return;
+    this.beginAction(null);
+    this.adding.set(true);
+  }
+
+  closeAccountForm(): void {
+    if (this.connecting()) return;
+    this.resetBrokerForm();
+    this.riskProfileSelection.reset('');
+    this.connectionFeedback.set(null);
+  }
+
   connectBroker(): void {
     if (this.lifecycleBusy()) {
       return;
@@ -141,7 +233,7 @@ export class Accounts {
         return;
       }
       this.connecting.set(true);
-      this.connectionFeedback.set(null);
+      this.beginAction(recovery.id);
       this.brokerAccountService.connectExisting(recovery.id, this.credentials(command)).subscribe({
         next: (result) => this.handleCredentialResult(result, true),
         error: () => this.handleCredentialError(),
@@ -170,7 +262,7 @@ export class Accounts {
       return;
     }
     this.connecting.set(true);
-    this.connectionFeedback.set(null);
+    this.beginAction(null);
     this.brokerAccountService.createAndConnect(command).subscribe({
       next: (result) => this.handleCredentialResult(result, false),
       error: () => this.handleCredentialError(),
@@ -182,9 +274,8 @@ export class Accounts {
     const accountId = this.cTraderFlowAccountId();
     if (this.lifecycleBusy() || !authorization || !accountId || !externalAccountId) return;
 
-    this.connectionFeedback.set(null);
+    this.beginAction(accountId);
     this.provisioningAccountId.set(accountId);
-    this.provisioningFeedback.set(null);
     this.brokerAccountService
       .bindCTraderAccount(accountId, authorization.attemptId, externalAccountId)
       .pipe(
@@ -198,7 +289,7 @@ export class Accounts {
           this.provisioningAccountId.set(null);
           this.provisioningFeedback.set({
             kind: 'success',
-            message: 'Compte cTrader lié et compte Trading Core provisionné.',
+            message: 'Le compte cTrader est lié et son compte de trading est créé.',
           });
           this.loadBrokerAccounts();
           this.loadAccounts();
@@ -207,15 +298,17 @@ export class Accounts {
           this.provisioningAccountId.set(null);
           this.provisioningFeedback.set({
             kind: 'error',
-            message: 'Le binding cTrader ou le provisionnement Trading Core a échoué.',
+            message:
+              'Le compte cTrader n’a pas pu être lié ou son compte de trading n’a pas pu être créé.',
           });
           this.loadBrokerAccounts();
         },
       });
   }
 
-  startCTraderMarketDataAuthorization(): void {
+  startCTraderMarketDataAuthorization(accountId = this.cTraderFlowAccountId()): void {
     if (this.lifecycleBusy()) return;
+    this.beginAction(accountId);
     this.brokerAccountService.startCTraderMarketDataAuthorization().subscribe({
       next: (start) => {
         this.cTraderMarketDataUrl.set(start.authorizationUrl);
@@ -224,17 +317,17 @@ export class Accounts {
           'ctrader-market-data-oauth',
           'popup,width=720,height=800',
         );
-        this.pollCTraderMarketDataAuthorization(start.attemptId);
+        this.pollCTraderMarketDataAuthorization(start.attemptId, accountId);
       },
       error: () =>
         this.connectionFeedback.set({
           kind: 'error',
-          message: 'L’autorisation Market Data cTrader n’a pas pu être démarrée.',
+          message: 'L’autorisation des données de marché cTrader n’a pas pu être démarrée.',
         }),
     });
   }
 
-  private pollCTraderMarketDataAuthorization(attemptId: string): void {
+  private pollCTraderMarketDataAuthorization(attemptId: string, accountId: string | null): void {
     this.cTraderMarketDataPoll?.unsubscribe();
     this.cTraderMarketDataPoll = timer(1500, 1500)
       .pipe(
@@ -244,19 +337,21 @@ export class Accounts {
       .subscribe({
         next: (current: CTraderMarketDataAuthorizationState) => {
           if (current.status !== 'INITIATED') {
+            this.beginAction(accountId);
             this.connectionFeedback.set({
               kind: current.status === 'COMPLETED' ? 'success' : 'error',
               message:
                 current.status === 'COMPLETED'
-                  ? 'L’autorisation Market Data cTrader est terminée.'
-                  : 'L’autorisation Market Data cTrader a échoué ou a expiré.',
+                  ? 'L’autorisation des données de marché cTrader est terminée.'
+                  : 'L’autorisation des données de marché cTrader a échoué ou a expiré.',
             });
           }
         },
         error: () =>
           this.connectionFeedback.set({
             kind: 'error',
-            message: 'L’état de l’autorisation Market Data cTrader n’a pas pu être récupéré.',
+            message:
+              'L’état de l’autorisation des données de marché cTrader n’a pas pu être récupéré.',
           }),
       });
   }
@@ -272,8 +367,9 @@ export class Accounts {
       return;
     }
 
+    this.adding.set(false);
     this.recoveryAccount.set(account);
-    this.connectionFeedback.set(null);
+    this.beginAction(account.id);
     this.brokerForm.controls.displayName.disable();
     this.brokerForm.controls.executionMode.disable();
     this.brokerForm.controls.initialCapital.disable();
@@ -306,7 +402,7 @@ export class Accounts {
     }
 
     this.disconnectingAccountId.set(account.id);
-    this.disconnectFeedback.set(null);
+    this.beginAction(account.id);
     this.brokerAccountService.disconnect(account.id).subscribe({
       next: () => {
         this.disconnectingAccountId.set(null);
@@ -337,13 +433,13 @@ export class Accounts {
     }
 
     this.provisioningAccountId.set(brokerAccount.id);
-    this.provisioningFeedback.set(null);
+    this.beginAction(brokerAccount.id);
     this.brokerAccountService.provisionTradingAccount(brokerAccount.id).subscribe({
       next: () => {
         this.provisioningAccountId.set(null);
         this.provisioningFeedback.set({
           kind: 'success',
-          message: `Le compte Trading Core « ${brokerAccount.displayName} » a été créé et synchronisé.`,
+          message: `Le compte de trading « ${brokerAccount.displayName} » a été créé et synchronisé.`,
         });
         this.loadAccounts();
       },
@@ -351,7 +447,7 @@ export class Accounts {
         this.provisioningAccountId.set(null);
         this.provisioningFeedback.set({
           kind: 'error',
-          message: 'Le compte Trading Core n’a pas pu être créé. Vérifiez le snapshot broker.',
+          message: 'Le compte de trading n’a pas pu être créé. Vérifiez la connexion au broker.',
         });
       },
     });
@@ -361,11 +457,56 @@ export class Accounts {
     return accounts.some((account) => account.brokerAccountId === brokerAccount.id);
   }
 
-  isPaperTradingAccount(account: Account, brokerAccounts: BrokerAccount[]): boolean {
+  isPaperPanel(panel: AccountPanel): boolean {
+    return panel.broker?.executionMode === 'PAPER';
+  }
+
+  /** The restore action leads the panel when the broker no longer accepts the connection. */
+  needsReconnection(
+    broker: BrokerAccount,
+    synchronization: AutomaticSynchronizationStatus | undefined,
+  ): boolean {
     return (
-      brokerAccounts.find((broker) => broker.id === account.brokerAccountId)?.executionMode ===
-      'PAPER'
+      this.canRecover(broker) &&
+      (broker.connectionStatus !== 'CONNECTED' ||
+        synchronization?.reason === 'AUTHORIZATION_REQUIRED')
     );
+  }
+
+  recover(broker: BrokerAccount): void {
+    if (this.isCTraderAccount(broker)) {
+      this.connectExistingCTrader(broker);
+    } else {
+      this.startRecovery(broker);
+    }
+  }
+
+  showsKrakenSynchronization(panels: AccountPanel[]): boolean {
+    return (
+      panels.length === 0 ||
+      panels.some(
+        ({ broker }) =>
+          !broker || (broker.executionMode === 'LIVE' && !this.isCTraderAccount(broker)),
+      )
+    );
+  }
+
+  hasPanel(panels: AccountPanel[], brokerAccountId: string | null | undefined): boolean {
+    return !!brokerAccountId && panels.some((panel) => panel.id === brokerAccountId);
+  }
+
+  isCTraderFlowActive(): boolean {
+    const status = this.cTraderAuthorization()?.status;
+    return status === 'INITIATED' || status === 'ACCOUNT_SELECTION_REQUIRED';
+  }
+
+  riskSummary(profile: RiskProfileCatalogEntry): string {
+    return this.riskRules
+      .map(({ ruleId, label }) => {
+        const limit = profile.rules.find((rule) => rule.ruleId === ruleId)?.maximumRatio;
+        return `${label} : ${limit === undefined ? 'aucune limite' : formatRatio(limit)}`;
+      })
+      .join(' · ');
   }
 
   canRecover(account: BrokerAccount): boolean {
@@ -470,7 +611,7 @@ export class Accounts {
     }
 
     this.revokingAccountId.set(account.id);
-    this.revokeFeedback.set(null);
+    this.beginAction(account.id);
     this.brokerAccountService.revoke(account.id).subscribe({
       next: () => {
         this.revokingAccountId.set(null);
@@ -501,7 +642,7 @@ export class Accounts {
   }): void {
     const riskProfile = this.selectedRiskProfile();
     this.connecting.set(true);
-    this.connectionFeedback.set(null);
+    this.beginAction(null);
     this.brokerAccountService
       .createPaper({
         provider: command.provider,
@@ -544,7 +685,7 @@ export class Accounts {
       return;
     }
     this.connecting.set(true);
-    this.connectionFeedback.set(null);
+    this.beginAction(null);
     this.brokerAccountService
       .createCTrader(displayName.trim(), this.selectedRiskProfile())
       .pipe(
@@ -556,6 +697,8 @@ export class Accounts {
       .subscribe({
         next: (authorization) => {
           this.connecting.set(false);
+          this.resetBrokerForm();
+          this.riskProfileSelection.reset('');
           this.handleCTraderAuthorization(authorization);
         },
         error: () => {
@@ -571,7 +714,7 @@ export class Accounts {
   private startCTraderAuthorization(accountId: string): void {
     if (this.lifecycleBusy()) return;
     this.connecting.set(true);
-    this.connectionFeedback.set(null);
+    this.beginAction(accountId);
     this.cTraderFlowAccountId.set(accountId);
     this.brokerAccountService.startCTraderAuthorization(accountId).subscribe({
       next: (authorization) => {
@@ -633,6 +776,7 @@ export class Accounts {
         next: (current) => {
           this.cTraderAuthorization.set(current);
           if (current.status !== 'ACCOUNT_SELECTION_REQUIRED') {
+            this.beginAction(accountId);
             this.connectionFeedback.set({
               kind: current.status === 'BOUND' ? 'success' : 'error',
               message: current.safeMessage,
@@ -665,7 +809,7 @@ export class Accounts {
       return;
     }
     this.syncing.set(true);
-    this.syncFeedback.set(null);
+    this.beginAction(null);
 
     this.accountService.synchronize().subscribe({
       next: () => {
@@ -686,13 +830,16 @@ export class Accounts {
   synchronizeOperationalAccount(account: Account): void {
     if (this.operationalSyncingAccountId() !== null || !account.brokerAccountId) return;
     this.operationalSyncingAccountId.set(account.brokerAccountId);
-    this.syncFeedback.set(null);
+    this.beginAction(account.brokerAccountId);
     this.accountService.synchronizeAccount(account.brokerAccountId).subscribe({
       next: (result) => {
         this.operationalSyncingAccountId.set(null);
         this.syncFeedback.set({
           kind: 'success',
-          message: `${result.status} · ${result.completeness}/${result.freshness}. Diagnostic uniquement; aucun ordre n'est autorisé.`,
+          message:
+            result.completeness === 'COMPLETE' && result.unavailabilityReasons.length === 0
+              ? 'Le compte est synchronisé. Aucun ordre n’est envoyé.'
+              : 'Le compte est synchronisé, mais il manque des données. Aucun ordre n’est envoyé.',
         });
         this.loadAccounts();
       },
@@ -722,19 +869,7 @@ export class Accounts {
     if (code === 'BROKER_AUTHORIZATION_REQUIRED') {
       return 'L’autorisation cTrader a expiré ou a été retirée. Reconnectez le compte.';
     }
-    return 'La synchronisation opérationnelle n’a pas pu être confirmée.';
-  }
-
-  private loadSynchronizations(): void {
-    this.synchronizations = timer(0, SYNCHRONIZATION_REFRESH_MS).pipe(
-      switchMap(() =>
-        this.accountService.automaticSynchronization().pipe(catchError(() => of([]))),
-      ),
-      map((statuses) =>
-        Object.fromEntries(statuses.map((status) => [status.brokerAccountId, status])),
-      ),
-      shareReplay({ bufferSize: 1, refCount: true }),
-    );
+    return 'La synchronisation n’a pas pu être confirmée.';
   }
 
   private loadBrokerAccounts(): void {
@@ -772,8 +907,8 @@ export class Accounts {
       this.connectionFeedback.set({
         kind: 'success',
         message: recovery
-          ? `Connexion Kraken rétablie — ${result.safeMessage || 'Credentials validés'}.`
-          : `Connexion Kraken réussie — ${result.safeMessage || 'Credentials validés'}. Vous pouvez maintenant synchroniser vos comptes.`,
+          ? `Connexion Kraken rétablie — ${result.safeMessage || 'Clés validées'}.`
+          : `Connexion Kraken réussie — ${result.safeMessage || 'Clés validées'}. Vous pouvez maintenant synchroniser vos comptes.`,
       });
       this.resetBrokerForm();
       this.loadBrokerAccounts();
@@ -798,6 +933,7 @@ export class Accounts {
   }
 
   private resetBrokerForm(): void {
+    this.adding.set(false);
     this.recoveryAccount.set(null);
     this.brokerForm.enable();
     this.brokerForm.reset({
@@ -815,17 +951,41 @@ export class Accounts {
     this.accounts = this.accountService
       .getAccounts()
       .pipe(shareReplay({ bufferSize: 1, refCount: true }));
-    this.loadSynchronizations();
+    this.synchronizationReload.next();
     this.refreshAccountState();
+  }
+
+  /** Messages belong to one action at a time, so an old one never moves to another account. */
+  private beginAction(brokerAccountId: string | null): void {
+    this.feedbackAccountId.set(brokerAccountId);
+    this.connectionFeedback.set(null);
+    this.revokeFeedback.set(null);
+    this.disconnectFeedback.set(null);
+    this.provisioningFeedback.set(null);
+    this.syncFeedback.set(null);
+    this.cTraderMarketDataUrl.set(null);
+  }
+
+  private toPanels(accounts: Account[], brokerAccounts: BrokerAccount[]): AccountPanel[] {
+    const linked = brokerAccounts.map((broker) => ({
+      id: broker.id,
+      broker,
+      account: accounts.find((account) => account.brokerAccountId === broker.id) ?? null,
+    }));
+    const unlinked = accounts
+      .filter((account) => !brokerAccounts.some((broker) => broker.id === account.brokerAccountId))
+      .map((account) => ({
+        id: account.brokerAccountId ?? account.accountId,
+        broker: null,
+        account,
+      }));
+    return [...linked, ...unlinked];
   }
 
   private refreshAccountState(): void {
     if (!this.accounts || !this.brokerAccounts) {
       return;
     }
-    this.accountState = combineLatest({
-      accounts: this.accounts,
-      brokerAccounts: this.brokerAccounts,
-    }).pipe(shareReplay({ bufferSize: 1, refCount: true }));
+    this.accountSources.next({ accounts: this.accounts, brokerAccounts: this.brokerAccounts });
   }
 }

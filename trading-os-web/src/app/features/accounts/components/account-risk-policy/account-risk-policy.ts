@@ -1,4 +1,4 @@
-import { AsyncPipe, DatePipe, PercentPipe } from '@angular/common';
+import { AsyncPipe, DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, input, signal } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
@@ -20,13 +20,7 @@ import {
   RiskProfileCatalogEntry,
 } from '../../../../core/models/risk-profile.model';
 import { BrokerAccountService } from '../../../../core/services/broker-account.service';
-
-const RULES: { ruleId: string; label: string }[] = [
-  { ruleId: 'MAX_POSITION_RISK', label: 'Perte par position' },
-  { ruleId: 'DAILY_DRAWDOWN', label: 'Perte par jour' },
-  { ruleId: 'MAX_TOTAL_DRAWDOWN', label: 'Perte totale' },
-  { ruleId: 'MAX_EXPOSURE', label: 'Valeur totale des positions' },
-];
+import { formatRatio, RISK_RULES } from '../../account-labels';
 
 const REFUSALS: Record<string, string> = {
   RISK_POLICY_SET_BY_CHALLENGE: 'Un challenge en cours fixe la politique de ce compte.',
@@ -40,7 +34,7 @@ type PolicyState = { view: AccountRiskPolicyView | null; error: boolean };
 
 @Component({
   selector: 'app-account-risk-policy',
-  imports: [AsyncPipe, DatePipe, PercentPipe, ReactiveFormsModule],
+  imports: [AsyncPipe, DatePipe, ReactiveFormsModule],
   templateUrl: './account-risk-policy.html',
   styleUrl: './account-risk-policy.scss',
 })
@@ -48,7 +42,7 @@ export class AccountRiskPolicy {
   private readonly service = inject(BrokerAccountService);
 
   readonly brokerAccountId = input.required<string>();
-  readonly rules = RULES;
+  readonly rules = RISK_RULES;
   readonly editing = signal(false);
   readonly saving = signal(false);
   readonly feedback = signal<{ kind: 'success' | 'error'; message: string } | null>(null);
@@ -94,6 +88,11 @@ export class AccountRiskPolicy {
 
   limit(policy: RiskProfileCatalogEntry, ruleId: string): number | null {
     return policy.rules.find((rule) => rule.ruleId === ruleId)?.maximumRatio ?? null;
+  }
+
+  limitLabel(policy: RiskProfileCatalogEntry, ruleId: string): string {
+    const limit = this.limit(policy, ruleId);
+    return limit === null ? 'Aucune limite' : formatRatio(limit);
   }
 
   edit(): void {
