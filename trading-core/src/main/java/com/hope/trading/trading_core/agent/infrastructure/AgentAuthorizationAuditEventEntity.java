@@ -29,7 +29,7 @@ public class AgentAuthorizationAuditEventEntity {
     private UUID grantId;
 
     @Convert(converter = com.hope.trading.trading_core.agent.model.AgentPermissionConverter.class)
-    @Column(length = 32, updatable = false)
+    @Column(length = 64, updatable = false)
     private AgentPermission permission;
 
     @Enumerated(EnumType.STRING)
