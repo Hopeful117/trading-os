@@ -48,9 +48,15 @@
           <p>Loading trade plan…</p>
         </div>
       }
+      @case ('checkingOutcome') {
+        <div class="state-card" data-testid="checking-outcome-state">
+          <span class="spinner"></span>
+          <p>Vérification du résultat…</p>
+        </div>
+      }
       @case ('error') {
         <div class="state-card error" data-testid="error-state">
-          <h2>Unable to load trade plan</h2>
+          <h2>{{ errorTitle(view) }}</h2>
           <p>{{ view.message }}</p>
           @if (view.plan && view.retryAction) {
             <button
@@ -60,7 +66,7 @@
               [disabled]="busy$ | async"
               data-testid="retry-command-button"
             >
-              Retry action
+              {{ view.retryAction === 'CHECK' ? 'Vérifier le résultat' : 'Réessayer' }}
             </button>
           } @else if (view.retryable) {
             <button
@@ -70,7 +76,7 @@
               [disabled]="busy$ | async"
               data-testid="retry-load-button"
             >
-              Reload plan
+              Recharger le plan
             </button>
           }
         </div>

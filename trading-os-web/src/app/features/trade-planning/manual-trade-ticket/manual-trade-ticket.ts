@@ -159,9 +159,7 @@ export class ManualTradeTicket implements OnChanges {
       },
       error: (error: unknown) => {
         this.state.set('error');
-        this.errorMessage.set(
-          tradeFlowErrorMessage(error, 'The manual Trade Plan could not be created.'),
-        );
+        this.errorMessage.set(tradeFlowErrorMessage(error, 'Le plan n’a pas pu être créé.'));
       },
     });
   }

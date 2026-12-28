@@ -1,9 +1,12 @@
 import { AsyncPipe, DatePipe, DecimalPipe } from '@angular/common';
-import { Component, inject } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { catchError, EMPTY, finalize, map, of, startWith, Subject, switchMap } from 'rxjs';
 import { ExecutionAuthorizationResponse } from '../../../core/models/execution-authorization.model';
 import { ExecutionAuthorizationService } from '../../../core/services/execution-authorization.service';
+import { mayHaveBeenSent, WRONG_PASSWORD_CODE } from '../../../core/utils/service-refusal';
+import { tradeFlowErrorMessage } from '../../../core/utils/trade-flow-error';
 
 @Component({
   selector: 'app-execution-authorization-page',
@@ -105,6 +108,9 @@ import { ExecutionAuthorizationService } from '../../../core/services/execution-
                 </button>
               }
             }
+            @if (decisionError(); as message) {
+              <p class="decision-error" role="alert" data-testid="decision-error">{{ message }}</p>
+            }
             @if (busy) {
               <p class="muted">Recording decision...</p>
             }
@@ -205,6 +211,9 @@ import { ExecutionAuthorizationService } from '../../../core/services/execution-
         background: #7f1d1d;
         color: white;
       }
+      .decision-error {
+        color: #fca5a5;
+      }
       .muted,
       .fingerprint {
         color: #94a3b8;
@@ -231,6 +240,7 @@ export class ExecutionAuthorizationPage {
     password: string;
   }>();
   busy = false;
+  readonly decisionError = signal<string | null>(null);
 
   readonly view$ = this.route.paramMap.pipe(
     map((params) => params.get('authorizationId')),
@@ -239,6 +249,10 @@ export class ExecutionAuthorizationPage {
       this.decisionSubject.pipe(
         switchMap((decision) =>
           this.service.decide(decision.id, decision.action, decision.password).pipe(
+            catchError((error: unknown) => {
+              this.decisionError.set(this.decisionErrorMessage(error));
+              return EMPTY;
+            }),
             finalize(() => {
               this.busy = false;
             }),
@@ -249,7 +263,10 @@ export class ExecutionAuthorizationPage {
     ),
     map((value) => ({ value, error: null as string | null })),
     catchError((error) =>
-      of({ value: null, error: error?.error?.message ?? 'The authorization could not be loaded.' }),
+      of({
+        value: null,
+        error: tradeFlowErrorMessage(error, 'L’autorisation n’a pas pu être chargée.'),
+      }),
     ),
   );
 
@@ -260,6 +277,16 @@ export class ExecutionAuthorizationPage {
   ): void {
     if (!password.trim()) return;
     this.busy = true;
+    this.decisionError.set(null);
     this.decisionSubject.next({ id: authorization.authorizationId, action, password });
+  }
+
+  private decisionErrorMessage(error: unknown): string {
+    if (error instanceof HttpErrorResponse && error.error?.code === WRONG_PASSWORD_CODE) {
+      return error.error.detail ?? 'Mot de passe incorrect. Aucune décision n’a été enregistrée.';
+    }
+    return mayHaveBeenSent(error)
+      ? 'La décision n’a pas pu être confirmée. Rechargez la page pour voir l’état de l’autorisation.'
+      : tradeFlowErrorMessage(error, 'La décision a été refusée.');
   }
 }

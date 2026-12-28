@@ -45,6 +45,19 @@ describe('ApprovalPage', () => {
     expect(service.decideApproval).toHaveBeenCalledWith('challenge-1', 'approve');
   });
 
+  it('says why a decision failed and stays on the page', async () => {
+    service.getApproval.mockReturnValue(of(approval('PENDING')));
+    service.decideApproval.mockReturnValue(throwError(() => new Error('down')));
+    fixture = TestBed.createComponent(ApprovalPage);
+    fixture.detectChanges();
+    fixture.componentInstance.decide('approve');
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('La décision n’a pas pu être confirmée.');
+    expect(fixture.nativeElement.querySelector('.approve')).not.toBeNull();
+  });
+
   it('renders a terminal challenge and supports rejection decisions', async () => {
     service.getApproval.mockReturnValue(of(approval('APPROVED')));
     fixture = TestBed.createComponent(ApprovalPage);

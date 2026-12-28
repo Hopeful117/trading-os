@@ -613,7 +613,7 @@ describe('PlanPage', () => {
 
     expect(fixture.nativeElement.querySelector('[data-testid="error-state"]')).toBeTruthy();
     expect(fixture.nativeElement.textContent).toContain(
-      'Risk evaluation could not be completed after acceptance',
+      'Le plan est accepté, mais son risque n’a pas pu être évalué',
     );
     expect(
       fixture.nativeElement.querySelector('[data-testid="retry-command-button"]'),
@@ -940,7 +940,7 @@ describe('PlanPage', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('[data-testid="error-state"]')).toBeTruthy();
-    expect(fixture.nativeElement.textContent).toContain('trade plan changed');
+    expect(fixture.nativeElement.textContent).toContain('Ce plan a changé');
     expect(fixture.nativeElement.querySelector('[data-testid="retry-load-button"]')).toBeTruthy();
   });
 
@@ -993,7 +993,7 @@ describe('PlanPage', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('[data-testid="error-state"]')).toBeTruthy();
-    expect(fixture.nativeElement.textContent).toContain('reference is invalid');
+    expect(fixture.nativeElement.textContent).toContain('La référence du plan n’est pas valide');
   });
 
   it('renders an error when accepting or rejecting a plan fails', () => {
@@ -1008,7 +1008,7 @@ describe('PlanPage', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('[data-testid="error-state"]')).toBeTruthy();
-    expect(fixture.nativeElement.textContent).toContain('decision could not be recorded');
+    expect(fixture.nativeElement.textContent).toContain('La décision n’a pas pu être confirmée');
   });
 
   it('renders an error when risk evaluation fails or the plan has no account', () => {
@@ -1020,7 +1020,7 @@ describe('PlanPage', () => {
     fixture.nativeElement.querySelector('[data-testid="evaluate-risk-button"]')?.click();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('no trading account');
+    expect(fixture.nativeElement.textContent).toContain('pas de compte de trading');
   });
 
   it('renders an error when risk evaluation fails', () => {
@@ -1035,7 +1035,9 @@ describe('PlanPage', () => {
     fixture.nativeElement.querySelector('[data-testid="evaluate-risk-button"]')?.click();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('Risk evaluation could not be completed');
+    expect(fixture.nativeElement.textContent).toContain(
+      'L’évaluation du risque n’a pas pu être terminée',
+    );
   });
 
   it('renders an error when execution validation fails', () => {
@@ -1053,7 +1055,7 @@ describe('PlanPage', () => {
     fixture.nativeElement.querySelector('[data-testid="execute-button"]')?.click();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('trade could not be submitted');
+    expect(fixture.nativeElement.textContent).toContain('L’exécution n’a pas pu être préparée');
   });
 
   it('formats known and unknown execution statuses', () => {
@@ -1109,7 +1111,7 @@ describe('PlanPage', () => {
     fixture.nativeElement.querySelector('[data-testid="execute-button"]')?.click();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('cTrader authorization has expired');
+    expect(fixture.nativeElement.textContent).toContain('l’autorisation cTrader a expiré');
     expect(validate).not.toHaveBeenCalled();
     expect(execute).not.toHaveBeenCalled();
 
@@ -1120,5 +1122,104 @@ describe('PlanPage', () => {
       .unsubscribe();
     fixture.detectChanges();
     expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  describe('when the request that sends the order fails', () => {
+    function submit(error: unknown): {
+      validate: ReturnType<typeof vi.fn>;
+      execute: ReturnType<typeof vi.fn>;
+      getExecution: ReturnType<typeof vi.fn>;
+    } {
+      const validated = { id: 'exec-1', status: 'VALIDATED' };
+      const executionService = {
+        validate: vi.fn(() => of(validated)),
+        execute: vi.fn(() => throwError(() => error)),
+        getExecution: vi.fn(() => of(validated)),
+        list: vi.fn(() => of([])),
+      };
+      TestBed.configureTestingModule({
+        imports: [PlanPage],
+        providers: [
+          { provide: AccountService, useValue: accountServiceMock },
+          {
+            provide: ActivatedRoute,
+            useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }),
+          },
+          {
+            provide: TradePlanService,
+            useValue: {
+              getPlan: () => of(fakePlan('ACCEPTED')),
+              getClientDecision: () => of(null),
+              getAgentPreparation: () => of(null),
+              getLatestRiskEvaluation: () => of(null),
+              evaluateRisk: () => of(fakeRiskDecision('APPROVED')),
+            },
+          },
+          { provide: ExecutionService, useValue: executionService },
+          { provide: MarketService, useValue: marketServiceMock },
+        ],
+      });
+      fixture = TestBed.createComponent(PlanPage);
+      fixture.detectChanges();
+      click('evaluate-risk-button');
+      click('execute-button');
+      return executionService;
+    }
+
+    function click(testId: string): void {
+      fixture.nativeElement.querySelector(`[data-testid="${testId}"]`)?.click();
+      fixture.detectChanges();
+    }
+
+    it.each([
+      ['a timeout', new HttpErrorResponse({ status: 504 })],
+      ['no connection', new HttpErrorResponse({ status: 0 })],
+      ['a conflict without a reason', new HttpErrorResponse({ status: 409 })],
+    ])('after %s, only offers to check the outcome', (_, error) => {
+      const service = submit(error);
+
+      expect(fixture.nativeElement.textContent).toContain('Résultat de l’ordre inconnu');
+      expect(
+        fixture.nativeElement.querySelectorAll('[data-testid="error-state"] button').length,
+      ).toBe(1);
+      click('retry-command-button');
+
+      expect(service.getExecution).toHaveBeenCalledWith('exec-1');
+      expect(service.execute).toHaveBeenCalledTimes(1);
+      expect(service.validate).toHaveBeenCalledTimes(1);
+      expect(fixture.nativeElement.textContent).toContain('Résultat de l’ordre inconnu');
+      expect(fixture.nativeElement.textContent).toContain('chez le broker');
+    });
+
+    it('shows the recorded result once it is known', () => {
+      const service = submit(new HttpErrorResponse({ status: 504 }));
+      service.getExecution.mockReturnValue(of({ id: 'exec-1', status: 'COMPLETED' }));
+      click('retry-command-button');
+
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="execution-result-state"]'),
+      ).toBeTruthy();
+    });
+
+    it('names a closed market and sends the same execution again on request', () => {
+      const service = submit(
+        new HttpErrorResponse({
+          status: 409,
+          error: {
+            code: 'MARKET_CLOSED',
+            detail: 'Le marché est fermé. Aucun ordre n’a été envoyé par cette demande.',
+            nextStep: 'RETRY_LATER',
+          },
+        }),
+      );
+
+      expect(fixture.nativeElement.textContent).toContain('Aucun nouvel ordre envoyé');
+      expect(fixture.nativeElement.textContent).toContain('Le marché est fermé.');
+      expect(fixture.nativeElement.textContent).not.toContain('Ce plan a changé');
+      click('retry-command-button');
+      expect(service.validate).toHaveBeenCalledTimes(1);
+      expect(service.execute).toHaveBeenLastCalledWith('exec-1');
+      expect(service.execute).toHaveBeenCalledTimes(2);
+    });
   });
 });

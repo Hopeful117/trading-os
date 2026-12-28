@@ -1,5 +1,6 @@
 package com.hope.trading.broker_service.security;
 
+import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,6 +25,9 @@ public class BrokerSecurityConfiguration {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(errors -> errors.authenticationEntryPoint((request,response,exception) -> response.sendError(401)))
                 .authorizeHttpRequests(requests -> requests
+                        // The original request was already authorized. Without this, an internal error is
+                        // re-checked without authentication, reported as 401, and ends the trader's session.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/actuator/health").permitAll()
                         .requestMatchers("/api/v1/broker-accounts/ctrader/authorization/callback").permitAll()
                         .requestMatchers("/internal/v1/historical-fees/**").hasRole("SERVICE")

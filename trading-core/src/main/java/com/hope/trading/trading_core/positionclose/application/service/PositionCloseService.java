@@ -115,5 +115,4 @@ public class PositionCloseService {
 }
 
 class PositionCloseCommandNotFoundException extends RuntimeException { public PositionCloseCommandNotFoundException(String m){super(m);} }
-class PositionCloseConflictException extends RuntimeException { public PositionCloseConflictException(String m){super(m);} }
 class PositionCloseAuthorizationException extends RuntimeException { public PositionCloseAuthorizationException(String m){super(m);} }

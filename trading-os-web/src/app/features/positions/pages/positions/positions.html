@@ -30,7 +30,16 @@
             @if (result.failureReason) {
               <span>{{ result.failureReason }}</span>
             }
-            @if (result.source === 'BROKER' && isReconcilable(result.status)) {
+            @if (needsManualCheck(result)) {
+              <button
+                type="button"
+                class="btn-reconcile"
+                (click)="confirmStillOpen(result)"
+                data-testid="close-still-open-button"
+              >
+                J'ai vérifié : elle est toujours ouverte
+              </button>
+            } @else if (result.source === 'BROKER' && isReconcilable(result.status)) {
               <button
                 type="button"
                 class="btn-reconcile"
@@ -290,6 +299,7 @@
                     }
                     @if (
                       position.source === 'BROKER' &&
+                      !needsManualCheck(getCloseState(position.positionId, position.accountId)) &&
                       isReconcilable(getCloseState(position.positionId, position.accountId).status!)
                     ) {
                       <button

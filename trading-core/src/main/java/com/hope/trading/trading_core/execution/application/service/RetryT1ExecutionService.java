@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.execution.application.service;
 
+import com.hope.trading.trading_core.execution.domain.exception.ExecutionRefusal;
 import com.hope.trading.trading_core.execution.domain.aggregate.ExecutionIntent;
 import com.hope.trading.trading_core.execution.domain.exception.InvalidExecutionStateException;
 import com.hope.trading.trading_core.execution.domain.exception.ExecutionExpiredException;
@@ -28,7 +29,8 @@ public final class RetryT1ExecutionService {
 
         // D14: Only RISK_REVALIDATION_UNAVAILABLE is retryable via this endpoint
         if (intent.status() != ExecutionStatus.RISK_REVALIDATION_UNAVAILABLE) {
-            throw new InvalidExecutionStateException("Intent is not in retry-eligible state (must be RISK_REVALIDATION_UNAVAILABLE)");
+            throw new InvalidExecutionStateException(ExecutionRefusal.EXECUTION_NOT_RETRYABLE,
+                    "Intent is not in retry-eligible state (must be RISK_REVALIDATION_UNAVAILABLE)");
         }
 
         // Check expiration

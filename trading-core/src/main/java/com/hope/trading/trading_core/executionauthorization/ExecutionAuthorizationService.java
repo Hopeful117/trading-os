@@ -228,7 +228,8 @@ public class ExecutionAuthorizationService {
     private void ensurePassword(UUID userId, String password) {
         if (password == null || password.isBlank() || users.findById(userId)
                 .filter(user -> passwords.matches(password, user.getPassword())).isEmpty()) {
-            throw failure(401, "STEP_UP_AUTHENTICATION_FAILED");
+            throw new AgentOperationException(401, "STEP_UP_AUTHENTICATION_FAILED",
+                    "Mot de passe incorrect. Aucune décision n’a été enregistrée.");
         }
     }
     private void ensureEnabled() {

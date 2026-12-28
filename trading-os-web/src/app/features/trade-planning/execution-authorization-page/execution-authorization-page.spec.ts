@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { of, throwError } from 'rxjs';
@@ -47,6 +48,37 @@ describe('ExecutionAuthorizationPage', () => {
     expect(service.decide).toHaveBeenCalledWith('authorization-1', 'approve', 'secret');
   });
 
+  it('keeps the authorization on screen after a wrong password', async () => {
+    service.get.mockReturnValue(of(authorization('PENDING_HUMAN_CONFIRMATION')));
+    service.decide.mockReturnValueOnce(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 401,
+            error: { code: 'STEP_UP_AUTHENTICATION_FAILED', detail: 'Mot de passe incorrect.' },
+          }),
+      ),
+    );
+    fixture = TestBed.createComponent(ExecutionAuthorizationPage);
+    fixture.detectChanges();
+    fixture.componentInstance.decide(
+      authorization('PENDING_HUMAN_CONFIRMATION'),
+      'approve',
+      'wrong',
+    );
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Mot de passe incorrect.');
+    expect(fixture.nativeElement.querySelector('.approve').disabled).toBe(false);
+    fixture.componentInstance.decide(
+      authorization('PENDING_HUMAN_CONFIRMATION'),
+      'approve',
+      'right',
+    );
+    expect(service.decide).toHaveBeenCalledTimes(2);
+  });
+
   it('submits rejection and ignores empty passwords', async () => {
     service.get.mockReturnValue(of(authorization('PENDING_HUMAN_CONFIRMATION')));
     fixture = TestBed.createComponent(ExecutionAuthorizationPage);
@@ -80,12 +112,12 @@ describe('ExecutionAuthorizationPage', () => {
   });
 
   it('renders service errors and missing route identifiers', async () => {
-    service.get.mockReturnValue(throwError(() => ({ error: { message: 'expired' } })));
+    service.get.mockReturnValue(throwError(() => new Error('down')));
     fixture = TestBed.createComponent(ExecutionAuthorizationPage);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('expired');
+    expect(fixture.nativeElement.textContent).toContain('L’autorisation n’a pas pu être chargée.');
 
     vi.clearAllMocks();
     TestBed.resetTestingModule();

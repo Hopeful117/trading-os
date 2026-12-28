@@ -205,6 +205,6 @@ describe('ManualTradeTicket', () => {
     fixture.componentInstance.submit();
 
     expect(fixture.componentInstance.state()).toBe('error');
-    expect(fixture.componentInstance.errorMessage()).toContain('manual Trade Plan');
+    expect(fixture.componentInstance.errorMessage()).toContain('Le plan n’a pas pu être créé');
   });
 });

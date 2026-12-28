@@ -4,6 +4,7 @@ import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { WRONG_PASSWORD_CODE } from '../utils/service-refusal';
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const tokenService = inject(TokenService);
@@ -31,8 +32,13 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(request).pipe(
     catchError((error) => {
-      if (error.status === 401 || error.status === 403) {
-        if (error.status === 401) {
+      // A wrong password asked again for one action does not end the session.
+      const sessionEnded = error.status === 401 && error.error?.code !== WRONG_PASSWORD_CODE;
+      // A refused action stays on its page, which gives the reason.
+      const pageForbidden = error.status === 403 && req.method === 'GET';
+
+      if (sessionEnded || pageForbidden) {
+        if (sessionEnded) {
           tokenService.removeToken();
         }
         router.navigate(['/error'], {

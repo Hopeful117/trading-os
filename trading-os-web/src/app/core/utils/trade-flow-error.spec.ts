@@ -9,9 +9,25 @@ describe('tradeFlowErrorMessage', () => {
     });
 
     expect(tradeFlowErrorMessage(error, 'fallback')).toBe(
-      'This trade plan changed. Reload it before trying again.',
+      'Ce plan a changé. Rechargez-le avant de recommencer.',
     );
     expect(tradeFlowErrorMessage(error, 'fallback')).not.toContain('internal detail');
+  });
+
+  it('does not present every conflict as a changed plan', () => {
+    const message = tradeFlowErrorMessage(new HttpErrorResponse({ status: 409 }), 'fallback');
+
+    expect(message).toContain('sans raison précise');
+    expect(message).not.toContain('Ce plan a changé');
+  });
+
+  it('shows the sentence of the service when it follows ADR-108', () => {
+    const error = new HttpErrorResponse({
+      status: 409,
+      error: { code: 'MARKET_CLOSED', detail: 'Le marché est fermé.', nextStep: 'RETRY_LATER' },
+    });
+
+    expect(tradeFlowErrorMessage(error, 'fallback')).toBe('Le marché est fermé.');
   });
 
   it('uses the safe fallback for an unknown client error', () => {
@@ -27,7 +43,7 @@ describe('tradeFlowErrorMessage', () => {
     });
 
     expect(tradeFlowErrorMessage(error, 'fallback')).toBe(
-      'The proposed trade is not feasible under the current risk limits. Review the blocking rules and try again later.',
+      'Ce trade dépasse les limites de risque actuelles. Consultez les règles bloquantes.',
     );
   });
 
@@ -56,7 +72,7 @@ describe('tradeFlowErrorMessage', () => {
     const error = new HttpErrorResponse({ status });
 
     expect(tradeFlowErrorMessage(error, 'fallback')).toBe(
-      'Trading services are temporarily unavailable. Try again later.',
+      'Les services de trading sont temporairement indisponibles. Réessayez plus tard.',
     );
   });
 });
