@@ -393,7 +393,7 @@
                             <small class="opportunity-error">
                               {{ failure.message }}
                               @if (failure.reasons.length > 0) {
-                                · {{ failure.reasons[0].code }}
+                                · {{ failure.reasons[0].detail ?? failure.reasons[0].code }}
                               }
                             </small>
                           }

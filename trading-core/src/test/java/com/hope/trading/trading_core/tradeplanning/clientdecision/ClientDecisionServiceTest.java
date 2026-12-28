@@ -189,6 +189,36 @@ class ClientDecisionServiceTest {
     }
 
     @Test
+    void aSynchronizationToRepeatLaterIsNotADefinitiveRefusal() {
+        UUID formId = open().formId();
+        when(plans.decide(ownerId, planId, 1, "ACCEPT")).thenReturn(plan(2, "ACCEPTED", "1.0725", accountId));
+        var deferred = mock(feign.FeignException.Conflict.class);
+        when(deferred.contentUTF8()).thenReturn("{\"code\":\"BROKER_SNAPSHOT_DEFERRED\"}");
+        when(refresh.refreshIfOld(any(), any(), any())).thenThrow(deferred);
+
+        var result = service.decide(agent, formId, Decision.ACCEPT, "c").risk();
+
+        assertThat(result.failure()).isEqualTo("BROKER_SNAPSHOT_DEFERRED");
+        assertThat(result.failureDetail()).contains("Réessayez dans deux minutes");
+        assertThat(result.failureNextStep()).isEqualTo(com.hope.trading.trading_core.api.NextStep.RETRY_LATER);
+    }
+
+    @Test
+    void givesTheMeasuredValueAndTheLimitOfARiskRefusal() {
+        UUID formId = open().formId();
+        when(plans.decide(ownerId, planId, 1, "ACCEPT")).thenReturn(plan(2, "ACCEPTED", "1.0725", accountId));
+        var values = Map.of("current", new BigDecimal("2.135"), "maximum", new BigDecimal("2"));
+        when(risk.evaluate(any())).thenReturn(new RiskEvaluationModels.Response(UUID.randomUUID(), planId, 2,
+                accountId, "COMPLETED", "REJECTED", false, List.of(new RiskEvaluationModels.Reason(
+                "MAX_EXPOSURE", "1", "BLOCKING", "maximum-exposure", values)), List.of(), Map.of(), NOW, null));
+
+        var reason = service.decide(agent, formId, Decision.ACCEPT, "c").risk().reasons().getFirst();
+
+        assertThat(reason.detail()).isEqualTo("Valeur totale des positions : 213,5 % du capital, limite 200 %");
+        assertThat(reason.metrics()).isEqualTo(values);
+    }
+
+    @Test
     void ignoresAnAnswerGivenTooLate() {
         UUID formId = open().formId();
         clock.now = NOW.plus(Duration.ofMinutes(4));

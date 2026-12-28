@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.controller;
 
+import com.hope.trading.trading_core.api.NextStep;
 import com.hope.trading.trading_core.broker.apiClient.BrokerAccountSnapshotV2Client;
 import com.hope.trading.trading_core.broker.apiClient.BrokerApiClient;
 import com.hope.trading.trading_core.broker.dto.BrokerAccountSnapshotV2Dto;
@@ -8,6 +9,8 @@ import com.hope.trading.trading_core.dashboard.integration.BrokerAccountFact;
 import com.hope.trading.trading_core.dashboard.integration.BrokerDashboardMapper;
 import com.hope.trading.trading_core.dashboard.model.OpenPositionDashboardView;
 import com.hope.trading.trading_core.dashboard.model.PositionIntelligenceView;
+import com.hope.trading.trading_core.dashboard.service.AccountNotLinkedException;
+import com.hope.trading.trading_core.dashboard.service.EmptyPositionSnapshotTooOldException;
 import com.hope.trading.trading_core.dashboard.service.PositionQueryService;
 import com.hope.trading.trading_core.dashboard.service.PositionDataIntegrityException;
 import com.hope.trading.trading_core.dashboard.service.PositionDataUnavailableException;
@@ -22,7 +25,9 @@ import com.hope.trading.trading_core.model.Account;
 import com.hope.trading.trading_core.service.AccountService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -44,7 +49,6 @@ import java.util.UUID;
 public class PositionController {
     private static final String POSITIONS_UNAVAILABLE = "Authoritative position data unavailable";
     /** An old empty snapshot does not prove that no position is open now. */
-    private static final String EMPTY_SNAPSHOT_TOO_OLD = "POSITION_SNAPSHOT_TOO_OLD";
     private static final Duration EMPTY_SNAPSHOT_MAX_AGE = Duration.ofMinutes(5);
     private static final List<String> OMITTED_POSITION_REASONS = List.of(
             "SYMBOL_MAPPING_UNAVAILABLE", "POSITION_VOLUME_UNAVAILABLE", "POSITION_ENTRY_PRICE_UNAVAILABLE");
@@ -56,6 +60,8 @@ public class PositionController {
     private final PositionIntelligenceQueryService positionIntelligenceQueryService;
     private final BrokerAccountRepository brokerAccountRepository;
     private final BrokerAccountSnapshotV2Client brokerAccountSnapshots;
+    @Value("${trading.automatic-synchronization.interval:PT30M}")
+    private Duration synchronizationInterval = Duration.ofMinutes(30);
 
     @GetMapping("/{accountId}/positions")
     public ResponseEntity<List<OpenPositionDashboardView>> findPositions(
@@ -65,14 +71,7 @@ public class PositionController {
         UserDto user = (UserDto) authentication.getPrincipal();
         Account account = accountService.getAccountById(accountId, user.getUsername());
 
-        BrokerAccount linkedBrokerAccount = account.getBrokerAccountId() == null
-                ? null
-                : brokerAccountRepository.findById(account.getBrokerAccountId()).orElse(null);
-        if (linkedBrokerAccount == null || linkedBrokerAccount.ownerId() == null
-                || account.getUser() == null
-                || !linkedBrokerAccount.ownerId().equals(account.getUser().getUserId())) {
-            throw new PositionDataIntegrityException("Account to BrokerAccount relation is invalid");
-        }
+        BrokerAccount linkedBrokerAccount = requireLinkedBrokerAccount(account);
 
         if (linkedBrokerAccount.executionMode() == ExecutionMode.PAPER) {
             return ResponseEntity.ok(positionQueryService.findPaperPositions(account, Instant.now()));
@@ -172,9 +171,10 @@ public class PositionController {
             log.warn("Stored cTrader snapshot has no complete position list brokerAccountId={}", brokerAccount.id());
             throw new PositionDataUnavailableException(POSITIONS_UNAVAILABLE);
         }
-        if (snapshot.positions().isEmpty()
-                && snapshot.observedAt().isBefore(Instant.now().minus(EMPTY_SNAPSHOT_MAX_AGE))) {
-            throw new PositionDataUnavailableException(EMPTY_SNAPSHOT_TOO_OLD);
+        Instant tooOld = Instant.now().minus(EMPTY_SNAPSHOT_MAX_AGE);
+        if (snapshot.positions().isEmpty() && snapshot.observedAt().isBefore(tooOld)) {
+            throw new EmptyPositionSnapshotTooOldException(snapshot.observedAt(),
+                    snapshot.observedAt().isBefore(tooOld.minus(synchronizationInterval)));
         }
         return snapshot;
     }
@@ -216,9 +216,9 @@ public class PositionController {
     }
 
     private BrokerAccount requireLinkedBrokerAccount(Account account) {
-        BrokerAccount linkedBrokerAccount = account.getBrokerAccountId() == null
-                ? null
-                : brokerAccountRepository.findById(account.getBrokerAccountId()).orElse(null);
+        if (account.getBrokerAccountId() == null) throw new AccountNotLinkedException();
+        BrokerAccount linkedBrokerAccount =
+                brokerAccountRepository.findById(account.getBrokerAccountId()).orElse(null);
         if (linkedBrokerAccount == null || linkedBrokerAccount.ownerId() == null
                 || account.getUser() == null
                 || !linkedBrokerAccount.ownerId().equals(account.getUser().getUserId())) {
@@ -232,6 +232,33 @@ public class PositionController {
         log.error("Position data integrity failure: {}", exception.getMessage());
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body("Position data integrity failure");
+    }
+
+    @ExceptionHandler(AccountNotLinkedException.class)
+    public ResponseEntity<ProblemDetail> handleAccountNotLinked(AccountNotLinkedException exception) {
+        return refused(HttpStatus.CONFLICT, "ACCOUNT_NOT_LINKED", NextStep.ACT_FIRST,
+                "Ce compte n’est relié à aucun compte broker. Trading OS ne peut pas lire ses positions, "
+                        + "et attendre n’y changera rien.");
+    }
+
+    @ExceptionHandler(EmptyPositionSnapshotTooOldException.class)
+    public ResponseEntity<ProblemDetail> handleEmptySnapshotTooOld(EmptyPositionSnapshotTooOldException exception) {
+        var response = refused(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage(),
+                exception.late() ? NextStep.ACT_FIRST : NextStep.RETRY_LATER, exception.late()
+                        ? "La synchronisation automatique du compte est arrêtée ou en retard. "
+                        + "Vérifiez le compte sur la page Comptes."
+                        : "La prochaine synchronisation automatique mettra cette information à jour.");
+        response.getBody().setProperty("observedAt", exception.observedAt().toString());
+        response.getBody().setProperty("late", exception.late());
+        return response;
+    }
+
+    private static ResponseEntity<ProblemDetail> refused(HttpStatus status, String code, NextStep nextStep,
+                                                         String detail) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+        problem.setProperty("code", code);
+        problem.setProperty("nextStep", nextStep.name());
+        return ResponseEntity.status(status).body(problem);
     }
 
     @ExceptionHandler(PositionDataUnavailableException.class)

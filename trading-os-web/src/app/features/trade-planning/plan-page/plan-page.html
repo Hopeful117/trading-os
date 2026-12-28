@@ -398,7 +398,11 @@
                 <ul>
                   @for (reason of risk.reasons.concat(risk.warnings); track $index) {
                     <li>
-                      <strong>{{ reason.code }}</strong> — {{ reason.message }}
+                      @if (reason.detail) {
+                        {{ reason.detail }} <small>{{ reason.code }}</small>
+                      } @else {
+                        <strong>{{ reason.code }}</strong> — {{ reason.message }}
+                      }
                     </li>
                   }
                 </ul>
@@ -491,7 +495,11 @@
               <ul>
                 @for (reason of view.decision.reasons; track reason.code) {
                   <li [class]="reason.severity">
-                    <strong>{{ reason.code }}</strong> — {{ reason.message }}
+                    @if (reason.detail) {
+                      {{ reason.detail }} <small>{{ reason.code }}</small>
+                    } @else {
+                      <strong>{{ reason.code }}</strong> — {{ reason.message }}
+                    }
                   </li>
                 }
               </ul>
@@ -504,7 +512,11 @@
               <ul>
                 @for (warning of view.decision.warnings; track warning.code) {
                   <li class="warning">
-                    <strong>{{ warning.code }}</strong> — {{ warning.message }}
+                    @if (warning.detail) {
+                      {{ warning.detail }} <small>{{ warning.code }}</small>
+                    } @else {
+                      <strong>{{ warning.code }}</strong> — {{ warning.message }}
+                    }
                   </li>
                 }
               </ul>
@@ -840,7 +852,11 @@
               <ul>
                 @for (reason of view.decision.reasons; track reason.code) {
                   <li [class]="reason.severity">
-                    <strong>{{ reason.code }}</strong> — {{ reason.message }}
+                    @if (reason.detail) {
+                      {{ reason.detail }} <small>{{ reason.code }}</small>
+                    } @else {
+                      <strong>{{ reason.code }}</strong> — {{ reason.message }}
+                    }
                   </li>
                 }
               </ul>
@@ -853,7 +869,11 @@
               <ul>
                 @for (warning of view.decision.warnings; track warning.code) {
                   <li class="warning">
-                    <strong>{{ warning.code }}</strong> — {{ warning.message }}
+                    @if (warning.detail) {
+                      {{ warning.detail }} <small>{{ warning.code }}</small>
+                    } @else {
+                      <strong>{{ warning.code }}</strong> — {{ warning.message }}
+                    }
                   </li>
                 }
               </ul>

@@ -4,6 +4,7 @@ import com.hope.trading.risk.domain.RiskRuleIds;
 import com.hope.trading.trading_core.agent.operation.application.AgentOperationException;
 import com.hope.trading.trading_core.risk.application.CfdRiskProjectionService.Proposed;
 import com.hope.trading.trading_core.risk.application.PositionLimitsService.PositionLimits;
+import com.hope.trading.trading_core.risk.application.RiskLimitText;
 import com.hope.trading.trading_core.shared.domain.model.InstrumentFinancialContract;
 
 import java.math.BigDecimal;
@@ -36,8 +37,8 @@ final class RiskAmountSizing {
     BigDecimal quantityFor(BigDecimal amount, PositionLimits limits) {
         BigDecimal wanted = largest(amount, atSmallest.stopRisk().amount());
         if (wanted.compareTo(smallest) < 0) {
-            throw refusal("RISK_AMOUNT_TOO_SMALL", "The smallest quantity of this market, " + text(smallest)
-                    + ", already risks " + risk(smallest));
+            throw refusal("RISK_AMOUNT_TOO_SMALL", "La plus petite quantité de ce marché, " + text(smallest)
+                    + ", risque déjà " + risk(smallest) + ".");
         }
         BigDecimal byLoss = largest(limits.maximumLoss(), atSmallest.stopRisk().amount());
         BigDecimal byValue = largest(limits.maximumValue(), atSmallest.notional().amount());
@@ -45,9 +46,10 @@ final class RiskAmountSizing {
         if (wanted.compareTo(allowed) <= 0) return wanted;
         String rule = byValue.compareTo(byLoss) < 0 ? RiskRuleIds.MAX_EXPOSURE : RiskRuleIds.MAX_POSITION_RISK;
         throw refusal("RISK_AMOUNT_ABOVE_" + rule, allowed.compareTo(smallest) < 0
-                ? "The limit " + rule + " of the account allows no quantity of this market with this stop loss"
-                : "The limit " + rule + " of the account allows at most " + text(allowed)
-                + " with this stop loss, which risks " + risk(allowed));
+                ? "La limite « " + RiskLimitText.name(rule) + " » du compte n’autorise aucune quantité de ce marché "
+                + "avec ce stop loss."
+                : "La limite « " + RiskLimitText.name(rule) + " » du compte autorise au plus " + text(allowed)
+                + " avec ce stop loss, soit un risque de " + risk(allowed) + ".");
     }
 
     private BigDecimal largest(BigDecimal maximum, BigDecimal valueAtSmallest) {

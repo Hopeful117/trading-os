@@ -1,5 +1,8 @@
 package com.hope.trading.trading_core.risk.application;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -33,9 +36,17 @@ public final class RiskEvaluationModels {
         }
     }
 
+    /** The sentence is derived from the stored values, so that older evaluations have it too. */
+    @JsonIgnoreProperties(value = "detail", allowGetters = true)
     public record Reason(String code, String ruleVersion, String severity, String message,
                          Map<String, BigDecimal> metrics) {
-        public Reason { metrics = Map.copyOf(metrics); }
+        public Reason { metrics = metrics == null ? Map.of() : Map.copyOf(metrics); }
+
+        /** One French sentence with the measured value and the limit (ADR-108), or null without them. */
+        @JsonProperty("detail")
+        public String detail() {
+            return RiskLimitText.sentence(code, metrics).orElse(null);
+        }
     }
 
     public record Trace(UUID correlationId, String engineVersion,

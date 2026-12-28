@@ -30,6 +30,21 @@ def _safe_post(path: str, payload: dict[str, object], idempotency_key: str) -> s
         return json.dumps(error.as_dict())
 
 
+def _order_error(error: GatewayClientError) -> GatewayClientError:
+    """Without a clear refusal, the order may have reached the broker (ADR-108)."""
+    lost = error.status is None or error.status < 400 or error.status >= 500 or error.status == 408
+    unexplained_conflict = error.status == 409 and error.next_step is None
+    if not lost and not unexplained_conflict:
+        return error
+    return GatewayClientError(
+        "Le résultat de l'ordre est inconnu : il a peut-être été envoyé au broker. "
+        "Vérifie-le avant toute autre action.",
+        code=error.code, status=error.status, correlation_id=error.correlation_id, next_step="CHECK_OUTCOME",
+        next_action="Read get_trade_execution_authorization_status, then get_trade_execution_status when it gives "
+                    "an execution. Never send this request again before the outcome is known.",
+        reasons=error.reasons)
+
+
 @mcp.tool()
 def list_markets(
     instrument: Annotated[str | None, Field(description="Optional canonical or provider instrument filter.")] = None,
@@ -60,12 +75,15 @@ def start_market_scan(
     """Start an authorized Market Intelligence scan; this never creates a Trade Plan or executes an order."""
     if len(set(market_ids)) != len(market_ids):
         raise ValueError("market_ids must contain distinct UUIDs")
-    client = client_from_environment()
-    account = json.loads(client.get(f"/api/v1/agent/broker-accounts/{broker_account_id}/trading-account"))
+    try:
+        account = json.loads(client_from_environment().get(
+            f"/api/v1/agent/broker-accounts/{broker_account_id}/trading-account"))
+    except GatewayClientError as error:
+        return json.dumps(error.as_dict())
     trading_account_id = account.get("accountId")
     if not isinstance(trading_account_id, str):
         raise ValueError("Authorized broker account has no Trading OS account")
-    return client.post(
+    return _safe_post(
         "/api/v1/intelligence/scans",
         {
             "accountId": trading_account_id,
@@ -278,10 +296,11 @@ def execute_human_authorized_trade(
                                                      description="The exact key bound to the human authorization.")],
 ) -> str:
     """Continue one approved exact authorization through Trading Core; never accepts order parameters."""
-    return _safe_post(
-        f"/api/v1/agent/execution-authorizations/{authorization_id}/continue",
-        {}, execution_idempotency_key,
-    )
+    try:
+        return client_from_environment().post(
+            f"/api/v1/agent/execution-authorizations/{authorization_id}/continue", {}, execution_idempotency_key)
+    except GatewayClientError as error:
+        return json.dumps(_order_error(error).as_dict())
 
 
 @mcp.tool()

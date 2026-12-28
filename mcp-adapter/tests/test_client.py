@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from app.client import (
+    NEXT_ACTIONS,
     AgentTokenProvider,
     AuthorityBinding,
     StaticTokenProvider,
@@ -192,12 +193,12 @@ def test_client_does_not_replay_post_after_unauthorized(monkeypatch):
     provider = StaticTokenProvider("agent-token")
     monkeypatch.setattr(httpx, "stream", lambda *args, **kwargs: Stream())
 
-    with pytest.raises(RuntimeError, match="Gateway request failed") as error:
+    with pytest.raises(RuntimeError, match="sans donner de raison") as error:
         TradingOsClient("http://127.0.0.1", provider).post(
             "/api/v1/agent/broker-accounts/synchronize", {}, "sync-1"
         )
 
-    assert error.value.code == "AUTHENTICATION_FAILED"
+    assert error.value.code == "HTTP_401"
     assert error.value.status == 401
     assert len(calls) == 1
 
@@ -273,8 +274,8 @@ def test_client_http_error_does_not_include_jwt(monkeypatch):
         TradingOsClient("https://gateway.internal", StaticTokenProvider("secret-jwt")).get("/api/v1/markets")
     except RuntimeError as error:
         assert "secret-jwt" not in str(error)
-        assert str(error) == "Gateway request failed"
-        assert error.code == "AUTHENTICATION_FAILED"
+        assert "token must not leak" not in str(error)
+        assert error.code == "HTTP_401"
         assert error.status == 401
     else:
         raise AssertionError("HTTP error must be raised")
@@ -317,12 +318,13 @@ def test_client_sanitizes_gateway_status_errors(monkeypatch, status_code):
 
     monkeypatch.setattr(httpx, "stream", lambda *args, **kwargs: Stream())
 
-    with pytest.raises(RuntimeError, match="Gateway request failed") as error:
+    with pytest.raises(RuntimeError, match="sans donner de raison") as error:
         TradingOsClient("http://127.0.0.1", StaticTokenProvider("test-token")).get("/api/v1/markets")
 
     assert "must not escape" not in str(error.value)
     assert error.value.status == status_code
-    assert error.value.code in {"PERMISSION_DENIED", "ACCOUNT_ACCESS_DENIED", "INTERNAL_ERROR", "UPSTREAM_UNAVAILABLE"}
+    assert error.value.code == f"HTTP_{status_code}"
+    assert error.value.retryable is (status_code == 502)
 
 
 def test_client_sanitizes_timeout(monkeypatch):
@@ -330,7 +332,7 @@ def test_client_sanitizes_timeout(monkeypatch):
         httpx.TimeoutException("secret timeout details")
     ))
 
-    with pytest.raises(RuntimeError, match="Gateway request timed out"):
+    with pytest.raises(RuntimeError, match="pas répondu à temps"):
         TradingOsClient("http://127.0.0.1", StaticTokenProvider("test-token")).get("/api/v1/markets")
 
 
@@ -339,7 +341,7 @@ def test_client_sanitizes_network_failure(monkeypatch):
         httpx.ConnectError("secret network details")
     ))
 
-    with pytest.raises(RuntimeError, match="Gateway is unavailable"):
+    with pytest.raises(RuntimeError, match="injoignable"):
         TradingOsClient("http://127.0.0.1", StaticTokenProvider("test-token")).get("/api/v1/markets")
 
 
@@ -360,3 +362,60 @@ def test_client_preserves_valid_json_text(monkeypatch):
     monkeypatch.setattr(httpx, "stream", lambda *args, **kwargs: Stream())
 
     assert TradingOsClient("http://127.0.0.1", StaticTokenProvider("test-token")).get("/api/v1/markets") == body.decode()
+
+
+def _refusal(monkeypatch, status, body):
+    response = httpx.Response(status, json=body, request=httpx.Request("GET", "http://127.0.0.1"))
+
+    class Stream:
+        def __enter__(self):
+            return response
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(httpx, "stream", lambda *args, **kwargs: Stream())
+    with pytest.raises(RuntimeError) as error:
+        TradingOsClient("http://127.0.0.1", StaticTokenProvider("test-token")).get("/api/v1/markets")
+    return error.value.as_dict()["error"]
+
+
+@pytest.mark.parametrize("field", ["detail", "message", "error"])
+def test_client_gives_the_reason_of_the_service(monkeypatch, field):
+    error = _refusal(monkeypatch, 409, {"code": "PLAN_CLOSED", field: "Ce plan est fermé."})
+
+    assert error["message"] == "Ce plan est fermé."
+    assert error["code"] == "PLAN_CLOSED"
+    assert error["nextStep"] is None
+    assert error["retryable"] is False
+
+
+@pytest.mark.parametrize("next_step, retryable", [
+    ("CORRECT_REQUEST", False), ("RETRY_LATER", True), ("ACT_FIRST", False), ("CHECK_OUTCOME", False),
+])
+def test_client_gives_the_next_step_of_the_service(monkeypatch, next_step, retryable):
+    error = _refusal(monkeypatch, 409, {"code": "BROKER_SNAPSHOT_DEFERRED", "detail": "Raison.", "nextStep": next_step})
+
+    assert error["nextStep"] == next_step
+    assert error["retryable"] is retryable
+    assert error["nextAction"] == NEXT_ACTIONS[next_step]
+
+
+def test_client_does_not_take_the_status_name_for_a_reason(monkeypatch):
+    error = _refusal(monkeypatch, 404, {"status": 404, "error": "Not Found", "path": "/private"})
+
+    assert error["message"] == "Trading OS a refusé la demande sans donner de raison (HTTP 404)."
+    assert error["code"] == "HTTP_404"
+
+
+def test_client_keeps_the_exceeded_limits_of_a_risk_refusal_and_nothing_else(monkeypatch):
+    sentence = "Valeur totale des positions : 213,5 % du capital, limite 200 %"
+    error = _refusal(monkeypatch, 422, {
+        "code": "RISK_PREFLIGHT_REJECTED", "message": "Refusé.", "secret": "must not escape",
+        "reasons": [{"code": "MAX_EXPOSURE", "detail": sentence, "metrics": {"current": 2.135, "maximum": 2},
+                     "secret": "must not escape"}],
+    })
+
+    assert error["reasons"] == [
+        {"code": "MAX_EXPOSURE", "detail": sentence, "metrics": {"current": 2.135, "maximum": 2}}]
+    assert "must not escape" not in str(error)

@@ -22,6 +22,8 @@ export function serviceRefusal(error: unknown): ServiceRefusal | null {
   const body = error instanceof HttpErrorResponse ? error.error : null;
   return typeof body?.code === 'string' &&
     typeof body.detail === 'string' &&
+    // Some services still send the code as the sentence.
+    body.detail !== body.code &&
     NEXT_STEPS.includes(body.nextStep)
     ? { code: body.code, detail: body.detail, nextStep: body.nextStep }
     : null;

@@ -63,7 +63,9 @@ public class TradePlanRiskEvaluationController {
     public record Request(@NotNull UUID accountId) { }
 }
 
-@RestControllerAdvice(assignableTypes = TradePlanRiskEvaluationController.class)
+@RestControllerAdvice(assignableTypes = {
+        TradePlanRiskEvaluationController.class, AgentTradePlanRiskEvaluationController.class
+})
 class TradePlanRiskEvaluationExceptionHandler {
     @ExceptionHandler(RiskEvaluationException.class)
     ResponseEntity<Map<String, String>> command(RiskEvaluationException failure) {

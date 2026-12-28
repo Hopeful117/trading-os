@@ -24,7 +24,7 @@ from mcp.server.mcpserver import (
 from mcp_types.version import is_version_at_least
 from pydantic import BaseModel, Field
 
-from app.client import GatewayClientError, client_from_environment, web_url
+from app.client import NEXT_ACTIONS, GatewayClientError, client_from_environment, web_url
 
 # Accepting can also synchronize the account and evaluate the risk.
 DECISION_TIMEOUT_SECONDS = 90.0
@@ -42,6 +42,7 @@ class NotAsked(BaseModel):
 
     code: str
     message: str
+    next_step: str | None = None
 
 
 def _plan_url(plan_id: UUID | str, version: int) -> str:
@@ -51,7 +52,8 @@ def _plan_url(plan_id: UUID | str, version: int) -> str:
 def _open_form(broker_account_id: UUID, trade_plan_id: UUID, trade_plan_version: int,
                ctx: Context) -> dict[str, Any] | NotAsked:
     if not _supports_forms(ctx):
-        return NotAsked(code="FORM_NOT_SUPPORTED", message="This client cannot show a form.")
+        return NotAsked(code="FORM_NOT_SUPPORTED", message="Cette application ne peut pas afficher de formulaire. "
+                                                            "Décide sur la page du plan.", next_step="ACT_FIRST")
     try:
         return json.loads(client_from_environment().post(
             f"/api/v1/agent/trade-plans/{trade_plan_id}/versions/{trade_plan_version}/decision-forms",
@@ -59,7 +61,7 @@ def _open_form(broker_account_id: UUID, trade_plan_id: UUID, trade_plan_version:
             f"trade-plan-decision-form:{trade_plan_id}:{trade_plan_version}",
         ))
     except GatewayClientError as error:
-        return NotAsked(code=error.code, message=str(error))
+        return NotAsked(code=error.code, message=str(error), next_step=error.next_step)
 
 
 async def _ask(form: Annotated[dict[str, Any] | NotAsked, Resolve(_open_form)],
@@ -91,16 +93,17 @@ async def decide_trade_plan(
 
     Tell the trader before calling: the form closes after 4 minutes. This never places an order.
     Without an explicit choice nothing is recorded; call again only when the trader asks for it.
+    Quote the `detail` of each risk reason or warning as it is: it holds the measured value and the limit.
     """
     plan_url = _plan_url(trade_plan_id, trade_plan_version)
     if isinstance(form, NotAsked):
-        return _nothing_recorded(form.code, form.message, plan_url)
+        return _nothing_recorded(form.code, form.message, plan_url, form.next_step)
     if isinstance(answer, AcceptedElicitation) and isinstance(
             answer.data, AcceptedElicitation | DeclinedElicitation | CancelledElicitation):
         answer = answer.data
     choice = answer.data.decision if isinstance(answer, AcceptedElicitation) else None
     if choice is None:
-        return _nothing_recorded("NO_ANSWER", "The trader did not choose. Nothing was recorded.", plan_url)
+        return _nothing_recorded("NO_ANSWER", "Aucun choix n'a été fait. Rien n'est enregistré.", plan_url)
 
     def submit() -> str:
         return client_from_environment().post(
@@ -115,16 +118,18 @@ async def decide_trade_plan(
         if error.status is None or error.status >= 500:
             return json.dumps({
                 "recorded": "UNKNOWN", "code": error.code, "planUrl": plan_url,
-                "message": "The answer was sent but its result is unknown. "
-                           "Check the plan page before trying again.",
+                "message": "La réponse a été envoyée mais son résultat est inconnu. "
+                           "Vérifie la page du plan avant de recommencer.",
+                "nextStep": "CHECK_OUTCOME", "nextAction": NEXT_ACTIONS["CHECK_OUTCOME"],
             })
-        return _nothing_recorded(error.code, str(error), plan_url)
+        return _nothing_recorded(error.code, str(error), plan_url, error.next_step)
     return json.dumps({"recorded": True, **result,
                        "planUrl": _plan_url(result["tradePlanId"], result["tradePlanVersion"])})
 
 
-def _nothing_recorded(code: str, message: str, plan_url: str) -> str:
-    return json.dumps({"recorded": False, "code": code, "message": message, "planUrl": plan_url})
+def _nothing_recorded(code: str, message: str, plan_url: str, next_step: str | None = None) -> str:
+    advice = {"nextStep": next_step, "nextAction": NEXT_ACTIONS[next_step]} if next_step else {}
+    return json.dumps({"recorded": False, "code": code, "message": message, "planUrl": plan_url, **advice})
 
 
 def _supports_forms(ctx: Context) -> bool:
