@@ -308,6 +308,19 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
         return matches.getFirst();
     }
 
+    /**
+     * Names a symbol like the market catalogue does ("EUR/USD") when cTrader omits the separator
+     * ("EURUSD"). Any name that is not exactly its base and quote assets stays unchanged.
+     */
+    private String canonicalInstrument(JsonNode symbol, Map<String, String> assetNames) {
+        String name = symbol.path("symbolName").asText("");
+        String base = assetNames.get(symbol.path("baseAssetId").asText());
+        String quote = assetNames.get(symbol.path("quoteAssetId").asText());
+        if (base == null || base.isBlank() || quote == null || quote.isBlank()) return name;
+        String canonical = base + "/" + quote;
+        return normalizeSymbol(canonical).equals(normalizeSymbol(name)) ? canonical : name;
+    }
+
     private String normalizeSymbol(String symbol) {
         return symbol == null ? "" : symbol.replace("/", "").trim().toUpperCase(java.util.Locale.ROOT);
     }
@@ -689,7 +702,7 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
                 responseShape(assets, "asset"),
                 responseShape(symbols, "symbol"),
                 responseShape(reconcile, "position", "order"),
-                responseShape(pnl, "positionUnrealizedPnl"),
+                responseShape(pnl, "positionUnrealizedPnL"),
                 responseShape(deals, "deal", "hasMore"));
         log.info("ctrader_observation_response_nested_shape accountId={} trader={} position={} order={} pnl={} deal={}",
                 externalAccountId,
@@ -698,7 +711,7 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
                         "leverageInCents", "managerBonus", "ibBonus", "nonWithdrawableBonus"),
                 firstItemFields(reconcile, "position"),
                 firstItemFields(reconcile, "order"),
-                firstItemFields(pnl, "positionUnrealizedPnl"),
+                firstItemFields(pnl, "positionUnrealizedPnL"),
                 firstItemFields(deals, "deal"));
         List<String> reasons = new java.util.ArrayList<>();
         requireObject(trader, "trader", reasons);
@@ -706,7 +719,7 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
         requireArray(symbols, "symbol", reasons);
         allowOmittedArray(reconcile, "position", reasons);
         allowOmittedArray(reconcile, "order", reasons);
-        allowOmittedArray(pnl, "positionUnrealizedPnl", reasons);
+        allowOmittedArray(pnl, "positionUnrealizedPnL", reasons);
         allowOmittedArray(deals, "deal", reasons);
 
         int moneyDigits = trader.path("trader").path("moneyDigits").asInt(0);
@@ -722,7 +735,7 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
         String valuationAsset = assetNames.get(traderNode.path("depositAssetId").asText());
         Map<String, String> symbolNames = new HashMap<>();
         for (JsonNode symbol : symbols.path("symbol")) {
-            symbolNames.put(symbol.path("symbolId").asText(), symbol.path("symbolName").asText(""));
+            symbolNames.put(symbol.path("symbolId").asText(), canonicalInstrument(symbol, assetNames));
         }
         if (valuationAsset == null || valuationAsset.isBlank()) reasons.add("VALUATION_ASSET_UNAVAILABLE");
 
@@ -829,7 +842,7 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
                     instant(deal.path("executionTimestamp"), started), closingPosition));
         }
 
-        CTraderReadOnlyObservation.CollectionState<JsonNode> rawPnl = collectionState(pnl, "positionUnrealizedPnl");
+        CTraderReadOnlyObservation.CollectionState<JsonNode> rawPnl = collectionState(pnl, "positionUnrealizedPnL");
         List<CTraderReadOnlyObservation.PositionPnl> pnlFacts = new java.util.ArrayList<>();
         boolean pnlComplete = rawPnl.availability() != CTraderReadOnlyObservation.CollectionAvailability.UNAVAILABLE_OR_ABSENT;
         if (rawPositions.availability() == CTraderReadOnlyObservation.CollectionAvailability.AVAILABLE_NON_EMPTY
@@ -841,12 +854,12 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
             positionReferences.add(position.providerReference());
         }
         java.util.Set<String> pnlReferences = new java.util.HashSet<>();
-        for (JsonNode item : pnl.path("positionUnrealizedPnl")) {
+        for (JsonNode item : pnl.path("positionUnrealizedPnL")) {
             String positionReference = providerText(item, "positionId");
             if (positionReference == null || !pnlReferences.add(positionReference)) pnlComplete = false;
             int pnlMoneyDigits = pnl.path("moneyDigits").asInt(moneyDigits);
-            var gross = providerMoneyField(item, "grossUnrealizedPnl", pnlMoneyDigits);
-            var net = providerMoneyField(item, "netUnrealizedPnl", pnlMoneyDigits);
+            var gross = providerMoneyField(item, "grossUnrealizedPnL", pnlMoneyDigits);
+            var net = providerMoneyField(item, "netUnrealizedPnL", pnlMoneyDigits);
             if (positionReference == null || !net.present()) pnlComplete = false;
             pnlFacts.add(new CTraderReadOnlyObservation.PositionPnl(positionReference == null ? "UNKNOWN" : positionReference,
                     gross, net, providerField(pnl, "moneyDigits", JsonNode::asInt)));
@@ -866,7 +879,7 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
             reasons.add("RESPONSE_FIELD_UNAVAILABLE:order");
         }
         if (rawPnl.availability() == CTraderReadOnlyObservation.CollectionAvailability.UNAVAILABLE_OR_ABSENT) {
-            reasons.add("RESPONSE_FIELD_UNAVAILABLE:positionUnrealizedPnl");
+            reasons.add("RESPONSE_FIELD_UNAVAILABLE:positionUnrealizedPnL");
         }
          boolean complete = reasons.isEmpty() && pnlComplete
                  && rawDeals.availability() != CTraderReadOnlyObservation.CollectionAvailability.TRUNCATED
