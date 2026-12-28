@@ -127,3 +127,7 @@ risk calculation. No order can follow without the trader's own action in the web
   build passes. `git diff --check` is clean.
 - The checked criteria are verified by automated tests only. The form has not been opened in the real
   Claude desktop app yet. That needs the installation and the new permission.
+- After installation, the first real call failed: the name of the new permission has 36 characters and
+  the database accepted 32. The permission could not be granted, and nothing was recorded. Migration
+  `V73` widens the two columns. A test now stores and checks every permission that applies to a
+  broker account.

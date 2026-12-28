@@ -22,7 +22,7 @@ public class AgentGrant {
     private UUID agentId;
 
     @Convert(converter = AgentPermissionConverter.class)
-    @Column(nullable = false, length = 32, updatable = false)
+    @Column(nullable = false, length = 64, updatable = false)
     private AgentPermission permission;
 
     @Enumerated(EnumType.STRING)
