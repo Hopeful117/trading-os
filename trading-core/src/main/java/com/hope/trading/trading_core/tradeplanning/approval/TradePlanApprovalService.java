@@ -74,7 +74,7 @@ public class TradePlanApprovalService {
     public PlanTransport agentPlan(AgentPrincipal agent, UUID brokerAccountId, UUID planId, long version, String correlationId) {
         var decision = authorization.authorize(agent.agentId(), AgentPermission.TRADE_PLAN_APPROVAL_STATUS_READ,
                 AgentResourceType.BROKER_ACCOUNT, brokerAccountId, correlationId);
-        if (!decision.allowed()) throw failure(403, "APPROVAL_NOT_AUTHORIZED");
+        if (!decision.allowed()) throw readNotAuthorized("de lire ce plan");
         UUID accountId = accounts.findByBrokerAccountId(brokerAccountId)
                 .filter(account -> account.getUser() != null && agent.ownerUserId().equals(account.getUser().getUserId()))
                 .map(com.hope.trading.trading_core.model.Account::getAccountId)
@@ -123,7 +123,13 @@ public class TradePlanApprovalService {
     private void authorize(AgentPrincipal agent, TradePlanApprovalChallengeEntity challenge, AgentPermission permission, String correlationId) {
         var result = authorization.authorize(agent.agentId(), permission, AgentResourceType.BROKER_ACCOUNT,
                 challenge.tradingAccountId(), correlationId);
-        if (!result.allowed()) throw failure(403, "APPROVAL_NOT_AUTHORIZED");
+        if (!result.allowed()) throw readNotAuthorized("de lire l’état de cette approbation");
+    }
+
+    /** The code is the one of an approval request, but the agent only reads: the sentence names that action and its permission. */
+    private AgentOperationException readNotAuthorized(String action) {
+        return new AgentOperationException(403, "APPROVAL_NOT_AUTHORIZED", "L’agent n’a pas l’autorisation " + action
+                + " sur ce compte. Cette autorisation s’appelle « Suivre l’approbation d’un plan » sur la page Agents.");
     }
 
     private String digest(PlanTransport plan) {
