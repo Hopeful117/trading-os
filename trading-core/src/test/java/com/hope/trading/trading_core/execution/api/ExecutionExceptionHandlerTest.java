@@ -20,7 +20,7 @@ class ExecutionExceptionHandlerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().getDetail()).isEqualTo("Execution not found");
+        assertThat(response.getBody().getDetail()).isEqualTo("Cette exécution est introuvable.");
     }
 
     @Test
@@ -31,8 +31,9 @@ class ExecutionExceptionHandlerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().getDetail()).isEqualTo("bad transition");
-        assertThat(response.getBody().getProperties()).isNull();
+        assertThat(response.getBody().getDetail()).doesNotContain("bad transition");
+        assertThat(response.getBody().getProperties()).containsEntry("code", "EXECUTION_STATE_CONFLICT")
+                .containsEntry("nextStep", "CHECK_OUTCOME");
     }
 
     @Test
@@ -66,7 +67,8 @@ class ExecutionExceptionHandlerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().getDetail()).isEqualTo("recovery failed");
+        assertThat(response.getBody().getProperties()).containsEntry("code", "EXECUTION_STATE_CONFLICT")
+                .containsEntry("nextStep", "CHECK_OUTCOME");
     }
 
     @Test
@@ -77,7 +79,7 @@ class ExecutionExceptionHandlerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().getDetail()).isEqualTo("not allowed");
+        assertThat(response.getBody().getProperties()).containsEntry("message", "not allowed");
         assertThat(response.getBody().getTitle()).isEqualTo("Validation Error");
         assertThat(response.getBody().getProperties()).containsEntry("code", "FORBIDDEN");
     }
@@ -90,7 +92,7 @@ class ExecutionExceptionHandlerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().getDetail()).isEqualTo("gone");
+        assertThat(response.getBody().getDetail()).isEqualTo("Cette demande est introuvable.");
     }
 
     @Test
@@ -101,7 +103,7 @@ class ExecutionExceptionHandlerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().getDetail()).isEqualTo("conflict");
+        assertThat(response.getBody().getProperties()).containsEntry("nextStep", "ACT_FIRST");
     }
 
     @Test
@@ -112,7 +114,7 @@ class ExecutionExceptionHandlerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
         assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().getDetail()).isEqualTo("bad data");
+        assertThat(response.getBody().getProperties()).containsEntry("nextStep", "CORRECT_REQUEST");
     }
 
     @Test
@@ -123,7 +125,7 @@ class ExecutionExceptionHandlerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().getDetail()).isEqualTo("something");
+        assertThat(response.getBody().getDetail()).contains("sans donner de raison connue", "UNKNOWN");
     }
 
     @Test
@@ -135,7 +137,7 @@ class ExecutionExceptionHandlerTest {
         ProblemDetail body = response.getBody();
         assertThat(body).isNotNull();
         assertThat(body.getStatus()).isEqualTo(404);
-        assertThat(body.getDetail()).isEqualTo("Execution not found");
+        assertThat(body.getDetail()).isEqualTo("Cette exécution est introuvable.");
     }
 
     @Test

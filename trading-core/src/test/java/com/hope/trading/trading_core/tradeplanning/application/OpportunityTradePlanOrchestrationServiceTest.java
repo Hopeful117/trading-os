@@ -210,16 +210,15 @@ class OpportunityTradePlanOrchestrationServiceTest {
                         .isEqualTo("PROFILE_CURRENCY_MISMATCH"));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"message", "error"})
-    void marketIntelligenceRejectionPropagatesUpstreamStatus(String field) {
+    @Test
+    void marketIntelligenceRejectionPropagatesUpstreamStatusAndSentence() {
         var request = Request.create(Request.HttpMethod.POST, "http://market-intelligence", Map.of(),
                 null, StandardCharsets.UTF_8, null);
         FeignException rejection = FeignException.errorStatus("POST", Response.builder()
                 .status(422)
                 .reason("Unprocessable Entity")
                 .request(request)
-                .body("{\"" + field + "\":\"MARKET_THESIS_PREPARATION_BLOCKED_NO_TRADE\"}", StandardCharsets.UTF_8)
+                .body("{\"error\":\"Technical message\",\"detail\":\"Cette analyse ne permet pas de trade.\"}", StandardCharsets.UTF_8)
                 .build());
         when(marketIntelligence.generateFromOpportunity(any(), any(), any()))
                 .thenThrow(rejection);
@@ -231,7 +230,7 @@ class OpportunityTradePlanOrchestrationServiceTest {
                     var failure = (AnalysisTradePlanGenerationException) e;
                     assertThat(failure.status()).isEqualTo(422);
                     assertThat(failure.details())
-                            .containsEntry("downstreamReason", "MARKET_THESIS_PREPARATION_BLOCKED_NO_TRADE");
+                            .containsEntry("downstreamReason", "Cette analyse ne permet pas de trade.");
                 });
     }
 

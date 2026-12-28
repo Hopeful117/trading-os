@@ -262,18 +262,22 @@
       @case ('error') {
         <div class="state-card error" data-testid="scan-error" [attr.data-error]="view.error">
           <h3>
-            @switch (view.error) {
-              @case ('CONFLICT') {
-                This scan request conflicts with a previous one. Try again.
-              }
-              @case ('UNAUTHORIZED') {
-                Your session is not authorized to run market scans.
-              }
-              @case ('UNAVAILABLE') {
-                Market Intelligence is unavailable. Try again later.
-              }
-              @case ('INELIGIBLE') {
-                One or more selected markets are not eligible. No scan was created.
+            @if (view.detail) {
+              {{ view.detail }}
+            } @else {
+              @switch (view.error) {
+                @case ('CONFLICT') {
+                  Cette demande de scan est en conflit avec une autre. Rechargez la page.
+                }
+                @case ('UNAUTHORIZED') {
+                  Vous n’avez pas l’autorisation de lancer un scan.
+                }
+                @case ('UNAVAILABLE') {
+                  Le service d’analyse est indisponible. Réessayez plus tard.
+                }
+                @case ('INELIGIBLE') {
+                  Un des marchés choisis ne peut pas être analysé. Aucun scan n’a commencé.
+                }
               }
             }
           </h3>

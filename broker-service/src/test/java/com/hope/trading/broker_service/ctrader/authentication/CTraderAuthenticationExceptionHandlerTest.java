@@ -24,7 +24,8 @@ class CTraderAuthenticationExceptionHandlerTest {
                 "cTrader execution is disabled by safety policy"));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(response.getBody()).doesNotContainKey("code");
+        assertThat(response.getBody()).containsEntry("code", "CTRADER_REQUEST_REFUSED")
+                .containsKeys("detail", "nextStep");
     }
 
     @Test
@@ -32,7 +33,8 @@ class CTraderAuthenticationExceptionHandlerTest {
         var response = handler.handle(new CTraderAuthenticationException("authentication failed"));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(response.getBody()).doesNotContainKey("code");
+        assertThat(response.getBody()).containsEntry("code", "CTRADER_REQUEST_REFUSED")
+                .containsKeys("detail", "nextStep");
     }
 
     @Test
@@ -62,7 +64,8 @@ class CTraderAuthenticationExceptionHandlerTest {
                 .getBody()).containsEntry("code", "BROKER_AUTHORIZATION_REQUIRED");
         assertThat(handler.handle(refused("CH_ACCESS_TOKEN_INVALID")).getBody())
                 .containsEntry("code", "BROKER_AUTHORIZATION_REQUIRED");
-        assertThat(handler.handle(refused("CH_SERVER_NOT_REACHABLE")).getBody()).doesNotContainKey("code");
+        assertThat(handler.handle(refused("CH_SERVER_NOT_REACHABLE")).getBody())
+                .containsEntry("code", "CTRADER_REQUEST_REFUSED");
     }
 
     @Test

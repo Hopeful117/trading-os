@@ -668,6 +668,20 @@ describe('ScanPanel', () => {
       await runExpectingError(new HttpErrorResponse({ status: 409 }), 'CONFLICT');
     });
 
+    it('shows the reason of the service', async () => {
+      const detail = 'Ce compte n’a aucun marché à analyser.';
+      await runExpectingError(
+        new HttpErrorResponse({
+          status: 422,
+          error: { code: 'NO_MARKET', detail, nextStep: 'ACT_FIRST' },
+        }),
+        'INELIGIBLE',
+      );
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="scan-error"]').textContent,
+      ).toContain(detail);
+    });
+
     it('maps HTTP 401 to an unauthorized message', async () => {
       await runExpectingError(new HttpErrorResponse({ status: 401 }), 'UNAUTHORIZED');
     });

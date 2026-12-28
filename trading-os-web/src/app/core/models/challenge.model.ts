@@ -81,24 +81,3 @@ export function challengeErrorCode(error: unknown): string | null {
   }
   return error.error.code;
 }
-
-export function challengeErrorMessage(error: unknown, fallback: string): string {
-  if (!(error instanceof HttpErrorResponse)) {
-    return fallback;
-  }
-
-  const detail = error.error?.detail;
-  if (typeof detail === 'string' && detail.length > 0) {
-    return detail;
-  }
-  if (error.status === 409) {
-    return 'Un Challenge actif existe déjà pour ce compte.';
-  }
-  if (error.status >= 500 || error.status === 0) {
-    return 'Le service Challenge est temporairement indisponible.';
-  }
-  if (error.status === 404) {
-    return 'Les données Challenge ne sont pas disponibles pour ce compte.';
-  }
-  return fallback;
-}

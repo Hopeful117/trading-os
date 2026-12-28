@@ -213,7 +213,7 @@ public class AgentPlanPreparationService {
         try {
             return positionLimits.of(account.getAccountId(), ownerId);
         } catch (RiskEvaluationException unavailable) {
-            throw new AgentOperationException(unavailable.status(), unavailable.code(), unavailable.getMessage());
+            throw failure(unavailable.status(), unavailable.code());
         }
     }
 

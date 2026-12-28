@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.tradeplanning.api;
 
+import com.hope.trading.trading_core.api.Refusals;
 import com.hope.trading.trading_core.dto.UserDto;
 import com.hope.trading.trading_core.tradeplanning.application.TradePlanningProfileException;
 import com.hope.trading.trading_core.tradeplanning.application.TradePlanningProfileService;
@@ -81,11 +82,11 @@ public class TradePlanningProfileController {
 @RestControllerAdvice(assignableTypes = TradePlanningProfileController.class)
 class TradePlanningProfileExceptionHandler {
     @ExceptionHandler(TradePlanningProfileException.class)
-    ResponseEntity<Map<String, String>> handle(TradePlanningProfileException failure) {
-        return ResponseEntity.status(failure.status()).body(Map.of("code", failure.code(), "message", failure.getMessage()));
+    ResponseEntity<Map<String, Object>> handle(TradePlanningProfileException failure) {
+        return Refusals.body(failure.status(), failure.code(), failure.getMessage());
     }
     @ExceptionHandler({IllegalArgumentException.class, MethodArgumentNotValidException.class})
-    ResponseEntity<Map<String, String>> invalid(Exception failure) {
-        return ResponseEntity.badRequest().body(Map.of("code", "INVALID_PLANNING_PROFILE", "message", failure.getMessage()));
+    ResponseEntity<Map<String, Object>> invalid(Exception failure) {
+        return Refusals.body(400, "INVALID_PLANNING_PROFILE", failure.getMessage());
     }
 }

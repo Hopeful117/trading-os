@@ -730,8 +730,8 @@
           @if (view.execution.status === 'SUBMISSION_OUTCOME_UNKNOWN') {
             <section class="unknown-explanation">
               <p>
-                Trading OS cannot yet confirm whether the broker accepted the order. Do not submit
-                the trade again until the status has been checked.
+                Trading OS ne sait pas encore si le broker a accepté l’ordre. Vérifiez son résultat
+                avant toute autre action.
               </p>
             </section>
           }
@@ -739,25 +739,24 @@
           @if (view.execution.status === 'RECOVERY_BLOCKED') {
             <section class="unknown-explanation">
               <p>
-                Trading OS could not confirm the broker outcome automatically. Check the broker
-                account before attempting another execution.
+                Trading OS n’a pas pu confirmer le résultat automatiquement. Vérifiez le compte chez
+                le broker avant une autre exécution.
               </p>
             </section>
           }
           @if (view.execution.status === 'RISK_REVALIDATION_REJECTED') {
             <section class="unknown-explanation">
               <p>
-                Execution rejected by execution-time risk revalidation. The trade was evaluated and
-                rejected by the deterministic risk engine. This decision is final for this execution
-                authorization.
+                Le contrôle du risque fait juste avant l’envoi a refusé ce trade. Aucun ordre n’a
+                été envoyé. Cette décision est définitive pour cette demande d’exécution.
               </p>
             </section>
           }
           @if (view.execution.status === 'RISK_REVALIDATION_UNAVAILABLE') {
             <section class="unknown-explanation">
               <p>
-                Execution-time risk revalidation could not be completed. The risk engine was unable
-                to evaluate the trade with current market and account data.
+                Le contrôle du risque juste avant l’envoi n’a pas pu être fait, car les données du
+                marché ou du compte sont indisponibles. Aucun ordre n’a été envoyé.
               </p>
             </section>
           }
@@ -770,7 +769,7 @@
                 [disabled]="busy$ | async"
                 data-testid="retry-button"
               >
-                Retry
+                Réessayer
               </button>
             }
             @if (view.execution.status === 'RISK_REVALIDATION_UNAVAILABLE') {
@@ -780,7 +779,7 @@
                 [disabled]="busy$ | async"
                 data-testid="retry-t1-button"
               >
-                Retry execution
+                Relancer l’exécution
               </button>
             }
             @if (
@@ -793,7 +792,7 @@
                 [disabled]="busy$ | async"
                 data-testid="reconcile-button"
               >
-                Check broker status
+                Vérifier auprès du broker
               </button>
             }
             <a

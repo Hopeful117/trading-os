@@ -5,8 +5,12 @@ import { ActivatedRoute } from '@angular/router';
 import { catchError, EMPTY, finalize, map, of, startWith, Subject, switchMap } from 'rxjs';
 import { ExecutionAuthorizationResponse } from '../../../core/models/execution-authorization.model';
 import { ExecutionAuthorizationService } from '../../../core/services/execution-authorization.service';
-import { mayHaveBeenSent, WRONG_PASSWORD_CODE } from '../../../core/utils/service-refusal';
-import { tradeFlowErrorMessage } from '../../../core/utils/trade-flow-error';
+import {
+  errorMessage,
+  mayHaveBeenSent,
+  WRONG_PASSWORD_CODE,
+  refusalMessage,
+} from '../../../core/utils/service-refusal';
 
 @Component({
   selector: 'app-execution-authorization-page',
@@ -265,7 +269,7 @@ export class ExecutionAuthorizationPage {
     catchError((error) =>
       of({
         value: null,
-        error: tradeFlowErrorMessage(error, 'L’autorisation n’a pas pu être chargée.'),
+        error: errorMessage(error, 'L’autorisation n’a pas pu être chargée.'),
       }),
     ),
   );
@@ -283,10 +287,10 @@ export class ExecutionAuthorizationPage {
 
   private decisionErrorMessage(error: unknown): string {
     if (error instanceof HttpErrorResponse && error.error?.code === WRONG_PASSWORD_CODE) {
-      return error.error.detail ?? 'Mot de passe incorrect. Aucune décision n’a été enregistrée.';
+      return refusalMessage(error, 'Mot de passe incorrect. Aucune décision n’a été enregistrée.');
     }
     return mayHaveBeenSent(error)
       ? 'La décision n’a pas pu être confirmée. Rechargez la page pour voir l’état de l’autorisation.'
-      : tradeFlowErrorMessage(error, 'La décision a été refusée.');
+      : errorMessage(error, 'La décision a été refusée.');
   }
 }

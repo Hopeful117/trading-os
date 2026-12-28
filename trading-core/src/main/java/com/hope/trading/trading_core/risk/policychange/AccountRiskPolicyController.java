@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.risk.policychange;
 
+import com.hope.trading.trading_core.api.Refusals;
 import com.hope.trading.trading_core.dto.UserDto;
 import jakarta.validation.Valid;
 import java.util.UUID;
@@ -52,18 +53,11 @@ public class AccountRiskPolicyController {
 class AccountRiskPolicyExceptionHandler {
     @ExceptionHandler(AccountRiskPolicyException.class)
     ResponseEntity<ProblemDetail> refused(AccountRiskPolicyException failure) {
-        return problem(failure.status(), failure.code(), failure.getMessage());
+        return Refusals.problem(failure.status(), failure.code());
     }
 
     @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class})
     ResponseEntity<ProblemDetail> invalid(Exception failure) {
-        return problem(HttpStatus.BAD_REQUEST, "INVALID_RISK_POLICY_CHANGE",
-                "The change needs both policies, a reason and a confirmation");
-    }
-
-    private static ResponseEntity<ProblemDetail> problem(HttpStatus status, String code, String message) {
-        ProblemDetail detail = ProblemDetail.forStatusAndDetail(status, message);
-        detail.setProperty("code", code);
-        return ResponseEntity.status(status).body(detail);
+        return Refusals.problem(HttpStatus.BAD_REQUEST, "INVALID_RISK_POLICY_CHANGE");
     }
 }

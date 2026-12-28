@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.tradeplanning.agentpreparation;
 
+import com.hope.trading.trading_core.api.Refusals;
 import com.hope.trading.trading_core.agent.operation.application.AgentOperationException;
 import com.hope.trading.trading_core.dto.UserDto;
 import com.hope.trading.trading_core.security.AgentPrincipal;
@@ -10,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -57,19 +59,18 @@ public class AgentPlanPreparationController {
 class AgentPlanPreparationRequestHandler {
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<ProblemDetail> invalid(MethodArgumentNotValidException failure) {
-        return problem(failure.getFieldErrors().stream()
+        String fields = failure.getFieldErrors().stream().map(FieldError::getField)
+                .distinct().sorted().collect(Collectors.joining(", "));
+        var response = Refusals.problem(HttpStatus.BAD_REQUEST, "INVALID_PLAN_REQUEST",
+                "Une valeur du plan est absente ou n’est pas valide : " + fields + ".");
+        response.getBody().setProperty("message", failure.getFieldErrors().stream()
                 .map(error -> error.getField() + ": " + error.getDefaultMessage())
                 .sorted().collect(Collectors.joining("; ")));
+        return response;
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ResponseEntity<ProblemDetail> unreadable(HttpMessageNotReadableException failure) {
-        return problem("The request could not be read");
-    }
-
-    private static ResponseEntity<ProblemDetail> problem(String detail) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
-        problem.setProperty("code", "INVALID_PLAN_REQUEST");
-        return ResponseEntity.badRequest().body(problem);
+        return Refusals.problem(HttpStatus.BAD_REQUEST, "INVALID_PLAN_REQUEST");
     }
 }

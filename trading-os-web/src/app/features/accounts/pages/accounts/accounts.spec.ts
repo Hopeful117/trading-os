@@ -623,7 +623,7 @@ describe('Accounts', () => {
     ) as HTMLElement | null;
     expect(feedback).not.toBeNull();
     expect(feedback!.classList.contains('error')).toBe(true);
-    expect(feedback!.textContent).toContain('Erreur lors de la synchronisation.');
+    expect(feedback!.textContent).toContain('La synchronisation n’a pas pu être confirmée.');
   });
 
   it('does not revoke a broker account when confirmation is cancelled', () => {

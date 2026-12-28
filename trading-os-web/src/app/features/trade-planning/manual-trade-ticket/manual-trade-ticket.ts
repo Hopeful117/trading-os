@@ -5,7 +5,7 @@ import { Router } from '@angular/router';
 import { MarketResponse } from '../../../core/models/market-response';
 import { ManualTradePlanRequest } from '../../../core/models/trade-plan.model';
 import { TradePlanService } from '../../../core/services/trade-plan.service';
-import { tradeFlowErrorMessage } from '../../../core/utils/trade-flow-error';
+import { errorMessage } from '../../../core/utils/service-refusal';
 
 export interface ManualTradeAccountContext {
   accountId: string;
@@ -159,7 +159,7 @@ export class ManualTradeTicket implements OnChanges {
       },
       error: (error: unknown) => {
         this.state.set('error');
-        this.errorMessage.set(tradeFlowErrorMessage(error, 'Le plan n’a pas pu être créé.'));
+        this.errorMessage.set(errorMessage(error, 'Le plan n’a pas pu être créé.'));
       },
     });
   }

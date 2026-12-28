@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.tradeplanning.api;
 
+import com.hope.trading.trading_core.api.Refusals;
 import com.hope.trading.trading_core.dto.UserDto;
 import com.hope.trading.trading_core.tradeplanning.application.ManualTradePlanException;
 import com.hope.trading.trading_core.tradeplanning.application.ManualTradePlanOrchestrationService;
@@ -49,15 +50,12 @@ public final class ManualTradePlanController {
 @RestControllerAdvice(assignableTypes = ManualTradePlanController.class)
 class ManualTradePlanExceptionHandler {
     @ExceptionHandler(ManualTradePlanException.class)
-    ResponseEntity<Map<String, String>> command(ManualTradePlanException failure) {
-        return ResponseEntity.status(failure.status())
-                .body(Map.of("code", failure.code(), "message", failure.getMessage()));
+    ResponseEntity<Map<String, Object>> command(ManualTradePlanException failure) {
+        return Refusals.body(failure.status(), failure.code(), failure.getMessage());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    ResponseEntity<Map<String, String>> invalid(MethodArgumentNotValidException failure) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(Map.of("code", "INVALID_MANUAL_TRADE",
-                        "message", failure.getMessage()));
+    ResponseEntity<Map<String, Object>> invalid(MethodArgumentNotValidException failure) {
+        return Refusals.body(400, "INVALID_MANUAL_TRADE", failure.getMessage());
     }
 }

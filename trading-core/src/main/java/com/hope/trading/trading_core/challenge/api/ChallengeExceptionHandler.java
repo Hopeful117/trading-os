@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.challenge.api;
 
+import com.hope.trading.trading_core.api.Refusals;
 import com.hope.trading.trading_core.challenge.application.ChallengeConfigurationException;
 import com.hope.trading.trading_core.challenge.application.ChallengeConflictException;
 import com.hope.trading.trading_core.challenge.application.ChallengeNotFoundException;
@@ -19,44 +20,32 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class ChallengeExceptionHandler {
     @ExceptionHandler({ChallengeNotFoundException.class, ChallengeOwnershipException.class})
     ResponseEntity<ProblemDetail> notFound(RuntimeException exception) {
-        return response(HttpStatus.NOT_FOUND, "Challenge resource was not found");
+        return Refusals.problem(HttpStatus.NOT_FOUND, "CHALLENGE_RESOURCE_NOT_FOUND");
     }
 
     @ExceptionHandler(ChallengeNotStartedException.class)
     ResponseEntity<ProblemDetail> notStarted(ChallengeNotStartedException exception) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND,
-                "No Challenge is active for this account");
-        problem.setProperty("code", "CHALLENGE_NOT_STARTED");
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(problem);
+        return Refusals.problem(HttpStatus.NOT_FOUND, "CHALLENGE_NOT_STARTED");
     }
 
     @ExceptionHandler(ChallengeConflictException.class)
     ResponseEntity<ProblemDetail> conflict(ChallengeConflictException exception) {
-        return response(HttpStatus.CONFLICT, exception.getMessage());
+        return Refusals.problem(HttpStatus.CONFLICT, exception.code());
     }
 
     @ExceptionHandler(ChallengeValidationException.class)
     ResponseEntity<ProblemDetail> validation(ChallengeValidationException exception) {
-        return response(HttpStatus.BAD_REQUEST, exception.getMessage());
+        return Refusals.problem(HttpStatus.BAD_REQUEST, exception.code());
     }
 
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    ResponseEntity<ProblemDetail> invalidRequest(MethodArgumentNotValidException exception) {
-        return response(HttpStatus.BAD_REQUEST, "Request validation failed");
-    }
-
-    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
-    ResponseEntity<ProblemDetail> unreadableRequest(RuntimeException exception) {
-        return response(HttpStatus.BAD_REQUEST, "Request could not be read");
+    @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
+            MethodArgumentTypeMismatchException.class})
+    ResponseEntity<ProblemDetail> invalidRequest(Exception exception) {
+        return Refusals.problem(HttpStatus.BAD_REQUEST, "CHALLENGE_REQUEST_INVALID");
     }
 
     @ExceptionHandler(ChallengeConfigurationException.class)
     ResponseEntity<ProblemDetail> configuration(ChallengeConfigurationException exception) {
-        return response(HttpStatus.INTERNAL_SERVER_ERROR, "Challenge configuration is unavailable");
-    }
-
-    private ResponseEntity<ProblemDetail> response(HttpStatus status, String detail) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
-        return ResponseEntity.status(status).body(problem);
+        return Refusals.problem(HttpStatus.INTERNAL_SERVER_ERROR, "CHALLENGE_CONFIGURATION_UNAVAILABLE");
     }
 }

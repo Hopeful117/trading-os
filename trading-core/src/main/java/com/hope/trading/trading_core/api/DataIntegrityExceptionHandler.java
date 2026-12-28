@@ -2,6 +2,8 @@ package com.hope.trading.trading_core.api;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -16,11 +18,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 public class DataIntegrityExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<String> handleDataIntegrityViolation(
+    public ResponseEntity<ProblemDetail> handleDataIntegrityViolation(
             DataIntegrityViolationException exception) {
         log.warn("Data integrity violation rejected: {}",
                 exception.getMostSpecificCause().getMessage());
-        return ResponseEntity.status(409)
-                .body("Operation conflicts with existing data");
+        return Refusals.problem(HttpStatus.CONFLICT, "DATA_CONFLICT");
     }
 }

@@ -30,6 +30,7 @@ import {
 import {
   PositionCloseStatus,
   ReconciliationResult,
+  PositionCloseResponse,
 } from '../../../../core/models/position-close.model';
 import { AccountService } from '../../../../core/services/account.service';
 import { PositionService } from '../../../../core/services/position.service';
@@ -277,7 +278,7 @@ export class Positions {
         state.commandId = response.commandId;
         state.status = response.status as PositionCloseStatus;
         state.externalOrderId = response.externalOrderId;
-        state.failureReason = this.closeReason(response.status, response.failureReason);
+        state.failureReason = this.closeReason(response.status, response);
         state.resolvedMutationScope = response.resolvedMutationScope;
         state.reconciliationResult = response.reconciliationResult;
         state.showConfirmation = false;
@@ -306,7 +307,7 @@ export class Positions {
         state.commandId = response.commandId;
         state.status = response.status as PositionCloseStatus;
         state.externalOrderId = response.externalOrderId;
-        state.failureReason = this.closeReason(response.status, response.failureReason);
+        state.failureReason = this.closeReason(response.status, response);
         state.resolvedMutationScope = response.resolvedMutationScope;
         state.reconciliationResult = response.reconciliationResult;
         this.refreshPositions.next();
@@ -330,8 +331,10 @@ export class Positions {
   }
 
   /** The recorded reason of an unknown outcome is technical and does not say what to do. */
-  private closeReason(status: string, reason: string | null): string | null {
-    return status === 'UNKNOWN' ? CLOSE_OUTCOME_UNKNOWN : reason;
+  private closeReason(status: string, response: PositionCloseResponse): string | null {
+    return status === 'UNKNOWN'
+      ? CLOSE_OUTCOME_UNKNOWN
+      : (response.failureDetail ?? response.failureReason);
   }
 
   private positionsErrorMessage(error: unknown): string {

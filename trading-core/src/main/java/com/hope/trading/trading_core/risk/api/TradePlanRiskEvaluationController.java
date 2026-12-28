@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.risk.api;
 
+import com.hope.trading.trading_core.api.Refusals;
 import com.hope.trading.trading_core.dto.UserDto;
 import com.hope.trading.trading_core.risk.application.RiskEvaluationException;
 import com.hope.trading.trading_core.risk.application.RiskEvaluationModels.Command;
@@ -68,13 +69,13 @@ public class TradePlanRiskEvaluationController {
 })
 class TradePlanRiskEvaluationExceptionHandler {
     @ExceptionHandler(RiskEvaluationException.class)
-    ResponseEntity<Map<String, String>> command(RiskEvaluationException failure) {
-        return ResponseEntity.status(failure.status()).body(Map.of("code", failure.code(), "message", failure.getMessage()));
+    ResponseEntity<Map<String, Object>> command(RiskEvaluationException failure) {
+        return Refusals.body(failure.status(), failure.code(), failure.getMessage());
     }
 
     @ExceptionHandler({IllegalArgumentException.class, MethodArgumentNotValidException.class,
             MissingRequestHeaderException.class})
-    ResponseEntity<Map<String, String>> invalid(Exception failure) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("code", "INVALID_COMMAND", "message", failure.getMessage()));
+    ResponseEntity<Map<String, Object>> invalid(Exception failure) {
+        return Refusals.body(400, "INVALID_COMMAND", failure.getMessage());
     }
 }

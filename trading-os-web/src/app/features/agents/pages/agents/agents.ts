@@ -28,6 +28,7 @@ import {
   permissionLabel,
 } from '../../agent-labels';
 import { AgentPermissionFields } from '../../components/agent-permission-fields/agent-permission-fields';
+import { refusalMessage, serviceRefusal } from '../../../../core/utils/service-refusal';
 
 /** Where a message is shown: the page, one agent, its technical section or one of its accounts. */
 interface Place {
@@ -210,7 +211,8 @@ export class Agents {
           },
         );
       },
-      error: () => this.fail('La création de l’agent n’a pas abouti.'),
+      error: (failure: unknown) =>
+        this.fail(refusalMessage(failure, 'La création de l’agent n’a pas abouti.')),
     });
   }
 
@@ -460,7 +462,10 @@ export class Agents {
   private failureOf(call: Observable<unknown>, change: string): Observable<string | null> {
     return call.pipe(
       map(() => null),
-      catchError(() => of(change)),
+      catchError((failure: unknown) => {
+        const reason = serviceRefusal(failure)?.detail.replace(/\.$/, '');
+        return of(reason ? `${change} (${reason})` : change);
+      }),
     );
   }
 
@@ -512,7 +517,7 @@ export class Agents {
     this.start();
     call.subscribe({
       next: () => this.succeed(success, place),
-      error: () => this.fail(error, place),
+      error: (failure: unknown) => this.fail(refusalMessage(failure, error), place),
     });
   }
 

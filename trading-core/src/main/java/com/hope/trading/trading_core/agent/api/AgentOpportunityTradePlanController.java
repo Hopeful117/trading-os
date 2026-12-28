@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.agent.api;
 
+import com.hope.trading.trading_core.api.Refusals;
 import com.hope.trading.trading_core.agent.application.AgentAuthorizationService;
 import com.hope.trading.trading_core.agent.model.AgentPermission;
 import com.hope.trading.trading_core.agent.model.AgentResourceType;
@@ -77,19 +78,7 @@ public class AgentOpportunityTradePlanController {
 @RestControllerAdvice(assignableTypes = AgentOpportunityTradePlanController.class)
 class AgentOpportunityTradePlanExceptionHandler {
     @ExceptionHandler(AgentBusinessAuthorizationException.class)
-    ResponseEntity<Map<String, String>> authorizationDenied(AgentBusinessAuthorizationException failure) {
-        return ResponseEntity.status(403).body(Map.of(
-                "code", "AGENT_BUSINESS_AUTHORIZATION_DENIED",
-                "message", failure.getMessage()));
-    }
-
-    @ExceptionHandler(com.hope.trading.trading_core.tradeplanning.application.AnalysisTradePlanGenerationException.class)
-    ResponseEntity<Map<String, Object>> planningFailure(
-            com.hope.trading.trading_core.tradeplanning.application.AnalysisTradePlanGenerationException failure) {
-        var response = new java.util.LinkedHashMap<String, Object>();
-        response.put("code", failure.code());
-        response.put("message", failure.getMessage());
-        response.putAll(failure.details());
-        return ResponseEntity.status(failure.status()).body(response);
+    ResponseEntity<Map<String, Object>> authorizationDenied(AgentBusinessAuthorizationException failure) {
+        return Refusals.body(403, "AGENT_BUSINESS_AUTHORIZATION_DENIED", failure.getMessage());
     }
 }

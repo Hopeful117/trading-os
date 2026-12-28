@@ -1,21 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { tradeFlowErrorMessage, tradePreparationFailure } from './trade-flow-error';
+import { errorMessage } from './service-refusal';
+import { tradePreparationFailure } from './trade-flow-error';
 
-describe('tradeFlowErrorMessage', () => {
-  it('maps a version conflict without exposing backend details', () => {
-    const error = new HttpErrorResponse({
-      status: 409,
-      error: { code: 'VERSION_CONFLICT', message: 'internal detail' },
-    });
-
-    expect(tradeFlowErrorMessage(error, 'fallback')).toBe(
-      'Ce plan a changé. Rechargez-le avant de recommencer.',
-    );
-    expect(tradeFlowErrorMessage(error, 'fallback')).not.toContain('internal detail');
-  });
-
+describe('errorMessage', () => {
   it('does not present every conflict as a changed plan', () => {
-    const message = tradeFlowErrorMessage(new HttpErrorResponse({ status: 409 }), 'fallback');
+    const message = errorMessage(new HttpErrorResponse({ status: 409 }), 'fallback');
 
     expect(message).toContain('sans raison précise');
     expect(message).not.toContain('Ce plan a changé');
@@ -27,24 +16,22 @@ describe('tradeFlowErrorMessage', () => {
       error: { code: 'MARKET_CLOSED', detail: 'Le marché est fermé.', nextStep: 'RETRY_LATER' },
     });
 
-    expect(tradeFlowErrorMessage(error, 'fallback')).toBe('Le marché est fermé.');
+    expect(errorMessage(error, 'fallback')).toBe('Le marché est fermé.');
   });
 
   it('uses the safe fallback for an unknown client error', () => {
     const error = new HttpErrorResponse({ status: 400 });
 
-    expect(tradeFlowErrorMessage(error, 'Safe fallback')).toBe('Safe fallback');
+    expect(errorMessage(error, 'Safe fallback')).toBe('Safe fallback');
   });
 
-  it('maps a risk preflight rejection without exposing backend details', () => {
+  it('never shows a technical message', () => {
     const error = new HttpErrorResponse({
       status: 422,
       error: { code: 'RISK_PREFLIGHT_REJECTED', message: 'MAX_EXPOSURE: internal detail' },
     });
 
-    expect(tradeFlowErrorMessage(error, 'fallback')).toBe(
-      'Ce trade dépasse les limites de risque actuelles. Consultez les règles bloquantes.',
-    );
+    expect(errorMessage(error, 'fallback')).not.toContain('internal detail');
   });
 
   it('preserves structured risk preflight details for the preparation view', () => {
@@ -71,7 +58,7 @@ describe('tradeFlowErrorMessage', () => {
   it.each([500, 503, 0])('maps service failure status %s to an actionable message', (status) => {
     const error = new HttpErrorResponse({ status });
 
-    expect(tradeFlowErrorMessage(error, 'fallback')).toBe(
+    expect(errorMessage(error, 'fallback')).toBe(
       'Les services de trading sont temporairement indisponibles. Réessayez plus tard.',
     );
   });

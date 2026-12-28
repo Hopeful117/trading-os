@@ -7,6 +7,8 @@ public record PositionCloseResponse(
     String status,
     String externalOrderId,
     String failureReason,
+    /** The reason in French; {@code failureReason} keeps the code. */
+    String failureDetail,
     String resolvedMutationScope,
     String reconciliationResult,
     BigDecimal remainingQuantity

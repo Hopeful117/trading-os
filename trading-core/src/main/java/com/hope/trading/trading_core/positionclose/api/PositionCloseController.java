@@ -1,6 +1,7 @@
 package com.hope.trading.trading_core.positionclose.api;
 
-import com.hope.trading.trading_core.api.NextStep;
+import com.hope.trading.trading_core.execution.api.BrokerRejectionText;
+import com.hope.trading.trading_core.api.Refusals;
 import com.hope.trading.trading_core.positionclose.application.service.PositionCloseConflictException;
 import com.hope.trading.trading_core.positionclose.api.dto.PositionCloseRequest;
 import com.hope.trading.trading_core.positionclose.api.dto.PositionCloseResponse;
@@ -78,6 +79,8 @@ public class PositionCloseController {
                     status.toString(),
                     externalOrderId != null ? externalOrderId.toString() : null,
                     failureReason != null ? failureReason.toString() : null,
+                    "REJECTED".equals(status.toString()) && failureReason != null
+                            ? BrokerRejectionText.sentence(failureReason.toString()) : null,
                     resolvedMutationScope != null ? resolvedMutationScope.toString() : null,
                     reconciliationResult != null ? reconciliationResult.toString() : null,
                     (java.math.BigDecimal) remainingQuantity
@@ -88,7 +91,7 @@ public class PositionCloseController {
     }
 
     @ExceptionHandler(PaperExitService.PaperExitException.class)
-    public ResponseEntity<Map<String, String>> paperExitFailure(PaperExitService.PaperExitException exception) {
+    public ResponseEntity<Map<String, Object>> paperExitFailure(PaperExitService.PaperExitException exception) {
         String code = exception.getMessage();
         HttpStatus status = switch (code) {
             case "POSITION_NOT_FOUND" -> HttpStatus.NOT_FOUND;
@@ -97,34 +100,22 @@ public class PositionCloseController {
                     "IDEMPOTENCY_KEY_CONFLICT" -> HttpStatus.CONFLICT;
             default -> HttpStatus.UNPROCESSABLE_ENTITY;
         };
-        return refused(status, code, NextStep.ACT_FIRST, switch (code) {
-            case "POSITION_NOT_FOUND" -> "Cette position est introuvable sur ce compte.";
-            case "POSITION_NOT_OWNED", "BROKER_ACCOUNT_FORBIDDEN" -> "Ce compte n’est pas accessible.";
-            case "POSITION_ALREADY_CLOSED" -> "Cette position est déjà fermée.";
-            case "EXECUTION_MODE_MISMATCH" -> "Ce compte n’est pas un compte de simulation.";
-            case "CANONICAL_RELATION_MISSING" -> "Ce compte n’est relié à aucun compte broker.";
-            case "IDEMPOTENCY_KEY_CONFLICT" -> "Cette demande a déjà servi pour une autre fermeture.";
-            default -> "La fermeture a été refusée.";
-        });
+        return refused(status, code);
     }
 
     @ExceptionHandler(PositionCloseConflictException.class)
-    public ResponseEntity<Map<String, String>> closeInProgress(PositionCloseConflictException exception) {
-        return refused(HttpStatus.CONFLICT, "POSITION_CLOSE_IN_PROGRESS", NextStep.CHECK_OUTCOME,
-                "Une fermeture de cette position est déjà enregistrée. Vérifiez son résultat avant de recommencer.");
+    public ResponseEntity<Map<String, Object>> closeInProgress(PositionCloseConflictException exception) {
+        return refused(HttpStatus.CONFLICT, "POSITION_CLOSE_IN_PROGRESS");
     }
 
     /** {@code message} keeps the code for current clients; {@code detail} is the sentence (ADR-108). */
-    private static ResponseEntity<Map<String, String>> refused(HttpStatus status, String code, NextStep nextStep,
-                                                               String detail) {
-        return ResponseEntity.status(status).body(Map.of(
-                "code", code, "message", code, "detail", detail, "nextStep", nextStep.name()));
+    private static ResponseEntity<Map<String, Object>> refused(HttpStatus status, String code) {
+        return Refusals.body(status.value(), code, code);
     }
 
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
-    public ResponseEntity<Map<String, String>> concurrentPaperExit(
+    public ResponseEntity<Map<String, Object>> concurrentPaperExit(
             ObjectOptimisticLockingFailureException exception) {
-        return refused(HttpStatus.CONFLICT, "POSITION_CLOSE_CONFLICT", NextStep.CHECK_OUTCOME,
-                "Une autre action a modifié cette position en même temps. Vérifiez la position avant de recommencer.");
+        return refused(HttpStatus.CONFLICT, "POSITION_CLOSE_CONFLICT");
     }
 }

@@ -122,12 +122,13 @@ class ExecutionDtoTest {
         ExecutionIntent intent = createIntent(now);
         ExecutionAttempt attempt = ExecutionAttempt.rehydrate(
                 ExecutionAttemptId.newId(), intent.id(), 1,
-                AttemptStatus.FAILED, null, "REJECTED",
+                AttemptStatus.FAILED, null, "CTRADER_REFUSED_NOT_ENOUGH_MONEY",
                 now, now, now, 0, null);
 
         ExecutionDto dto = ExecutionDto.from(intent, Optional.empty(), Optional.of(attempt));
 
-        assertThat(dto.failureReason()).isEqualTo("Order rejected by broker");
+        assertThat(dto.failureReason()).isEqualTo("La marge disponible du compte ne suffit pas pour cet ordre.");
+        assertThat(dto.failureCode()).isEqualTo("CTRADER_REFUSED_NOT_ENOUGH_MONEY");
     }
 
     @Test
@@ -141,7 +142,7 @@ class ExecutionDtoTest {
 
         ExecutionDto dto = ExecutionDto.from(intent, Optional.empty(), Optional.of(attempt));
 
-        assertThat(dto.failureReason()).isEqualTo("Submission timed out");
+        assertThat(dto.failureReason()).contains("inconnu");
     }
 
     @Test
@@ -155,7 +156,7 @@ class ExecutionDtoTest {
 
         ExecutionDto dto = ExecutionDto.from(intent, Optional.empty(), Optional.of(attempt));
 
-        assertThat(dto.failureReason()).isEqualTo("Submission outcome uncertain");
+        assertThat(dto.failureReason()).contains("inconnu");
     }
 
     @Test
@@ -184,7 +185,7 @@ class ExecutionDtoTest {
                 now, now, expires, 5,
                 "ext-1", "ACKNOWLEDGED",
                 new BigDecimal("1.0"), new BigDecimal("50000"), new BigDecimal("10"),
-                now, null
+                now, null, null
         );
 
         assertThat(dto.id()).isEqualTo(id);

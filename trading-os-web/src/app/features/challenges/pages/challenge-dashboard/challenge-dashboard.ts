@@ -24,10 +24,10 @@ import {
   ChallengeProgress,
   ChallengeStatus,
   challengeErrorCode,
-  challengeErrorMessage,
 } from '../../../../core/models/challenge.model';
 import { AccountService } from '../../../../core/services/account.service';
 import { ChallengeService } from '../../../../core/services/challenge.service';
+import { errorMessage } from '../../../../core/utils/service-refusal';
 
 const PROGRESS_POLL_INTERVAL_MS = 5_000;
 
@@ -152,7 +152,7 @@ export class ChallengeDashboard {
                   ? { kind: 'none' }
                   : {
                       kind: 'error',
-                      message: challengeErrorMessage(
+                      message: errorMessage(
                         error,
                         'La progression Challenge est temporairement indisponible.',
                       ),
@@ -189,7 +189,7 @@ export class ChallengeDashboard {
               of<StartState>({
                 kind: 'error',
                 accountId,
-                message: challengeErrorMessage(error, 'Le Challenge n’a pas pu démarrer.'),
+                message: errorMessage(error, 'Le Challenge n’a pas pu démarrer.'),
               }),
             ),
           ),

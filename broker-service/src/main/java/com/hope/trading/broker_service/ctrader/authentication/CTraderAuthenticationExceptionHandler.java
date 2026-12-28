@@ -1,5 +1,6 @@
 package com.hope.trading.broker_service.ctrader.authentication;
 
+import com.hope.trading.broker_service.api.Refusals;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -22,7 +23,9 @@ public class CTraderAuthenticationExceptionHandler {
         body.put("message", exception.getMessage());
         CTraderAuthenticationException.ProviderDiagnostic diagnostic = exception.diagnostic();
         if (exception instanceof CTraderAuthorizationRequiredException || refusesAuthorization(diagnostic)) {
-            body.put("code", AUTHORIZATION_REQUIRED);
+            refusal(body, AUTHORIZATION_REQUIRED);
+        } else {
+            refusal(body, "CTRADER_REQUEST_REFUSED");
         }
         if (diagnostic != null) {
             put(body, "stage", diagnostic.stage());
@@ -36,6 +39,12 @@ public class CTraderAuthenticationExceptionHandler {
             put(body, "correlationId", diagnostic.correlationId());
         }
         return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    }
+
+    private void refusal(Map<String, String> body, String code) {
+        body.put("code", code);
+        body.put("detail", Refusals.sentence(code));
+        body.put("nextStep", Refusals.nextStep(code, HttpStatus.CONFLICT.value()).name());
     }
 
     private boolean refusesAuthorization(CTraderAuthenticationException.ProviderDiagnostic diagnostic) {
@@ -64,13 +73,11 @@ public class CTraderAuthenticationExceptionHandler {
     @ExceptionHandler(CTraderSnapshotDeferredException.class)
     public ResponseEntity<Map<String, String>> handleSnapshotDeferred(
             CTraderSnapshotDeferredException exception) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(Map.of("code", "BROKER_SNAPSHOT_DEFERRED", "message", exception.getMessage()));
+        return Refusals.body(HttpStatus.CONFLICT.value(), "BROKER_SNAPSHOT_DEFERRED", exception.getMessage());
     }
 
     @ExceptionHandler(CTraderAutomaticBudgetException.class)
     public ResponseEntity<Map<String, String>> handleAutomaticBudget(CTraderAutomaticBudgetException exception) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(Map.of("code", "BROKER_AUTOMATIC_LIMIT_REACHED", "message", exception.getMessage()));
+        return Refusals.body(HttpStatus.CONFLICT.value(), "BROKER_AUTOMATIC_LIMIT_REACHED", exception.getMessage());
     }
 }

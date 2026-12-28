@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.controller;
 
+import com.hope.trading.trading_core.api.Refusals;
 import com.hope.trading.trading_core.api.NextStep;
 import com.hope.trading.trading_core.broker.apiClient.BrokerAccountSnapshotV2Client;
 import com.hope.trading.trading_core.broker.apiClient.BrokerApiClient;
@@ -228,17 +229,14 @@ public class PositionController {
     }
 
     @ExceptionHandler(PositionDataIntegrityException.class)
-    public ResponseEntity<String> handlePositionDataIntegrity(PositionDataIntegrityException exception) {
+    public ResponseEntity<ProblemDetail> handlePositionDataIntegrity(PositionDataIntegrityException exception) {
         log.error("Position data integrity failure: {}", exception.getMessage());
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body("Position data integrity failure");
+        return Refusals.problem(HttpStatus.INTERNAL_SERVER_ERROR, "POSITION_DATA_INVALID");
     }
 
     @ExceptionHandler(AccountNotLinkedException.class)
     public ResponseEntity<ProblemDetail> handleAccountNotLinked(AccountNotLinkedException exception) {
-        return refused(HttpStatus.CONFLICT, "ACCOUNT_NOT_LINKED", NextStep.ACT_FIRST,
-                "Ce compte n’est relié à aucun compte broker. Trading OS ne peut pas lire ses positions, "
-                        + "et attendre n’y changera rien.");
+        return Refusals.problem(HttpStatus.CONFLICT, "ACCOUNT_NOT_LINKED");
     }
 
     @ExceptionHandler(EmptyPositionSnapshotTooOldException.class)
@@ -262,7 +260,7 @@ public class PositionController {
     }
 
     @ExceptionHandler(PositionDataUnavailableException.class)
-    public ResponseEntity<String> handlePositionDataUnavailable(PositionDataUnavailableException exception) {
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(exception.getMessage());
+    public ResponseEntity<ProblemDetail> handlePositionDataUnavailable(PositionDataUnavailableException exception) {
+        return Refusals.problem(HttpStatus.SERVICE_UNAVAILABLE, "POSITIONS_UNAVAILABLE");
     }
 }

@@ -8,7 +8,7 @@ public record MiServicePrincipal(String serviceName, String audience, UUID deleg
     public UUID requireDelegatedActor() {
         if (delegatedActor == null) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "A delegated actor is required");
+                    "DELEGATED_ACTOR_REQUIRED");
         }
         return delegatedActor;
     }
@@ -17,7 +17,7 @@ public record MiServicePrincipal(String serviceName, String audience, UUID deleg
         UUID actor = requireDelegatedActor();
         if (compatibilityActor == null || !actor.equals(compatibilityActor)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Delegated actor does not match request actor");
+                    "DELEGATED_ACTOR_MISMATCH");
         }
         return actor;
     }

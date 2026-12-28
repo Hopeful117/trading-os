@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import {
@@ -159,7 +160,17 @@ describe('AccountRiskPolicy', () => {
   it('explains a refusal and reads the policy again', async () => {
     await openAndFill();
     service.changeAccountRiskPolicy.mockReturnValue(
-      throwError(() => ({ error: { code: 'RISK_POLICY_SET_BY_CHALLENGE' } })),
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 409,
+            error: {
+              code: 'RISK_POLICY_SET_BY_CHALLENGE',
+              detail: 'Un challenge en cours fixe déjà ces limites.',
+              nextStep: 'ACT_FIRST',
+            },
+          }),
+      ),
     );
     find('confirm-risk-policy-button')!.click();
     await settle();

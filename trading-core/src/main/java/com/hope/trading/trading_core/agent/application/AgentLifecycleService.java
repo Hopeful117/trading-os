@@ -79,7 +79,7 @@ public class AgentLifecycleService {
     public AgentCredentialResponse issueCredential(UUID ownerUserId, UUID agentId, String correlationId) {
         AgentIdentity agent = requireOwnedForUpdate(ownerUserId, agentId);
         if (agent.status() != AgentStatus.ACTIVE) {
-            throw new AgentLifecycleException("Only an active agent can issue a credential");
+            throw new AgentLifecycleException("AGENT_NOT_ACTIVE", "Only an active agent can issue a credential");
         }
         Instant now = clock.instant();
         credentials.revokeActiveByAgentId(agent.id());
@@ -134,7 +134,7 @@ public class AgentLifecycleService {
                 ? UUID.randomUUID().toString()
                 : correlationId.strip();
         if (effectiveCorrelationId.length() > 128) {
-            throw new AgentLifecycleException("Correlation ID is too long");
+            throw new AgentLifecycleException("INVALID_CORRELATION_ID", "Correlation ID is too long");
         }
         auditEvents.save(AgentAuditEventEntity.of(agent.id(), agent.ownerUserId(),
                 credential == null ? null : credential.id(), operation, outcome, reasonCode,

@@ -45,11 +45,8 @@ import { MarketDataStreamService } from '../../../core/services/market-data-stre
 import { MarketStreamRequest } from '../../../core/models/market-stream-request';
 import { MarketStreamType } from '../../../core/models/market-stream-type';
 import { MarketChartComponent } from '../../markets/market-chart-component/market-chart-component';
-import {
-  accountRefreshErrorMessage,
-  tradeFlowErrorMessage,
-} from '../../../core/utils/trade-flow-error';
-import { mayHaveBeenSent, serviceRefusal } from '../../../core/utils/service-refusal';
+import { accountRefreshErrorMessage } from '../../../core/utils/trade-flow-error';
+import { errorMessage, mayHaveBeenSent, serviceRefusal } from '../../../core/utils/service-refusal';
 import {
   calculateMarketSpread,
   formatMarketPrice,
@@ -249,7 +246,7 @@ export class PlanPage implements OnDestroy {
               catchError((error: unknown) =>
                 of<PlanView>({
                   status: 'error',
-                  message: tradeFlowErrorMessage(error, 'Le plan n’a pas pu être chargé.'),
+                  message: errorMessage(error, 'Le plan n’a pas pu être chargé.'),
                   retryable: true,
                 }),
               ),
@@ -267,7 +264,7 @@ export class PlanPage implements OnDestroy {
           catchError((error: unknown) =>
             of<PlanView>({
               status: 'error',
-              message: tradeFlowErrorMessage(error, 'La décision n’a pas pu être confirmée.'),
+              message: errorMessage(error, 'La décision n’a pas pu être confirmée.'),
               retryable: true,
               plan,
               retryAction: 'ACCEPT',
@@ -286,7 +283,7 @@ export class PlanPage implements OnDestroy {
           catchError((error: unknown) =>
             of<PlanView>({
               status: 'error',
-              message: tradeFlowErrorMessage(error, 'La décision n’a pas pu être confirmée.'),
+              message: errorMessage(error, 'La décision n’a pas pu être confirmée.'),
               retryable: true,
               plan,
               retryAction: 'REJECT',
@@ -324,7 +321,7 @@ export class PlanPage implements OnDestroy {
                   catchError((error: unknown) =>
                     of<PlanView>({
                       status: 'error',
-                      message: tradeFlowErrorMessage(
+                      message: errorMessage(
                         error,
                         'Le plan est accepté, mais son risque n’a pas pu être évalué.',
                       ),
@@ -340,7 +337,7 @@ export class PlanPage implements OnDestroy {
           catchError((error: unknown) =>
             of<PlanView>({
               status: 'error',
-              message: tradeFlowErrorMessage(error, 'La décision n’a pas pu être confirmée.'),
+              message: errorMessage(error, 'La décision n’a pas pu être confirmée.'),
               retryable: true,
               plan,
               retryAction: 'ACCEPT_AND_EVALUATE_RISK',
@@ -376,10 +373,7 @@ export class PlanPage implements OnDestroy {
               catchError((error: unknown) =>
                 of<PlanView>({
                   status: 'error',
-                  message: tradeFlowErrorMessage(
-                    error,
-                    'L’évaluation du risque n’a pas pu être terminée.',
-                  ),
+                  message: errorMessage(error, 'L’évaluation du risque n’a pas pu être terminée.'),
                   retryable: true,
                   plan,
                   retryAction: 'RISK',
@@ -467,10 +461,7 @@ export class PlanPage implements OnDestroy {
           catchError((error: unknown) =>
             of<PlanView>({
               status: 'error',
-              message: tradeFlowErrorMessage(
-                error,
-                'Le statut chez le broker n’a pas pu être vérifié.',
-              ),
+              message: errorMessage(error, 'Le statut chez le broker n’a pas pu être vérifié.'),
               retryable: true,
               plan,
               retryAction: 'RECONCILE',
@@ -733,7 +724,7 @@ export class PlanPage implements OnDestroy {
     return {
       status: 'error',
       title: ORDER_NOT_SENT,
-      message: tradeFlowErrorMessage(error, 'L’exécution n’a pas pu être préparée.'),
+      message: errorMessage(error, 'L’exécution n’a pas pu être préparée.'),
       retryable: true,
       plan,
       // Another attempt only helps when the service did not answer.
@@ -762,7 +753,7 @@ export class PlanPage implements OnDestroy {
     return {
       status: 'error',
       title: ORDER_NOT_SENT,
-      message: tradeFlowErrorMessage(error, 'L’ordre a été refusé avant son envoi.'),
+      message: errorMessage(error, 'L’ordre a été refusé avant son envoi.'),
       retryable: true,
       plan,
       ...(serviceRefusal(error)?.nextStep === 'RETRY_LATER'

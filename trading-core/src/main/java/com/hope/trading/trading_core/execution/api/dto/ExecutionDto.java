@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.execution.api.dto;
 
+import com.hope.trading.trading_core.execution.api.BrokerRejectionText;
 import com.hope.trading.trading_core.execution.domain.aggregate.*;
 import com.hope.trading.trading_core.execution.domain.valueobject.*;
 import java.math.BigDecimal;
@@ -13,14 +14,14 @@ public record ExecutionDto(
         Instant createdAt,Instant updatedAt,Instant expiresAt,long version,
         String brokerExternalOrderId,String brokerOrderStatus,
         BigDecimal filledQuantity,BigDecimal averageFillPrice,BigDecimal totalFees,Instant lastFilledAt,
-        String failureReason
+        String failureReason,String failureCode
 ) {
     public static ExecutionDto from(ExecutionIntent value){
         return new ExecutionDto(value.id().value(),value.tradePlan() == null ? null : value.tradePlan().tradePlanId(),
                 value.tradePlan() == null ? 0 : value.tradePlan().version(),value.riskApproval() == null ? null : value.riskApproval().evaluationId(),
                 value.idempotencyKey().value(),value.brokerAccountId(),value.status(),
                 value.createdAt(),value.updatedAt(),value.expiresAt(),value.version(),
-                null,null,null,null,null,null,null);
+                null,null,null,null,null,null,null,null);
     }
     public static ExecutionDto from(ExecutionIntent intent,
             Optional<BrokerOrder> brokerOrder,Optional<ExecutionAttempt> latestAttempt){
@@ -43,21 +44,13 @@ public record ExecutionDto(
                 lastFilledAt=order.fills().stream().map(BrokerOrder.Fill::executedAt).max(Comparator.naturalOrder()).orElse(null);
             }
         }
-        String failReason=latestAttempt.map(a->mapFailureReason(a.resultCode(),intent.status())).orElse(null);
+        String resultCode=latestAttempt.map(ExecutionAttempt::resultCode).orElse(null);
+        String failReason=BrokerRejectionText.ofAttempt(resultCode);
         return new ExecutionDto(intent.id().value(),intent.tradePlan() == null ? null : intent.tradePlan().tradePlanId(),
                 intent.tradePlan() == null ? 0 : intent.tradePlan().version(),intent.riskApproval() == null ? null : intent.riskApproval().evaluationId(),
                 intent.idempotencyKey().value(),intent.brokerAccountId(),intent.status(),
                 intent.createdAt(),intent.updatedAt(),intent.expiresAt(),intent.version(),
-                extId,brokerStatus,filledQty,avgPrice,fees,lastFilledAt,failReason);
-    }
-    private static String mapFailureReason(String resultCode,ExecutionStatus status){
-        if(resultCode==null)return null;
-        return switch(resultCode){
-            case "ACKNOWLEDGED"->null;
-            case "REJECTED"->"Order rejected by broker";
-            case "TIMEOUT"->"Submission timed out";
-            case "OUTCOME_UNKNOWN"->"Submission outcome uncertain";
-            default->"Execution failed";
-        };
+                extId,brokerStatus,filledQty,avgPrice,fees,lastFilledAt,failReason,
+                failReason==null?null:resultCode);
     }
 }
