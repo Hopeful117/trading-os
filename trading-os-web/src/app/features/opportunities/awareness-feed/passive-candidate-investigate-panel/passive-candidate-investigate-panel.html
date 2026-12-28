@@ -27,6 +27,11 @@
             <option [value]="account.accountId">{{ account.name }}</option>
           }
         </select>
+        @if (accountsFailed()) {
+          <p class="investigate-panel__hint" role="alert" data-testid="accounts-unavailable">
+            Vos comptes n’ont pas pu être lus. Rechargez la page.
+          </p>
+        }
 
         <div class="investigate-panel__candidate-info">
           <span class="investigate-panel__meta">Market: {{ candidate().marketId }}</span>

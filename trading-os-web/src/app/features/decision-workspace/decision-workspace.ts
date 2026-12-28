@@ -59,6 +59,7 @@ import {
 } from './workspace-context/workspace-context-strip';
 import { DisclosureSection } from '../../shared/workstation/disclosure-section/disclosure-section';
 import { ScanPanel } from '../opportunities/scan-panel/scan-panel';
+import { errorMessage } from '../../core/utils/service-refusal';
 
 export type DecisionWorkspaceContextView =
   | { status: 'select-account' }
@@ -167,6 +168,8 @@ export class DecisionWorkspace {
   opportunityPreparing = false;
   opportunityPreparationError = false;
   opportunityNoTradeError = false;
+  /** The reason of the last refused action on the opportunity. */
+  opportunityActionMessage = '';
   opportunityError = false;
   private opportunityRequestKey: string | null = null;
   opportunityRequestInFlight = false;
@@ -685,8 +688,12 @@ export class DecisionWorkspace {
             created.tradePlanVersion,
           ]);
         },
-        error: () => {
+        error: (error: unknown) => {
           if (this.opportunityPreparationKey === preparationKey) {
+            this.opportunityActionMessage = errorMessage(
+              error,
+              'Le plan n’a pas pu être préparé. Réessayez plus tard.',
+            );
             this.opportunityPreparing = false;
             this.opportunityPreparationError = true;
           }
@@ -705,6 +712,8 @@ export class DecisionWorkspace {
       this.opportunity.marketThesis === null ||
       this.opportunity.marketThesis === undefined
     ) {
+      this.opportunityActionMessage =
+        'Cette opportunité est incomplète. La décision de ne pas trader n’est pas enregistrée.';
       this.opportunityNoTradeError = true;
       return;
     }
@@ -721,7 +730,13 @@ export class DecisionWorkspace {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => (this.opportunityDecision = 'NO_TRADE'),
-        error: () => (this.opportunityNoTradeError = true),
+        error: (error: unknown) => {
+          this.opportunityActionMessage = `${errorMessage(
+            error,
+            'La demande n’a pas abouti.',
+          )} La décision de ne pas trader n’est pas enregistrée.`;
+          this.opportunityNoTradeError = true;
+        },
       });
   }
 

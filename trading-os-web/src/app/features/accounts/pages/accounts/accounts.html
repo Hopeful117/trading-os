@@ -1,5 +1,5 @@
 @let state = (accountState | async)!;
-@let synchronizationByAccount = synchronizations | async;
+@let synchronizationState = synchronizations | async;
 @let firstAccount = !state.loading && !state.error && state.panels.length === 0;
 
 <div class="accounts-page">
@@ -54,10 +54,16 @@
     <p data-testid="no-account">Aucun compte broker connecté.</p>
   }
 
+  @if (synchronizationState?.unavailable) {
+    <p class="message error" data-testid="synchronizations-unavailable" role="status">
+      L’état de la synchronisation automatique n’a pas pu être lu.
+    </p>
+  }
+
   @for (panel of state.panels; track panel.id) {
     @let broker = panel.broker;
     @let account = panel.account;
-    @let synchronization = synchronizationByAccount?.[panel.id];
+    @let synchronization = synchronizationState?.byAccount?.[panel.id];
     @let reconnect = !!broker && needsReconnection(broker, synchronization);
     <article class="panel" data-testid="account-panel">
       <header class="panel-header">
@@ -241,7 +247,7 @@
           @if (broker && readOnlyStatusAccountId() === broker.id) {
             @if (readOnlyStatusError()) {
               <p class="message error" data-testid="read-only-status-error" role="alert">
-                Le compte n’a pas pu être lu.
+                {{ readOnlyStatusError() }}
               </p>
             } @else if (readOnlyStatus(); as readOnly) {
               <p class="message" data-testid="read-only-status-result" role="status">
@@ -258,7 +264,7 @@
                 data-testid="ctrader-instrument-validation-error"
                 role="alert"
               >
-                Le contrat EURUSD n’a pas pu être récupéré.
+                {{ instrumentValidationError() }}
               </p>
             } @else if (instrumentValidation(); as validation) {
               <p class="message" data-testid="ctrader-instrument-validation-result" role="status">

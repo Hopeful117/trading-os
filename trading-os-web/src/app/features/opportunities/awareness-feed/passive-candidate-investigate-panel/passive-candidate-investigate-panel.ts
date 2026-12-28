@@ -26,6 +26,7 @@ import {
 import { PassiveAwarenessItem } from '../../../../core/models/passive-awareness.model';
 import { AccountService } from '../../../../core/services/account.service';
 import { ActiveScanService } from '../../../../core/services/active-scan.service';
+import { errorMessage } from '../../../../core/utils/service-refusal';
 
 type InvestigationView =
   | { status: 'idle' }
@@ -56,7 +57,13 @@ export class PassiveCandidateInvestigatePanel implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly pollIntervalMs = inject(PASSIVE_SCAN_POLL_INTERVAL_MS);
 
-  readonly accounts$ = this.accountService.getAccounts().pipe(catchError(() => of<Account[]>([])));
+  readonly accountsFailed = signal(false);
+  readonly accounts$ = this.accountService.getAccounts().pipe(
+    catchError(() => {
+      this.accountsFailed.set(true);
+      return of<Account[]>([]);
+    }),
+  );
 
   selectedAccountId = signal('');
   investigationView = signal<InvestigationView>({ status: 'idle' });
@@ -106,7 +113,7 @@ export class PassiveCandidateInvestigatePanel implements OnInit {
           this.investigationView.set({
             status: 'error',
             code,
-            message: this.errorMessage(code),
+            message: errorMessage(err, 'La recherche n’a pas pu être faite.'),
           });
           return of(null);
         }),
@@ -149,17 +156,5 @@ export class PassiveCandidateInvestigatePanel implements OnInit {
     this.storedIdempotencyKey = null;
     this.investigationView.set({ status: 'idle' });
     this.closed.emit();
-  }
-
-  private errorMessage(code: string): string {
-    const messages: Record<string, string> = {
-      PASSIVE_CANDIDATE_NOT_CURRENT: 'This candidate is no longer current.',
-      PASSIVE_CANDIDATE_SUPERSEDED: 'This candidate has been superseded by a newer version.',
-      PASSIVE_CANDIDATE_NOT_FOUND: 'This candidate could not be found.',
-      PASSIVE_CANDIDATE_IDENTITY_UNAVAILABLE: 'Market data is temporarily unavailable.',
-      PASSIVE_CANDIDATE_MARKET_MISMATCH: 'Market scope mismatch — please try again.',
-      PASSIVE_CANDIDATE_INVALID_ORIGIN: 'Invalid candidate origin.',
-    };
-    return messages[code] ?? 'An error occurred. Please try again.';
   }
 }

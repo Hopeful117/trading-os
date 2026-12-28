@@ -185,14 +185,14 @@ export class ApprovalPage {
       id
         ? this.service.getApproval(id).pipe(
             map((value) => ({ value, error: null })),
-            catchError(() =>
+            catchError((error: unknown) =>
               of({
                 value: null,
-                error: 'The challenge is missing, expired, or no longer belongs to your account.',
+                error: errorMessage(error, 'Cette demande de confirmation n’a pas pu être lue.'),
               }),
             ),
           )
-        : of({ value: null, error: 'Missing approval challenge.' }),
+        : of({ value: null, error: 'La demande de confirmation manque dans l’adresse.' }),
     ),
   );
 

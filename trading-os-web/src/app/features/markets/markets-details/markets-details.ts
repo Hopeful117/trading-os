@@ -1,10 +1,11 @@
 import { AsyncPipe, DatePipe } from '@angular/common';
-import { Component, DestroyRef, inject } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   BehaviorSubject,
   catchError,
   combineLatest,
+  EMPTY,
   distinctUntilChanged,
   filter,
   map,
@@ -30,6 +31,7 @@ import {
   formatMarketPrice,
   marketPricePrecision,
 } from '../../../core/utils/market-price';
+import { errorMessage } from '../../../core/utils/service-refusal';
 
 @Component({
   selector: 'app-market-details',
@@ -92,8 +94,18 @@ export class MarketDetail {
     }),
   );
 
+  readonly marketError = signal<string | null>(null);
+
   readonly market$ = this.marketId$.pipe(
-    switchMap((marketId) => this.marketService.findById(marketId)),
+    switchMap((marketId) => {
+      this.marketError.set(null);
+      return this.marketService.findById(marketId).pipe(
+        catchError((error: unknown) => {
+          this.marketError.set(errorMessage(error, 'Ce marché n’a pas pu être lu.'));
+          return EMPTY;
+        }),
+      );
+    }),
     shareReplay({
       bufferSize: 1,
       refCount: true,
@@ -111,6 +123,12 @@ export class MarketDetail {
   private readonly chartResetSubject = new BehaviorSubject<number>(0);
 
   readonly chartReset$ = this.chartResetSubject.asObservable();
+
+  readonly tickerFailed = signal(false);
+  readonly chartFailed = signal(false);
+  readonly historyFailed = signal(false);
+  readonly orderBookFailed = signal(false);
+  readonly recentTradesFailed = signal(false);
 
   readonly ticker$ = this.market$.pipe(
     switchMap((market) => {
@@ -136,7 +154,10 @@ export class MarketDetail {
           };
         }),
         switchMap(() => this.marketDataStreamService.streamTicker(market.symbol, market.marketId)),
-        catchError(() => of(null)),
+        catchError(() => {
+          this.tickerFailed.set(true);
+          return of(null);
+        }),
       );
     }),
     shareReplay({
@@ -208,9 +229,15 @@ export class MarketDetail {
     this.selectedOrderBookDepthSubject.next(depth);
   }
   readonly ohlcHistory$ = combineLatest([this.market$, this.selectedTimeframe$]).pipe(
-    switchMap(([market, timeframe]) =>
-      this.marketService.findOhlcHistory(market.marketId, timeframe.interval, 200),
-    ),
+    switchMap(([market, timeframe]) => {
+      this.historyFailed.set(false);
+      return this.marketService.findOhlcHistory(market.marketId, timeframe.interval, 200).pipe(
+        catchError(() => {
+          this.historyFailed.set(true);
+          return of([]);
+        }),
+      );
+    }),
     shareReplay({
       bufferSize: 1,
       refCount: true,
@@ -275,7 +302,10 @@ export class MarketDetail {
         ),
       );
     }),
-    catchError(() => of(null)),
+    catchError(() => {
+      this.chartFailed.set(true);
+      return of(null);
+    }),
 
     shareReplay({
       bufferSize: 1,
@@ -289,6 +319,7 @@ export class MarketDetail {
         return of(null);
       }
 
+      this.orderBookFailed.set(false);
       const nextRequest: MarketStreamRequest = {
         type: MarketStreamType.ORDER_BOOK,
         parameters: {
@@ -323,6 +354,10 @@ export class MarketDetail {
         switchMap(() =>
           this.marketDataStreamService.streamOrderBook(market.marketId, market.symbol, depth),
         ),
+        catchError(() => {
+          this.orderBookFailed.set(true);
+          return of(null);
+        }),
       );
     }),
     shareReplay({
@@ -363,6 +398,10 @@ export class MarketDetail {
         switchMap(() =>
           this.marketDataStreamService.streamRecentTrades(market.marketId, market.symbol),
         ),
+        catchError(() => {
+          this.recentTradesFailed.set(true);
+          return of(null);
+        }),
       );
     }),
     shareReplay({

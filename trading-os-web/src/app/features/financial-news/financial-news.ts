@@ -19,6 +19,7 @@ import {
   FinancialNewsResponse,
 } from '../../core/models/financial-news.model';
 import { NewsService } from '../../core/services/news.service';
+import { refusalMessage } from '../../core/utils/service-refusal';
 
 type NewsWindow = '24h' | '48h' | '7d';
 
@@ -68,11 +69,13 @@ export class FinancialNews {
       this.newsService.findFinancialNews(this.toQuery(filters)).pipe(
         map((response) => this.toViewModel(response)),
         startWith({ kind: 'loading' } as FinancialNewsViewModel),
-        catchError(() =>
+        catchError((error: unknown) =>
           of<FinancialNewsViewModel>({
             kind: 'error',
-            message:
-              'Financial news could not be loaded. Check the Gateway connection and try again.',
+            message: refusalMessage(
+              error,
+              'Les actualités financières n’ont pas pu être chargées.',
+            ),
           }),
         ),
       ),

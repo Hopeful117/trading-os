@@ -25,6 +25,7 @@ import {
   StatusBadge,
   StatusBadgeTone,
 } from '../../../../shared/workstation/status-badge/status-badge';
+import { refusalMessage } from '../../../../core/utils/service-refusal';
 
 type PositionIntelligencePageView =
   | { status: 'loading' }
@@ -56,10 +57,13 @@ export class PositionIntelligence {
 
       return this.positionService.getPositionIntelligence(accountId, positionId).pipe(
         map((intelligence) => ({ status: 'ready' as const, intelligence })),
-        catchError(() =>
+        catchError((error: unknown) =>
           of<PositionIntelligencePageView>({
             status: 'error',
-            message: 'Les informations de position sont temporairement indisponibles.',
+            message: refusalMessage(
+              error,
+              'Les informations de position sont temporairement indisponibles.',
+            ),
           }),
         ),
         startWith<PositionIntelligencePageView>({ status: 'loading' }),

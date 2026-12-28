@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Accounts } from './accounts';
 import { AccountService } from '../../../../core/services/account.service';
@@ -216,7 +217,7 @@ describe('Accounts', () => {
 
     expect(component.readOnlyStatus()).toBeNull();
     expect(component.readOnlyStatusLoading()).toBe(false);
-    expect(component.readOnlyStatusError()).toBe(true);
+    expect(component.readOnlyStatusError()).toBe('Le compte n’a pas pu être lu.');
   });
 
   it('loads eligible risk profiles on init', () => {
@@ -609,6 +610,38 @@ describe('Accounts', () => {
     expect(feedback!.classList.contains('success')).toBe(true);
     expect(accountService.synchronize).toHaveBeenCalled();
     expect(accountService.getAccounts).toHaveBeenCalledTimes(2);
+  });
+
+  it('says when the automatic synchronization cannot be read', async () => {
+    accountService.automaticSynchronization.mockReturnValue(throwError(() => new Error('down')));
+    fixture = TestBed.createComponent(Accounts);
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="synchronizations-unavailable"]'),
+    ).not.toBeNull();
+  });
+
+  it('gives the reason of the service when a disconnection is refused', () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    brokerAccountService.disconnect.mockReturnValue(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 409,
+            error: {
+              code: 'ANY',
+              detail: 'Une position est encore ouverte.',
+              nextStep: 'ACT_FIRST',
+            },
+          }),
+      ),
+    );
+    component.disconnectBrokerAccount(brokerAccount('broker-1', 'CONNECTED'));
+
+    expect(component.disconnectFeedback()?.message).toBe('Une position est encore ouverte.');
   });
 
   it('shows visible error feedback on sync failure', async () => {

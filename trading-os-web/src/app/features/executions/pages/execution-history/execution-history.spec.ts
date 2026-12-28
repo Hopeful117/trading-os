@@ -153,7 +153,7 @@ describe('ExecutionHistory', () => {
 
     expect(executionService.getExecution).toHaveBeenCalledWith('execution-1');
     expect(tradePlanService.getPlan).not.toHaveBeenCalled();
-    expect(text()).toContain('Trade Plan continuity is unavailable');
+    expect(text()).toContain('Cette exécution n’a pas de plan');
   });
 
   it('keeps execution details when the referenced trade plan cannot be loaded', async () => {
@@ -162,7 +162,7 @@ describe('ExecutionHistory', () => {
     fixture.nativeElement.querySelector('[data-testid="load-details-button"]').click();
     fixture.detectChanges();
 
-    expect(text()).toContain('Trade Plan continuity is unavailable');
+    expect(text()).toContain('n’a pas pu être lu');
     expect(fixture.nativeElement.querySelector('[data-testid="trade-plan-link"]')).toBeNull();
   });
 

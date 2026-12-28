@@ -92,7 +92,7 @@ describe('ApprovalPage', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Missing approval challenge.');
+    expect(fixture.nativeElement.textContent).toContain('La demande de confirmation manque');
     fixture.componentInstance.decide('approve');
     expect(service.decideApproval).not.toHaveBeenCalled();
   });

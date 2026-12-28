@@ -171,7 +171,11 @@
                     </div>
                   } @else {
                     <p class="detail-state">
-                      Trade Plan continuity is unavailable for this execution.
+                      {{
+                        fullExecution.tradePlanId && fullExecution.tradePlanVersion >= 1
+                          ? 'Le plan de cette exécution n’a pas pu être lu.'
+                          : 'Cette exécution n’a pas de plan enregistré.'
+                      }}
                     </p>
                   }
 

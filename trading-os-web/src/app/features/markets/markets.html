@@ -16,6 +16,10 @@
     (refreshRequested)="refreshMarkets()"
   />
 
+  @if (marketsError(); as message) {
+    <p role="alert" data-testid="markets-error">{{ message }}</p>
+  }
+
   <div class="markets-card">
     <table>
       <thead>

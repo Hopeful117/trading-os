@@ -122,17 +122,23 @@ export class Accounts {
     shareReplay({ bufferSize: 1, refCount: true }),
   );
 
-  readonly synchronizations: Observable<Record<string, AutomaticSynchronizationStatus>> =
-    this.synchronizationReload.pipe(
-      switchMap(() => timer(0, SYNCHRONIZATION_REFRESH_MS)),
-      switchMap(() =>
-        this.accountService.automaticSynchronization().pipe(catchError(() => of([]))),
+  /** The page says when the state cannot be read. */
+  readonly synchronizations: Observable<{
+    byAccount: Record<string, AutomaticSynchronizationStatus>;
+    unavailable: boolean;
+  }> = this.synchronizationReload.pipe(
+    switchMap(() => timer(0, SYNCHRONIZATION_REFRESH_MS)),
+    switchMap(() =>
+      this.accountService.automaticSynchronization().pipe(
+        map((statuses) => ({
+          byAccount: Object.fromEntries(statuses.map((status) => [status.brokerAccountId, status])),
+          unavailable: false,
+        })),
+        catchError(() => of({ byAccount: {}, unavailable: true })),
       ),
-      map((statuses) =>
-        Object.fromEntries(statuses.map((status) => [status.brokerAccountId, status])),
-      ),
-      shareReplay({ bufferSize: 1, refCount: true }),
-    );
+    ),
+    shareReplay({ bufferSize: 1, refCount: true }),
+  );
 
   readonly riskRules = RISK_RULES;
   readonly providerLabel = providerLabel;
@@ -158,11 +164,11 @@ export class Accounts {
   readonly readOnlyStatusAccountId = signal<string | null>(null);
   readonly readOnlyStatus = signal<BrokerAccountReadOnlyStatus | null>(null);
   readonly readOnlyStatusLoading = signal(false);
-  readonly readOnlyStatusError = signal(false);
+  readonly readOnlyStatusError = signal<string | null>(null);
   readonly instrumentValidationAccountId = signal<string | null>(null);
   readonly instrumentValidation = signal<CTraderReadOnlyValidation | null>(null);
   readonly instrumentValidationLoading = signal(false);
-  readonly instrumentValidationError = signal(false);
+  readonly instrumentValidationError = signal<string | null>(null);
   readonly cTraderAuthorization = signal<CTraderAuthorization | null>(null);
   readonly cTraderFlowAccountId = signal<string | null>(null);
   readonly cTraderMarketDataUrl = signal<string | null>(null);
@@ -294,12 +300,14 @@ export class Accounts {
           this.loadBrokerAccounts();
           this.loadAccounts();
         },
-        error: () => {
+        error: (error: unknown) => {
           this.provisioningAccountId.set(null);
           this.provisioningFeedback.set({
             kind: 'error',
-            message:
+            message: refusalMessage(
+              error,
               'Le compte cTrader n’a pas pu être lié ou son compte de trading n’a pas pu être créé.',
+            ),
           });
           this.loadBrokerAccounts();
         },
@@ -319,10 +327,13 @@ export class Accounts {
         );
         this.pollCTraderMarketDataAuthorization(start.attemptId, accountId);
       },
-      error: () =>
+      error: (error: unknown) =>
         this.connectionFeedback.set({
           kind: 'error',
-          message: 'L’autorisation des données de marché cTrader n’a pas pu être démarrée.',
+          message: refusalMessage(
+            error,
+            'L’autorisation des données de marché cTrader n’a pas pu être démarrée.',
+          ),
         }),
     });
   }
@@ -347,11 +358,13 @@ export class Accounts {
             });
           }
         },
-        error: () =>
+        error: (error: unknown) =>
           this.connectionFeedback.set({
             kind: 'error',
-            message:
+            message: refusalMessage(
+              error,
               'L’état de l’autorisation des données de marché cTrader n’a pas pu être récupéré.',
+            ),
           }),
       });
   }
@@ -412,11 +425,14 @@ export class Accounts {
         });
         this.loadBrokerAccounts();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.disconnectingAccountId.set(null);
         this.disconnectFeedback.set({
           kind: 'error',
-          message: 'La déconnexion n’a pas pu être confirmée. Vérifiez l’état du compte.',
+          message: refusalMessage(
+            error,
+            'La déconnexion n’a pas pu être confirmée. Vérifiez l’état du compte.',
+          ),
         });
       },
     });
@@ -443,11 +459,14 @@ export class Accounts {
         });
         this.loadAccounts();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.provisioningAccountId.set(null);
         this.provisioningFeedback.set({
           kind: 'error',
-          message: 'Le compte de trading n’a pas pu être créé. Vérifiez la connexion au broker.',
+          message: refusalMessage(
+            error,
+            'Le compte de trading n’a pas pu être créé. Vérifiez la connexion au broker.',
+          ),
         });
       },
     });
@@ -549,16 +568,16 @@ export class Accounts {
 
     this.readOnlyStatusAccountId.set(account.id);
     this.readOnlyStatus.set(null);
-    this.readOnlyStatusError.set(false);
+    this.readOnlyStatusError.set(null);
     this.readOnlyStatusLoading.set(true);
     this.brokerAccountService.getReadOnlyStatus(account.id).subscribe({
       next: (status) => {
         this.readOnlyStatus.set(status);
         this.readOnlyStatusLoading.set(false);
       },
-      error: () => {
+      error: (error: unknown) => {
         this.readOnlyStatus.set(null);
-        this.readOnlyStatusError.set(true);
+        this.readOnlyStatusError.set(refusalMessage(error, 'Le compte n’a pas pu être lu.'));
         this.readOnlyStatusLoading.set(false);
       },
     });
@@ -575,16 +594,18 @@ export class Accounts {
 
     this.instrumentValidationAccountId.set(account.id);
     this.instrumentValidation.set(null);
-    this.instrumentValidationError.set(false);
+    this.instrumentValidationError.set(null);
     this.instrumentValidationLoading.set(true);
     this.brokerAccountService.validateCTraderInstrument(account.id, 'EURUSD').subscribe({
       next: (validation) => {
         this.instrumentValidation.set(validation);
         this.instrumentValidationLoading.set(false);
       },
-      error: () => {
+      error: (error: unknown) => {
         this.instrumentValidation.set(null);
-        this.instrumentValidationError.set(true);
+        this.instrumentValidationError.set(
+          refusalMessage(error, 'Le contrat EURUSD n’a pas pu être récupéré.'),
+        );
         this.instrumentValidationLoading.set(false);
       },
     });
@@ -621,11 +642,14 @@ export class Accounts {
         });
         this.loadBrokerAccounts();
       },
-      error: () => {
+      error: (error: unknown) => {
         this.revokingAccountId.set(null);
         this.revokeFeedback.set({
           kind: 'error',
-          message: 'La révocation n’a pas pu être confirmée. Vérifiez l’état du compte.',
+          message: refusalMessage(
+            error,
+            'La révocation n’a pas pu être confirmée. Vérifiez l’état du compte.',
+          ),
         });
       },
     });
@@ -662,12 +686,14 @@ export class Accounts {
           this.loadBrokerAccounts();
           this.loadAccounts();
         },
-        error: () => {
+        error: (error: unknown) => {
           this.connecting.set(false);
           this.connectionFeedback.set({
             kind: 'error',
-            message:
+            message: refusalMessage(
+              error,
               'Le compte PAPER n’a pas pu être créé. La politique sélectionnée est peut-être devenue indisponible. Rechargez les politiques puis réessayez.',
+            ),
           });
         },
       });
@@ -701,11 +727,14 @@ export class Accounts {
           this.riskProfileSelection.reset('');
           this.handleCTraderAuthorization(authorization);
         },
-        error: () => {
+        error: (error: unknown) => {
           this.connecting.set(false);
           this.connectionFeedback.set({
             kind: 'error',
-            message: 'Le compte cTrader n’a pas pu être créé ou l’autorisation n’a pas démarré.',
+            message: refusalMessage(
+              error,
+              'Le compte cTrader n’a pas pu être créé ou l’autorisation n’a pas démarré.',
+            ),
           });
         },
       });
@@ -721,11 +750,11 @@ export class Accounts {
         this.connecting.set(false);
         this.handleCTraderAuthorization(authorization);
       },
-      error: () => {
+      error: (error: unknown) => {
         this.connecting.set(false);
         this.connectionFeedback.set({
           kind: 'error',
-          message: 'L’autorisation cTrader n’a pas pu être démarrée.',
+          message: refusalMessage(error, 'L’autorisation cTrader n’a pas pu être démarrée.'),
         });
       },
     });
@@ -783,10 +812,13 @@ export class Accounts {
             });
           }
         },
-        error: () =>
+        error: (error: unknown) =>
           this.connectionFeedback.set({
             kind: 'error',
-            message: 'L’état de l’autorisation cTrader n’a pas pu être récupéré.',
+            message: refusalMessage(
+              error,
+              'L’état de l’autorisation cTrader n’a pas pu être récupéré.',
+            ),
           }),
       });
   }

@@ -494,13 +494,16 @@ export class Agents {
   private connectNewAgent(agent: Agent): void {
     this.agentService.connectToOpenCode(agent.id).subscribe({
       next: () => this.succeed(`Agent ${agent.displayName} créé et connecté à OpenCode.`),
-      error: () =>
-        this.fail(
-          `Agent ${agent.displayName} créé, mais la connexion à OpenCode a échoué.` +
-            (agent.agentType === 'OPENCODE'
-              ? ' Redémarrez OpenCode, puis utilisez « Remplacer la clé d’accès » dans les détails techniques de l’agent.'
-              : ''),
-        ),
+      error: (failure: unknown) => {
+        const sentences = [
+          `Agent ${agent.displayName} créé, mais la connexion à OpenCode a échoué.`,
+          serviceRefusal(failure)?.detail,
+          agent.agentType === 'OPENCODE'
+            ? 'Redémarrez OpenCode, puis utilisez « Remplacer la clé d’accès » dans les détails techniques de l’agent.'
+            : null,
+        ];
+        this.fail(sentences.filter(Boolean).join(' '));
+      },
     });
   }
 

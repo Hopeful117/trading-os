@@ -79,7 +79,13 @@
           </div>
         } @else {
           <div class="section-placeholder">
-            <p>Waiting for live market data...</p>
+            @if (tickerFailed()) {
+              <p role="alert" data-testid="ticker-unavailable">
+                Les prix en direct sont indisponibles. Rechargez la page pour réessayer.
+              </p>
+            } @else {
+              <p>Waiting for live market data...</p>
+            }
           </div>
         }
       </section>
@@ -89,6 +95,11 @@
           <div>
             <span class="section-eyebrow">Price history</span>
             <h2 id="price-chart-title">Market chart</h2>
+            @if (chartFailed()) {
+              <p role="alert" data-testid="chart-stream-unavailable">
+                Le graphique ne se met plus à jour. Rechargez la page pour réessayer.
+              </p>
+            }
           </div>
 
           <div class="timeframe-selector">
@@ -106,6 +117,11 @@
           </div>
         </div>
 
+        @if (historyFailed()) {
+          <p role="alert" data-testid="chart-history-unavailable">
+            L’historique des prix n’a pas pu être lu.
+          </p>
+        }
         <app-market-chart
           [history]="(ohlcHistory$ | async) ?? []"
           [liveCandle]="(ohlc$ | async) ?? null"
@@ -145,7 +161,13 @@
             <app-order-book [snapshot]="orderBook" />
           } @else {
             <div class="section-placeholder section-placeholder--compact">
-              <p>Waiting for the initial order-book snapshot...</p>
+              @if (orderBookFailed()) {
+                <p role="alert" data-testid="order-book-unavailable">
+                  Le carnet d’ordres est indisponible.
+                </p>
+              } @else {
+                <p>Waiting for the initial order-book snapshot...</p>
+              }
             </div>
           }
         </section>
@@ -169,7 +191,13 @@
             <app-recent-trades [snapshot]="recentTrades" />
           } @else {
             <div class="section-placeholder section-placeholder--compact">
-              <p>Waiting for recent trades...</p>
+              @if (recentTradesFailed()) {
+                <p role="alert" data-testid="recent-trades-unavailable">
+                  Les derniers échanges sont indisponibles.
+                </p>
+              } @else {
+                <p>Waiting for recent trades...</p>
+              }
             </div>
           }
         </section>
@@ -236,7 +264,11 @@
     </main>
   } @else {
     <div class="page-loading">
-      <p>Loading market...</p>
+      @if (marketError(); as message) {
+        <p role="alert" data-testid="market-error">{{ message }}</p>
+      } @else {
+        <p>Loading market...</p>
+      }
     </div>
   }
 </section>
