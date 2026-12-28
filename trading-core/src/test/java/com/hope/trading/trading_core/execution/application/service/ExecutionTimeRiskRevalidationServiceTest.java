@@ -330,6 +330,46 @@ class ExecutionTimeRiskRevalidationServiceTest {
         assertThat(outcome.decision()).isEqualTo(com.hope.trading.risk.domain.RiskTypes.RiskDecision.REJECTED);
     }
 
+    /** ADR-107: a policy changed after the approval of the plan applies to the check made just before the order. */
+    @Test
+    void theCheckBeforeAnOrderUsesThePolicyAssignedAtThatMoment() {
+        var service = completePaperService(List.of());
+        accounts.findById(accountId).orElseThrow().setStartingBalance(new BigDecimal("10000"));
+        // 0.1 BTC at 50,000 is 50% of the equity, with a loss of 1 USD at the stop.
+        when(tradePlans.loadReady(tradePlanId, 1)).thenReturn(new TradePlanRiskPort.Snapshot(tradePlanId, 1,
+                "READY_TO_EXECUTE", now, UUID.randomUUID(), 1, now, intent.initiatorId(), accountId, "USD",
+                UUID.randomUUID(), 1, UUID.randomUUID(), 1, "BTC/USD", "LONG",
+                new EntryIntent(EntryIntent.OrderType.MARKET, null), new BigDecimal("49990"),
+                new BigDecimal("50100"), new BigDecimal("0.1"), new BigDecimal("5000"), BigDecimal.ONE,
+                "USD", "plan"));
+
+        when(persistence.assignedProfile(accountId)).thenReturn(Optional.of(
+                policy("TRADING_OS_STANDARD_RISK", "0.03", null)));
+        var underStandard = service.evaluateAndPersist(intent, now);
+        when(persistence.assignedProfile(accountId)).thenReturn(Optional.of(
+                policy("TRADING_OS_CFD_RISK", "2.00", "0.10")));
+        var underCfd = service.evaluateAndPersist(intent, now);
+
+        assertThat(underStandard.decision()).isEqualTo(com.hope.trading.risk.domain.RiskTypes.RiskDecision.REJECTED);
+        assertThat(underCfd.approved()).as("reason=%s", underCfd.reasonCode()).isTrue();
+    }
+
+    private RiskPersistence.Profile policy(String policyId, String exposure, String totalLoss) {
+        List<RiskPersistence.ProfileRule> rules = new ArrayList<>(List.of(
+                new RiskPersistence.ProfileRule("MAX_POSITION_RISK", "1.0.0", "POSITION", "BLOCKING", 10,
+                        new BigDecimal("0.01"), "rule"),
+                new RiskPersistence.ProfileRule("MAX_EXPOSURE", "1.0.0", "PORTFOLIO", "BLOCKING", 20,
+                        new BigDecimal(exposure), "rule"),
+                new RiskPersistence.ProfileRule("DAILY_DRAWDOWN", "1.0.0", "ACCOUNT", "BLOCKING", 30,
+                        new BigDecimal("0.03"), "rule")));
+        if (totalLoss != null) {
+            rules.add(new RiskPersistence.ProfileRule("MAX_TOTAL_DRAWDOWN", "1.0.0", "ACCOUNT", "BLOCKING", 40,
+                    new BigDecimal(totalLoss), "rule"));
+        }
+        return new RiskPersistence.Profile(UUID.randomUUID(), "1.0.0", policyId, "1.0.0", "PLATFORM",
+                now, "source", now, "assignment", rules);
+    }
+
     @Test
     void completePaperT1RevalidationApprovesWithZeroBalancesIgnored() {
         ExecutionTimeRiskRevalidationService completeService = completePaperService(List.of());

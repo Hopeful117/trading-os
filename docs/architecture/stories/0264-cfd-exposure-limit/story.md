@@ -1,6 +1,6 @@
 # Story 0264: Exposure Limit Suited to CFD Accounts
 
-**Status:** Approved by the human engineer on 2026-12-28, with the limit of 200% and `ADR-107`. Developed, waiting for review and for the trial
+**Status:** Completed on 2026-12-28 after the trial on "FTMO Free Trial 100K"
 **Primary modules:** `trading-core`, `trading-os-web`
 **Baseline:** `main` at `b4eb171c`
 **Comes before:** Story 0263 (quantity calculated from the accepted risk)
@@ -97,19 +97,19 @@ Approving this Story also approves a new `ADR-107`, limited to this:
 
 ## Acceptance Criteria
 
-- [ ] The trader can replace the policy of "FTMO Free Trial 100K" in the Accounts page, after seeing the
+- [x] The trader can replace the policy of "FTMO Free Trial 100K" in the Accounts page, after seeing the
       old and new limits.
-- [ ] Without a confirmation, for an account of another owner, or with an unknown or incomplete policy,
+- [x] Without a confirmation, for an account of another owner, or with an unknown or incomplete policy,
       nothing changes.
-- [ ] An agent cannot read or use this action.
-- [ ] An account with an active challenge is refused with a clear reason.
-- [ ] The next risk evaluation uses the new policy, and its stored result names it. Earlier results are
+- [x] An agent cannot read or use this action.
+- [x] An account with an active challenge is refused with a clear reason.
+- [x] The next risk evaluation uses the new policy, and its stored result names it. Earlier results are
       unchanged.
-- [ ] The check made just before an order also uses the new policy.
-- [ ] A plan above 200% is still rejected with `MAX_EXPOSURE`.
-- [ ] The new policy also evaluates the total loss, with a limit of 10%.
-- [ ] The history shows both policies, who made the change, when and why.
-- [ ] Accounts that are not changed keep exactly the same results.
+- [x] The check made just before an order also uses the new policy.
+- [x] A plan above 200% is still rejected with `MAX_EXPOSURE`.
+- [x] The new policy also evaluates the total loss, with a limit of 10%.
+- [x] The history shows both policies, who made the change, when and why.
+- [x] Accounts that are not changed keep exactly the same results.
 
 ## Constraints
 
@@ -152,3 +152,21 @@ Approving this Story also approves a new `ADR-107`, limited to this:
 - Trading Core, Gateway and frontend tests, production build, `git diff --check`.
 - With execution disabled, on "FTMO Free Trial 100K": the trader changes the policy, then one plan above
   3% is approved and one plan above the new limit is rejected.
+
+## Trial Results
+
+Done on 2026-12-28 on "FTMO Free Trial 100K" with EUR/USD, LONG, stop at 1.0640, execution disabled. The
+trader changed the policy in the Accounts page first. The history keeps both policies, the person, the
+time and the reason, and no other account changed.
+
+| Plan, accepted in the form | Planned risk | Value compared with equity | Official evaluation |
+|---|---|---|---|
+| 50,000 units, `bd6da1b1-3694-34ba-98e4-be4e4ef23555` | 171 USD | 53.4% | Approved |
+| 200,000 units, `aba2153c-85f6-3c9e-a45b-fcbc53149da2` | 666 USD | 213.5% | Rejected with `MAX_EXPOSURE`, limit 200% |
+
+- Both stored results name `TRADING_OS_CFD_RISK` 1.0.0 and the four rules.
+- No execution intent or authorization was created for these plans.
+- Covered by automated tests only: active challenge, PAPER account, account of another owner, missing
+  confirmation, and the check made just before an order.
+- The answer in Claude gives only the code `MAX_EXPOSURE`. The stored result also has the measured value
+  and the limit, which a later Story can show in the form.
