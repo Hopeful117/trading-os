@@ -1,6 +1,6 @@
 # Story 0267: Errors the Trader Can Understand and Act On
 
-**Status:** Approved by the human engineer on 2026-12-28. Part 1 merged (PR 336). Part 2 merged (PR 337) and tried. Part 3 merged (PR 338). Part 4 developed, waiting for review
+**Status:** Approved by the human engineer on 2026-12-28. Part 1 merged (PR 336). Part 2 merged (PR 337) and tried. Part 3 merged (PR 338). Part 4 merged (PR 339)
 **Primary modules:** `trading-core`, `broker-service`, `mcp-adapter`, `trading-os-web`
 **Also changed:** `market-intelligence` and `market-data`, for the format of their refusals only
 **Baseline:** `main` at `5ce5e0ca`
@@ -164,3 +164,9 @@ All parts:
 - No execution intent and no execution authorization exist for this plan. The Positions page was checked for both
   accounts.
 - Not seen in real use: a risk warning, a limit reached exactly, and the orange alert for a late synchronization.
+
+## Trial of Part 3 (2026-12-28)
+
+- In Claude, the read of a missing plan returned `APPROVAL_NOT_AUTHORIZED`. Its sentence spoke of asking for an
+  approval, which was not the action. The code stays, and the sentence now names the read and its permission.
+- The preparation of a plan returned `RECENT_PRICE_UNAVAILABLE`, with its French sentence and `RETRY_LATER`.
