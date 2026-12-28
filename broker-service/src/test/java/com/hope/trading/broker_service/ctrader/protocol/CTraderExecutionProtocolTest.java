@@ -263,7 +263,7 @@ class CTraderExecutionProtocolTest {
     @Test
     void closeWithLostAnswerIsUnknownAndRefusalIsRejected() {
         server.reply(2187, 2188, """
-                {"moneyDigits":2,"positionUnrealizedPnl":[{"positionId":10,"grossUnrealizedPnl":1,"netUnrealizedPnl":1}]}""");
+                {"moneyDigits":2,"positionUnrealizedPnL":[{"positionId":10,"grossUnrealizedPnL":1,"netUnrealizedPnL":1}]}""");
         server.reply(CLOSE_POSITION, 2142, "{}");
         server.reply(RECONCILE, 2125, """
                 {"position":[{"positionId":10,"price":1.1,"usedMargin":100,"tradeData":{"symbolId":7,"volume":1000,"tradeSide":1}}]}""");

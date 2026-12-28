@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.security;
 
+import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -47,6 +48,9 @@ public class SpringSecurityConfig {
                 .sessionManagement(sm ->
                         sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // The original request was already authorized. Without this, an internal
+                        // error is re-checked without authentication and reported as 403.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(
                                 "/api/v1/users/login", "/swagger-ui/**", "/v3/api-docs/**","/api/v1/users/register",
                                 "/api/v1/agents/token"
