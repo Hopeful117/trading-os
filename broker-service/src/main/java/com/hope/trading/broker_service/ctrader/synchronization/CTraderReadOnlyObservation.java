@@ -222,7 +222,16 @@ public record CTraderReadOnlyObservation(
     public record Deal(String providerReference, String providerPositionReference, String instrument,
                        BigDecimal quantity, String side, BigDecimal price, BigDecimal fee,
                        BigDecimal swap, BigDecimal realizedPnl, Instant executedAt,
-                       boolean closingPosition) {
+                       boolean closingPosition,
+                       /* Order this deal filled, or null when the provider does not prove a fill. */
+                       String filledOrderReference) {
+        public Deal(String providerReference, String providerPositionReference, String instrument,
+                    BigDecimal quantity, String side, BigDecimal price, BigDecimal fee,
+                    BigDecimal swap, BigDecimal realizedPnl, Instant executedAt, boolean closingPosition) {
+            this(providerReference, providerPositionReference, instrument, quantity, side, price, fee, swap,
+                    realizedPnl, executedAt, closingPosition, null);
+        }
+
         public Deal(String providerReference, String instrument, BigDecimal quantity,
                     String side, BigDecimal price, BigDecimal fee, BigDecimal swap,
                     BigDecimal realizedPnl, Instant executedAt) {

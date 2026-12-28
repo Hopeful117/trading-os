@@ -837,9 +837,10 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
             }
             dealFacts.add(new CTraderReadOnlyObservation.Deal(deal.path("dealId").asText(), positionReference,
                     instrument, rawFilledVolume.divide(BigDecimal.valueOf(100), MathContext.DECIMAL64),
-                    deal.path("tradeSide").asText("UNKNOWN"), executionPrice, money(deal.path("commission"), dealDigits),
+                    deal.path("tradeSide").asText("UNKNOWN"), executionPrice, fee(deal.path("commission"), dealDigits),
                     money(closeDetail.path("swap"), dealDigits), closePnl(closeDetail, dealDigits),
-                    instant(deal.path("executionTimestamp"), started), closingPosition));
+                    instant(deal.path("executionTimestamp"), started), closingPosition,
+                    filledOrderReference(deal, rawFilledVolume)));
         }
 
         CTraderReadOnlyObservation.CollectionState<JsonNode> rawPnl = collectionState(pnl, "positionUnrealizedPnL");
@@ -999,6 +1000,24 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
 
     private BigDecimal closePnl(JsonNode detail, int moneyDigits) {
         return detail.isObject() && detail.has("grossProfit") ? money(detail.path("grossProfit"), moneyDigits) : null;
+    }
+
+    /** cTrader reports a commission as a negative amount. The broker-neutral fee is a positive cost. */
+    private BigDecimal fee(JsonNode commission, int digits) {
+        BigDecimal amount = money(commission, digits);
+        return amount == null ? null : amount.negate();
+    }
+
+    /** Only a filled deal with a volume and its own execution time proves that an order was filled. */
+    private String filledOrderReference(JsonNode deal, BigDecimal filledVolume) {
+        String status = deal.path("dealStatus").asText("");
+        boolean filled = switch (status) {
+            case "2", "3", "FILLED", "PARTIALLY_FILLED" -> true;
+            default -> false;
+        };
+        long orderId = deal.path("orderId").asLong(0);
+        return filled && filledVolume.signum() > 0 && orderId > 0
+                && deal.path("executionTimestamp").asLong(0) > 0 ? Long.toString(orderId) : null;
     }
 
     private BigDecimal money(JsonNode value, int digits) {

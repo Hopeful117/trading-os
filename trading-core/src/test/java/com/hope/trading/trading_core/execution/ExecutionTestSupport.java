@@ -48,6 +48,7 @@ final class ExecutionTestSupport {
         public BrokerOrder save(BrokerOrder v){values.put(v.id(),v);return v;}
         public Optional<BrokerOrder> findById(BrokerOrderId id){return Optional.ofNullable(values.get(id));}
         public Optional<BrokerOrder> findByIntentId(ExecutionIntentId id){return values.values().stream().filter(v->v.intentId().equals(id)).findFirst();}
+        public Optional<BrokerOrder> findByExternalOrderId(String id){return values.values().stream().filter(v->v.externalOrderId().equals(id)).findFirst();}
     }
     static final class Ids implements ExecutionIdGenerator{
         int attempt=20,order=30,intent=40;

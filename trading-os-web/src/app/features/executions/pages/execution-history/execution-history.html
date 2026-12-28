@@ -195,6 +195,12 @@
                           : '—'
                       }}
                     </span>
+                    @if (fullExecution.lastFilledAt) {
+                      <span>Fees: {{ fullExecution.totalFees | number: '1.2-8' }}</span>
+                      <span>
+                        Filled at: {{ fullExecution.lastFilledAt | date: 'MMM d, HH:mm:ss' }}
+                      </span>
+                    }
                   </div>
 
                   @if (fullExecution.failureReason) {

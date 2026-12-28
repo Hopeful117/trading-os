@@ -188,7 +188,8 @@ class BrokerAccountProvisioningServiceTest {
             var synchronization = new BrokerSynchronizationServiceImpl(users, accounts, mock(TradeRepository.class),
                     new TradingCalculatorServiceImpl(), mock(BrokerApiClient.class), snapshots, new AccountMapper(),
                     brokerAccounts, mock(InstrumentFinancialContractResolver.class),
-                    mock(LiveCfdReconciliationService.class), transactions, planningProfiles);
+                    mock(LiveCfdReconciliationService.class), transactions, planningProfiles,
+                    mock(com.hope.trading.trading_core.execution.application.service.LiveOrderFillService.class));
             service = new BrokerAccountProvisioningService(brokerAccounts, accounts, users, snapshots,
                     synchronization, mock(AccountMapper.class), Clock.fixed(NOW, ZoneOffset.UTC), risk);
         }

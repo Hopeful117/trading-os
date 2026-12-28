@@ -13,6 +13,7 @@ import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountRepo
 import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountSnapshotIncompleteException;
 import com.hope.trading.trading_core.brokeraccount.application.ConnectedAccountPlanningProfileProvisioner;
 import com.hope.trading.trading_core.exception.EntityNotFoundException;
+import com.hope.trading.trading_core.execution.application.service.LiveOrderFillService;
 import com.hope.trading.trading_core.helper.AccountMapper;
 import com.hope.trading.trading_core.helper.TradeStatus;
 import com.hope.trading.trading_core.helper.TradeType;
@@ -61,6 +62,7 @@ public class BrokerSynchronizationServiceImpl implements BrokerSynchronizationSe
     private final LiveCfdReconciliationService liveCfdReconciliation;
     private final PlatformTransactionManager transactionManager;
     private final ConnectedAccountPlanningProfileProvisioner planningProfiles;
+    private final LiveOrderFillService orderFills;
 
     @Override
     @Transactional
@@ -162,6 +164,13 @@ public class BrokerSynchronizationServiceImpl implements BrokerSynchronizationSe
             replaceOpenPositions(account, snapshot.positions(),
                     dealsAvailable ? snapshot.deals() : List.of(), dealsAvailable,
                     BrokerAccountService.CTRADER_PROVIDER.equals(brokerAccount.providerRegistrationReference()));
+        }
+        if (dealsAvailable) {
+            orderFills.record(brokerAccountId, snapshot.deals().stream()
+                    .filter(deal -> deal.filledOrderReference() != null)
+                    .map(deal -> new LiveOrderFillService.ReportedFill(deal.filledOrderReference(),
+                            deal.providerTradeReference(), deal.quantity(), deal.price(), deal.fee(), deal.closedAt()))
+                    .toList(), snapshot.completedAt());
         }
         applySnapshotMetadata(account, snapshot);
         applyDerivedEquityMetadata(account, snapshot.account() == null

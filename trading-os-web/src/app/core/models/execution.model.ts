@@ -53,6 +53,7 @@ export interface ExecutionDto {
   filledQuantity: number | null;
   averageFillPrice: number | null;
   totalFees: number | null;
+  lastFilledAt?: string | null;
   failureReason: string | null;
 }
 
