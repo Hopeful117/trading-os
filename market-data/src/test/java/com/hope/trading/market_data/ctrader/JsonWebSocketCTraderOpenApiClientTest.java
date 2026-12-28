@@ -8,6 +8,8 @@ import com.hope.trading.market_data.ctrader.authentication.CTraderTokenRecord;
 import com.hope.trading.market_data.ctrader.authentication.CTraderTokenStore;
 import com.hope.trading.market_data.ctrader.authentication.CTraderTokenStatus;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.http.WebSocket;
@@ -20,6 +22,7 @@ import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -254,6 +257,95 @@ class JsonWebSocketCTraderOpenApiClientTest {
         assertThat(messages).hasSize(1);
         assertThat(events).containsExactly("2131");
         assertThat(terminated.await(2, TimeUnit.SECONDS)).isTrue();
+    }
+
+    @Test
+    void sendsHeartbeatsWhileTheStreamIsOpenAndNoneAfterItIsClosed() throws Exception {
+        AuthenticatedSocket fixture = new AuthenticatedSocket();
+        CTraderOpenApiClient.CTraderStream stream = fixture.client.openStream(event -> { }, () -> { });
+
+        assertThat(fixture.heartbeats.tryAcquire(2, 5, TimeUnit.SECONDS)).isTrue();
+        stream.close();
+        Thread.sleep(60);
+        fixture.heartbeats.drainPermits();
+
+        assertThat(fixture.heartbeats.tryAcquire(200, TimeUnit.MILLISECONDS)).isFalse();
+    }
+
+    @Test
+    void aFailedHeartbeatEndsTheStream() throws Exception {
+        AuthenticatedSocket fixture = new AuthenticatedSocket();
+        CountDownLatch terminated = new CountDownLatch(1);
+        fixture.failHeartbeat.set(true);
+
+        fixture.client.openStream(event -> { }, terminated::countDown);
+
+        assertThat(terminated.await(5, TimeUnit.SECONDS)).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {2147, 2148, 2164})
+    void anAccountSessionEndedByTheProviderEndsTheStream(int payloadType) throws Exception {
+        AuthenticatedSocket fixture = new AuthenticatedSocket();
+        CountDownLatch terminated = new CountDownLatch(1);
+        fixture.client.openStream(event -> { }, terminated::countDown);
+
+        fixture.listener.get().onText(fixture.socket, "{\"payloadType\":" + payloadType + ",\"payload\":{}}", true);
+
+        assertThat(terminated.await(2, TimeUnit.SECONDS)).isTrue();
+    }
+
+    @Test
+    void providerHeartbeatsProveTheConnectionIsAliveAndAreNotQueued() throws Exception {
+        ArrayBlockingQueue<String> messages = new ArrayBlockingQueue<>(1);
+        AtomicBoolean terminated = new AtomicBoolean();
+        var listener = new JsonWebSocketCTraderOpenApiClient.Listener(messages, node -> { },
+                () -> terminated.set(true), "diagnostic", "session", "fixture", 443);
+        Thread.sleep(30);
+        assertThat(listener.silence()).isGreaterThanOrEqualTo(Duration.ofMillis(30));
+
+        for (int i = 0; i < 3; i++) {
+            listener.onText(mock(WebSocket.class), "{\"payloadType\":51,\"payload\":{}}", true);
+        }
+
+        assertThat(listener.silence()).isLessThan(Duration.ofSeconds(5));
+        assertThat(messages).isEmpty();
+        assertThat(terminated).isFalse();
+    }
+
+    /** A socket that accepts the authentication and counts the heartbeats, sent every 20 milliseconds. */
+    private final class AuthenticatedSocket {
+        private final AtomicReference<WebSocket.Listener> listener = new AtomicReference<>();
+        private final Semaphore heartbeats = new Semaphore(0);
+        private final AtomicBoolean failHeartbeat = new AtomicBoolean();
+        private final WebSocket socket = mock(WebSocket.class);
+        private final JsonWebSocketCTraderOpenApiClient client;
+
+        private AuthenticatedSocket() {
+            ObjectMapper mapper = new ObjectMapper();
+            CTraderTokenLifecycleService tokenLifecycle = mock(CTraderTokenLifecycleService.class);
+            when(tokenLifecycle.requireUsableToken(true)).thenReturn(token());
+            when(socket.sendClose(anyInt(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
+            when(socket.sendText(anyString(), eq(true))).thenAnswer(invocation -> {
+                var request = mapper.readTree(invocation.getArgument(0, String.class));
+                int type = request.path("payloadType").asInt();
+                if (type == 51) {
+                    if (failHeartbeat.get()) return CompletableFuture.failedFuture(new java.io.IOException("lost"));
+                    heartbeats.release();
+                    return CompletableFuture.completedFuture(socket);
+                }
+                String payload = type == 2149
+                        ? "{\"ctidTraderAccount\":[{\"ctidTraderAccountId\":42,\"isLive\":false}]}" : "{}";
+                listener.get().onText(socket, "{\"payloadType\":" + (type + 1) + ",\"clientMsgId\":\""
+                        + request.path("clientMsgId").asText() + "\",\"payload\":" + payload + "}", true);
+                return CompletableFuture.completedFuture(socket);
+            });
+            client = new JsonWebSocketCTraderOpenApiClient(properties(Duration.ofSeconds(1)), tokenLifecycle, mapper,
+                    (endpoint, timeout, webSocketListener) -> {
+                        listener.set(webSocketListener);
+                        return CompletableFuture.completedFuture(socket);
+                    }, Duration.ofMillis(20));
+        }
     }
 
     private CTraderTokenStore.StoredCTraderToken token() {

@@ -3,6 +3,7 @@ package com.hope.trading.market_data.ctrader;
 import com.hope.trading.market_data.helper.InstrumentProductType;
 import com.hope.trading.market_data.helper.MarketStateBuilder;
 import com.hope.trading.market_data.helper.MarketProvider;
+import com.hope.trading.market_data.helper.TradingStatus;
 import com.hope.trading.market_data.model.Market;
 import com.hope.trading.market_data.model.MarketConstraints;
 import com.hope.trading.market_data.model.MarketStreamParameters;
@@ -45,6 +46,7 @@ import static org.mockito.Mockito.when;
 
 class CTraderDataStreamProviderTest {
     private static final Instant RECEIVED = Instant.parse("2026-10-25T12:00:00Z");
+    private static final MarketStreamRequest TICKER = new MarketStreamRequest(MarketStreamType.TICKER, null);
 
     @Test
     void ignoresIncompleteQuotesUntilBothSidesAreAvailable() {
@@ -81,18 +83,93 @@ class CTraderDataStreamProviderTest {
     }
 
     @Test
-    void providerSilenceInvalidatesStateEvenWhenSymbolMetadataIsCached() {
+    void keepsAQuietMarketOpenWhileTheConnectionIsAlive() {
         Fixture fixture = new Fixture();
-        fixture.client.symbol = new CTraderOpenApiClient.CTraderSymbol(42, "EURUSD", 5, 1, 2, 1,
-                "ENABLED", "UTC", List.of(new CTraderOpenApiClient.CTraderInterval(
-                        0, 86_399)), List.of());
-        fixture.provider.subscribe(List.of(fixture.market), new MarketStreamRequest(MarketStreamType.TICKER, null)).block();
+        fixture.client.symbol = openSymbol();
+        fixture.provider.subscribe(List.of(fixture.market), TICKER).block();
+        fixture.client.current.silence = java.time.Duration.ofSeconds(31);
 
-        fixture.provider.refreshFreshness(java.time.Duration.ZERO);
+        fixture.provider.refreshScheduledMarketStates();
 
-        assertThat(fixture.market.getMarketState().getTradingStatus())
-                .isEqualTo(com.hope.trading.market_data.helper.TradingStatus.UNKNOWN);
-        verify(fixture.tickerPublisher, org.mockito.Mockito.atLeastOnce()).persistMarketState(fixture.market);
+        assertThat(fixture.market.getMarketState().getTradingStatus()).isEqualTo(TradingStatus.OPEN);
+        assertThat(fixture.client.current.closed).isFalse();
+        assertThat(fixture.tickers).isEmpty();
+    }
+
+    @Test
+    void replacesAConnectionThatReceivesNothingAndRestoresTheStateWithoutAPrice() throws Exception {
+        Fixture fixture = new Fixture(new java.time.Duration[]{java.time.Duration.ofMillis(100)});
+        fixture.client.symbol = openSymbol();
+        fixture.provider.subscribe(List.of(fixture.market), TICKER).block();
+        FakeStream silent = fixture.client.current;
+        silent.silence = java.time.Duration.ofSeconds(46);
+
+        fixture.provider.refreshScheduledMarketStates();
+
+        assertThat(fixture.market.getMarketState().getTradingStatus()).isEqualTo(TradingStatus.UNKNOWN);
+        assertThat(silent.closed).isTrue();
+        fixture.awaitStreamCount(2);
+        fixture.awaitStatus(TradingStatus.OPEN);
+        assertThat(fixture.tickers).isEmpty();
+    }
+
+    @Test
+    void anOpenScheduleStaysUnknownWithoutAConnection() {
+        Fixture fixture = new Fixture(new java.time.Duration[]{java.time.Duration.ofMinutes(1)});
+        fixture.client.symbol = openSymbol();
+        fixture.provider.subscribe(List.of(fixture.market), TICKER).block();
+        fixture.terminate();
+        List<TradingStatus> stored = new ArrayList<>();
+        doAnswer(invocation -> stored.add(
+                invocation.getArgument(0, Market.class).getMarketState().getTradingStatus()))
+                .when(fixture.tickerPublisher).persistMarketState(any());
+
+        fixture.provider.refreshScheduledMarketStates();
+
+        assertThat(stored).containsExactly(TradingStatus.UNKNOWN);
+    }
+
+    @Test
+    void twoMarketsWithTheSameProviderSymbolBothReceiveThePriceThroughOneSubscription() {
+        Fixture fixture = new Fixture();
+        Market cfd = fixture.market("EUR/USD", 42);
+        fixture.provider.subscribe(List.of(fixture.market), TICKER).block();
+        fixture.provider.subscribe(List.of(cfd), TICKER).block();
+
+        fixture.emit(new CTraderOpenApiClient.CTraderSpotEvent(42, 123450L, 123550L, RECEIVED));
+
+        assertThat(fixture.tickers).extracting(TickerEvent::marketId)
+                .containsExactlyInAnyOrder(fixture.market.getMarketId(), cfd.getMarketId());
+        assertThat(fixture.client.current.spotSubscriptionBatches).containsExactly(List.of(42L));
+
+        fixture.provider.unsubscribe(List.of(fixture.market), TICKER).block();
+        assertThat(fixture.client.current.unsubscribedSpots).isEmpty();
+        fixture.tickers.clear();
+        fixture.emit(new CTraderOpenApiClient.CTraderSpotEvent(42, 123460L, 123560L, RECEIVED));
+        assertThat(fixture.tickers).extracting(TickerEvent::marketId).containsExactly(cfd.getMarketId());
+
+        fixture.provider.unsubscribe(List.of(cfd), TICKER).block();
+        assertThat(fixture.client.current.unsubscribedSpots).containsExactly(42L);
+    }
+
+    @Test
+    void twoMarketsWithTheSameProviderSymbolKeepTheirOwnOrderBook() {
+        Fixture fixture = new Fixture();
+        Market cfd = fixture.market("EUR/USD", 42);
+        MarketStreamRequest request = new MarketStreamRequest(MarketStreamType.ORDER_BOOK,
+                new MarketStreamParameters(null, 2));
+        fixture.provider.subscribe(List.of(fixture.market), request).block();
+        fixture.provider.subscribe(List.of(cfd), request).block();
+
+        fixture.emit(new CTraderOpenApiClient.CTraderDepthEvent(42,
+                List.of(new CTraderOpenApiClient.CTraderDepthQuote(1, 123450L, null, 100),
+                        new CTraderOpenApiClient.CTraderDepthQuote(2, null, 123550L, 200)), List.of()));
+
+        verify(fixture.evidenceCapture, org.mockito.Mockito.times(2)).acceptLocalSnapshot(any());
+        fixture.provider.unsubscribe(List.of(fixture.market), request).block();
+        verify(fixture.evidenceCapture).invalidate(new OrderBookKey(fixture.market.getMarketId(), 2));
+        verify(fixture.evidenceCapture, never()).invalidate(new OrderBookKey(cfd.getMarketId(), 2));
+        assertThat(fixture.client.current.unsubscribedDepths).isEmpty();
     }
 
     @Test
@@ -103,30 +180,11 @@ class CTraderDataStreamProviderTest {
                         86_400 + 9 * 3_600, 86_400 + 17 * 3_600)), List.of());
         fixture.provider.subscribe(List.of(fixture.market), new MarketStreamRequest(MarketStreamType.TICKER, null)).block();
 
-        fixture.provider.refreshFreshness(java.time.Duration.ZERO);
+        fixture.provider.refreshScheduledMarketStates();
 
         assertThat(fixture.market.getMarketState().getTradingStatus())
                 .isEqualTo(com.hope.trading.market_data.helper.TradingStatus.CLOSED);
         assertThat(fixture.market.getMarketState().isTradable()).isFalse();
-    }
-
-    @Test
-    void keepsMarketFreshWhenAnySubscriptionReceivesData() {
-        Fixture fixture = new Fixture();
-        MarketStreamRequest ticker = new MarketStreamRequest(MarketStreamType.TICKER, null);
-        MarketStreamRequest ohlc = new MarketStreamRequest(MarketStreamType.OHLC,
-                new MarketStreamParameters(1, null));
-        fixture.client.symbol = new CTraderOpenApiClient.CTraderSymbol(42, "EURUSD", 5, 1, 2, 1,
-                "ENABLED", "UTC", List.of(new CTraderOpenApiClient.CTraderInterval(0, 86_399)), List.of());
-        fixture.provider.subscribe(List.of(fixture.market), ticker).block();
-        fixture.provider.subscribe(List.of(fixture.market), ohlc).block();
-        fixture.emit(new CTraderOpenApiClient.CTraderLiveTrendbarEvent(42, "M1",
-                new CTraderOpenApiClient.CTraderTrendbar(RECEIVED.getEpochSecond(), 1, 3, 123450L, 2, 100), RECEIVED));
-
-        fixture.provider.refreshFreshness(java.time.Duration.ZERO);
-
-        assertThat(fixture.market.getMarketState().getTradingStatus())
-                .isEqualTo(com.hope.trading.market_data.helper.TradingStatus.OPEN);
     }
 
     @Test
@@ -639,6 +697,11 @@ class CTraderDataStreamProviderTest {
         verify(fixture.tickerPublisher, org.mockito.Mockito.atLeastOnce()).persistMarketState(fixture.market);
     }
 
+    private static CTraderOpenApiClient.CTraderSymbol openSymbol() {
+        return new CTraderOpenApiClient.CTraderSymbol(42, "EURUSD", 5, 1, 2, 1,
+                "ENABLED", "UTC", List.of(new CTraderOpenApiClient.CTraderInterval(0, 86_399)), List.of());
+    }
+
     private CTraderOpenApiClient.CTraderLiveTrendbarEvent bar(long timestamp, long low, Instant occurredAt) {
         return new CTraderOpenApiClient.CTraderLiveTrendbarEvent(42, "M1",
                 new CTraderOpenApiClient.CTraderTrendbar(timestamp, 1, 3, low, 2, 100), occurredAt);
@@ -686,6 +749,13 @@ class CTraderDataStreamProviderTest {
                 Thread.sleep(5);
             }
             assertThat(client.streams).hasSize(expected);
+        }
+        private void awaitStatus(TradingStatus expected) throws InterruptedException {
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (market.getMarketState().getTradingStatus() != expected && System.nanoTime() < deadline) {
+                Thread.sleep(5);
+            }
+            assertThat(market.getMarketState().getTradingStatus()).isEqualTo(expected);
         }
         private void awaitSpotSubscription(long symbolId) throws InterruptedException {
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
@@ -751,6 +821,7 @@ class CTraderDataStreamProviderTest {
         private final List<Long> depthSubscriptions = new CopyOnWriteArrayList<>();
         private final List<Long> unsubscribedDepths = new CopyOnWriteArrayList<>();
         private boolean closed;
+        private volatile java.time.Duration silence = java.time.Duration.ZERO;
         private FakeStream(FakeClient client, Consumer<CTraderOpenApiClient.CTraderStreamEvent> events,
                            Runnable termination) {
             this.client = client;
@@ -789,6 +860,7 @@ class CTraderDataStreamProviderTest {
         @Override public void unsubscribeLiveTrendbar(long symbolId, String period) {
             unsubscribedTrendbars.add(symbolId + ":" + period);
         }
+        @Override public java.time.Duration silence() { return silence; }
         @Override public void close() { closed = true; }
         private void emit(CTraderOpenApiClient.CTraderStreamEvent event) { events.accept(event); }
     }
