@@ -34,7 +34,10 @@ Specialized research tools:
 `prepare_trade_plan` creates one proposed Trade Plan on a CFD market from a
 discussion with the trader (ADR-105). It has no field for the current price or the
 planned risk: Trading OS reads the first and calculates the second, and returns the
-stored values with the link to the plan page. The plan is marked as prepared by the
+stored values with the link to the plan page. It takes either a `quantity` or a
+`risk_amount`, the amount the trader accepts to lose at the stop loss (ADR-106).
+With an amount, Trading OS calculates the quantity, rounds it down, and refuses the
+request when the market minimum or a limit of the account makes it impossible. The plan is marked as prepared by the
 agent. The tool accepts nothing and places no order. It needs the `plans:create`
 permission on the exact broker account and a stable `idempotency_key`.
 

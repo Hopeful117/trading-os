@@ -42,6 +42,10 @@ class AgentPlanPreparationPersistenceTest {
             assertThat(value.agentName()).isEqualTo("Claude");
             assertThat(value.preparedAt()).isEqualTo(now);
         });
+        assertThat(preparations.findFirstByOwnerUserIdAndTradePlanId(ownerId, planId)).hasValueSatisfying(value -> {
+            assertThat(value.riskAmount()).isEqualByComparingTo("4");
+            assertThat(value.quantity()).isEqualByComparingTo("1000");
+        });
         assertThat(service.recordOf(UUID.randomUUID(), planId)).isEmpty();
         assertThatThrownBy(() -> preparations.saveAndFlush(preparation(agent.id(), ownerId, UUID.randomUUID(), now)))
                 .isInstanceOf(DataIntegrityViolationException.class);
@@ -50,6 +54,6 @@ class AgentPlanPreparationPersistenceTest {
     private static AgentPlanPreparationEntity preparation(UUID agentId, UUID ownerId, UUID planId, Instant now) {
         return new AgentPlanPreparationEntity(UUID.randomUUID(), planId, agentId, UUID.randomUUID(), UUID.randomUUID(),
                 ownerId, UUID.randomUUID(), UUID.randomUUID(), "key", "d".repeat(64), new BigDecimal("1.0686"),
-                new BigDecimal("3.90"), now);
+                new BigDecimal("3.90"), new BigDecimal("4"), new BigDecimal("1000"), now);
     }
 }

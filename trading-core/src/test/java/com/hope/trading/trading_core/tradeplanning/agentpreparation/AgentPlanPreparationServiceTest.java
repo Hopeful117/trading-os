@@ -21,6 +21,9 @@ import com.hope.trading.trading_core.model.Account;
 import com.hope.trading.trading_core.brokeraccount.domain.ExecutionMode;
 import com.hope.trading.trading_core.repository.AccountRepository;
 import com.hope.trading.trading_core.risk.application.CfdRiskProjectionService;
+import com.hope.trading.trading_core.risk.application.PositionLimitsService;
+import com.hope.trading.trading_core.risk.application.PositionLimitsService.PositionLimits;
+import com.hope.trading.trading_core.risk.application.RiskEvaluationException;
 import com.hope.trading.trading_core.security.AgentPrincipal;
 import com.hope.trading.trading_core.shared.domain.model.InstrumentProductType;
 import com.hope.trading.trading_core.tradeplanning.agentpreparation.AgentPlanPreparationDtos.Direction;
@@ -73,11 +76,12 @@ class AgentPlanPreparationServiceTest {
     private final MarketService markets = mock(MarketService.class);
     private final ReadOnlyMarketValuationPort valuation = mock(ReadOnlyMarketValuationPort.class);
     private final ManualTradePlanOrchestrationService manualPlans = mock(ManualTradePlanOrchestrationService.class);
+    private final PositionLimitsService positionLimits = mock(PositionLimitsService.class);
     private final OpportunityTradePlanOrchestrationService plans = mock(OpportunityTradePlanOrchestrationService.class);
     private final AgentPlanPreparationService service = new AgentPlanPreparationService(preparations, authorization,
             mock(AgentIdentityRepository.class), brokerAccounts, accounts, markets,
-            new InstrumentFinancialContractMapper(), valuation, new CfdRiskProjectionService(), manualPlans, plans,
-            new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
+            new InstrumentFinancialContractMapper(), valuation, new CfdRiskProjectionService(), positionLimits,
+            manualPlans, plans, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
 
     private final UUID ownerId = UUID.randomUUID();
     private final UUID accountId = UUID.randomUUID();
@@ -97,6 +101,7 @@ class AgentPlanPreparationServiceTest {
         when(account.getBaseCurrency()).thenReturn("USD");
         when(accounts.findByBrokerAccountId(brokerAccount.id())).thenReturn(Optional.of(account));
         market(InstrumentProductType.CFD, true);
+        limits("1000", "200000");
         price("1.0686", "AVAILABLE");
         when(preparations.saveAndFlush(any())).thenAnswer(call -> {
             stored.add(call.getArgument(0));
@@ -248,6 +253,116 @@ class AgentPlanPreparationServiceTest {
         refuses(shortAtMarket(), 403, "PLAN_PREPARATION_NOT_AUTHORIZED");
     }
 
+    @Test
+    void calculatesTheLargestQuantityThatRisksAtMostTheAmount() {
+        // 0.0039 per unit: 200 USD would be 51,282 units, and the market accepts thousands only.
+        var prepared = prepare(risking("200"));
+
+        assertThat(createdPlan(1).quantity()).isEqualByComparingTo("51000");
+        assertThat(createdPlan(1).monetaryRisk()).isEqualByComparingTo("198.90");
+        assertThat(stored.getFirst().riskAmount()).isEqualByComparingTo("200");
+        assertThat(prepared.requestedRiskAmount()).isEqualTo("200");
+    }
+
+    @Test
+    void acceptsAnAmountEqualToTheRiskOfAnAllowedQuantity() {
+        prepare(risking("3.90"));
+
+        assertThat(createdPlan(1).quantity()).isEqualByComparingTo("1000");
+        assertThat(createdPlan(1).monetaryRisk()).isEqualByComparingTo("3.90");
+    }
+
+    @Test
+    void calculatesTheQuantityInTheCurrencyOfTheAccount() {
+        // One unit of the quote currency is worth half a dollar, so the same amount allows twice the quantity.
+        market(InstrumentProductType.CFD, true, "GBP");
+        price("1.0686", "AVAILABLE", "0.5");
+        prepare(risking("200"));
+
+        assertThat(createdPlan(1).quantity()).isEqualByComparingTo("102000");
+        assertThat(createdPlan(1).monetaryRisk()).isEqualByComparingTo("198.90");
+    }
+
+    @Test
+    void refusesAQuantityAndAnAmountTogetherOrNeither() {
+        Request both = shortAtMarket();
+        refuses(sized(both, both.quantity(), new BigDecimal("200")), 422, "QUANTITY_OR_RISK_AMOUNT_REQUIRED");
+        refuses(sized(both, null, null), 422, "QUANTITY_OR_RISK_AMOUNT_REQUIRED");
+        assertThat(stored).isEmpty();
+    }
+
+    @Test
+    void refusesAnAmountBelowTheSmallestQuantityAndGivesItsRisk() {
+        assertThat(detailOf(risking("3.89"), "RISK_AMOUNT_TOO_SMALL")).contains("1000,", "3.90 USD");
+    }
+
+    @Test
+    void refusesAnAmountAboveALimitAndGivesTheLargestQuantity() {
+        // 200,000 / 1.0686 is 187,160 units.
+        assertThat(detailOf(risking("800"), "RISK_AMOUNT_ABOVE_MAX_EXPOSURE")).contains("187000 ", "729.30 USD");
+        limits("500", "200000");
+        assertThat(detailOf(risking("800"), "RISK_AMOUNT_ABOVE_MAX_POSITION_RISK"))
+                .contains("128000 ", "499.20 USD");
+        limits("500", "900");
+        assertThat(detailOf(risking("800"), "RISK_AMOUNT_ABOVE_MAX_EXPOSURE")).contains("no quantity");
+        assertThat(stored).isEmpty();
+    }
+
+    @Test
+    void refusesToGuessWithoutTheLimitsOfTheAccount() {
+        doThrow(new RiskEvaluationException("ACCOUNT_LIMITS_UNAVAILABLE", "no equity", 422))
+                .when(positionLimits).of(any(), any());
+
+        refuses(risking("200"), 422, "ACCOUNT_LIMITS_UNAVAILABLE");
+        prepare(shortAtMarket());
+        assertThat(createdPlan(1).quantity()).isEqualByComparingTo("1000");
+    }
+
+    @Test
+    void repeatsAnUnconfirmedCreationWithTheSameCalculatedQuantity() {
+        when(manualPlans.create(any(), any(), any()))
+                .thenThrow(new ManualTradePlanException("MARKET_INTELLIGENCE_UNAVAILABLE", "down", 503))
+                .thenReturn(new ManualTradePlanOrchestrationService.Response(planId, 1));
+        assertThatThrownBy(() -> prepare(risking("200"))).hasMessage("PLAN_CREATION_OUTCOME_UNKNOWN");
+        price("1.0700", "AVAILABLE");
+        prepare(risking("200.00"));
+
+        assertThat(createdPlan(2)).isEqualTo(createdPlan(2, 0));
+        assertThat(createdPlan(2).quantity()).isEqualByComparingTo("51000");
+    }
+
+    /** The digest of a request without an amount is the one stored before the amount existed. */
+    @Test
+    void doesNotChangeTheDigestOfARequestWithAQuantity() throws Exception {
+        assertThat(new ObjectMapper().writeValueAsString(shortAtMarket())).doesNotContain("riskAmount");
+        assertThat(new ObjectMapper().writeValueAsString(risking("200"))).contains("riskAmount");
+    }
+
+    private String detailOf(Request request, String code) {
+        refuses(request, 422, code);
+        try {
+            prepare(request);
+        } catch (AgentOperationException refusal) {
+            return refusal.detail();
+        }
+        throw new AssertionError("not refused");
+    }
+
+    private Request risking(String amount) {
+        return sized(shortAtMarket(), null, new BigDecimal(amount));
+    }
+
+    private static Request sized(Request from, BigDecimal quantity, BigDecimal riskAmount) {
+        return new Request(from.brokerAccountId(), from.marketId(), from.direction(), from.entryType(),
+                from.entryPrice(), quantity, from.stopLoss(), from.stopRationale(), from.takeProfits(), from.thesis(),
+                from.confirmationConditions(), from.invalidationConditions(), from.managementRules(), riskAmount);
+    }
+
+    private void limits(String loss, String value) {
+        doReturn(new PositionLimits(new BigDecimal(loss), new BigDecimal(value)))
+                .when(positionLimits).of(accountId, ownerId);
+    }
+
     private AgentPlanPreparationDtos.Prepared prepare(Request request) {
         return service.prepare(agent, request, KEY, "c");
     }
@@ -279,7 +394,7 @@ class AgentPlanPreparationServiceTest {
         return new Request(brokerAccount.id(), marketId, direction, type, entry == null ? null : new BigDecimal(entry),
                 new BigDecimal(quantity), new BigDecimal(stop), "Above the last high",
                 List.of(new Target(new BigDecimal(target), new BigDecimal("100"))), "Trend",
-                List.of("Close below 1.0680"), List.of("Close above 1.0725"), null);
+                List.of("Close below 1.0680"), List.of("Close above 1.0725"), null, null);
     }
 
     private void grant(boolean allowed) {
@@ -291,10 +406,14 @@ class AgentPlanPreparationServiceTest {
     }
 
     private void market(InstrumentProductType type, boolean tradable) {
+        market(type, tradable, "USD");
+    }
+
+    private void market(InstrumentProductType type, boolean tradable, String quote) {
         MarketState state = mock(MarketState.class);
         when(state.isTradable()).thenReturn(tradable);
         MarketResponse market = MarketResponse.builder().marketId(marketId).provider(MarketProvider.CTRADER)
-                .symbol("EUR/USD").baseAsset("EUR").quoteAsset("USD").productType(type)
+                .symbol("EUR/USD").baseAsset("EUR").quoteAsset(quote).productType(type)
                 .quantityUnit("UNDERLYING_UNITS").contractMultiplier(BigDecimal.ONE).contractSourceId("contract")
                 .contractSourceVersion(1L).contractObservedAt(NOW).marketState(state)
                 .marketConstraints(new MarketConstraints(new BigDecimal("1000"), new BigDecimal("1000"), null,
@@ -303,8 +422,16 @@ class AgentPlanPreparationServiceTest {
     }
 
     private void price(String price, String status) {
+        price(price, status, null);
+    }
+
+    private void price(String price, String status, String gbpToUsd) {
+        BigDecimal rate = gbpToUsd == null ? BigDecimal.ONE : new BigDecimal(gbpToUsd);
+        List<MarketValuationPort.ConversionLeg> legs = gbpToUsd == null ? List.of()
+                : List.of(new MarketValuationPort.ConversionLeg("GBP", "USD", rate, "MID", "observation", NOW, NOW));
         var fact = new MarketValuationPort.Fact("INSTRUMENT", "proposed", marketId, null, null,
-                new BigDecimal(price), new BigDecimal(price), BigDecimal.ONE, status, "observation", NOW, NOW, NOW, NOW);
+                new BigDecimal(price).multiply(rate), new BigDecimal(price), rate, status, "observation", NOW, NOW,
+                NOW, NOW, legs);
         doReturn(new MarketValuationPort.Snapshot(UUID.randomUUID(), 1, "USD", NOW, NOW, "policy", "PT5M", true,
                 List.of(fact), "{}")).when(valuation).valueReadOnly(eq("USD"), eq(NOW), any(), any(), any());
     }

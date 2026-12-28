@@ -9,5 +9,5 @@ import org.springframework.web.bind.annotation.*;
         ClientDecisionController.class, AgentPlanPreparationController.class})
 public class AgentOperationExceptionHandler {
     @ExceptionHandler(AgentOperationException.class)
-    ResponseEntity<ProblemDetail> handle(AgentOperationException e) { var detail = ProblemDetail.forStatusAndDetail(HttpStatus.valueOf(e.status()), e.getMessage()); detail.setProperty("code", e.getMessage()); return ResponseEntity.status(e.status()).body(detail); }
+    ResponseEntity<ProblemDetail> handle(AgentOperationException e) { var detail = ProblemDetail.forStatusAndDetail(HttpStatus.valueOf(e.status()), e.detail()); detail.setProperty("code", e.getMessage()); return ResponseEntity.status(e.status()).body(detail); }
 }

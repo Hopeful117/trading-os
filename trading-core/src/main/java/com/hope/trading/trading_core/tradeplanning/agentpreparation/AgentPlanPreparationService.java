@@ -17,6 +17,8 @@ import com.hope.trading.trading_core.market_data.valuation.ReadOnlyMarketValuati
 import com.hope.trading.trading_core.model.Account;
 import com.hope.trading.trading_core.repository.AccountRepository;
 import com.hope.trading.trading_core.risk.application.CfdRiskProjectionService;
+import com.hope.trading.trading_core.risk.application.PositionLimitsService;
+import com.hope.trading.trading_core.risk.application.RiskEvaluationException;
 import com.hope.trading.trading_core.security.AgentPrincipal;
 import com.hope.trading.trading_core.shared.domain.model.InstrumentFinancialContract;
 import com.hope.trading.trading_core.shared.domain.model.InstrumentProductType;
@@ -49,6 +51,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 /**
@@ -68,6 +71,7 @@ public class AgentPlanPreparationService {
     private final InstrumentFinancialContractMapper contracts;
     private final ReadOnlyMarketValuationPort valuation;
     private final CfdRiskProjectionService cfdRisk;
+    private final PositionLimitsService positionLimits;
     private final ManualTradePlanOrchestrationService manualPlans;
     private final OpportunityTradePlanOrchestrationService plans;
     private final ObjectMapper mapper;
@@ -77,7 +81,8 @@ public class AgentPlanPreparationService {
             AgentPlanPreparationRepository preparations, AgentAuthorizationService authorization,
             AgentIdentityRepository agents, BrokerAccountRepository brokerAccounts, AccountRepository accounts,
             MarketService markets, InstrumentFinancialContractMapper contracts, ReadOnlyMarketValuationPort valuation,
-            CfdRiskProjectionService cfdRisk, ManualTradePlanOrchestrationService manualPlans,
+            CfdRiskProjectionService cfdRisk, PositionLimitsService positionLimits,
+            ManualTradePlanOrchestrationService manualPlans,
             OpportunityTradePlanOrchestrationService plans, ObjectMapper mapper, Clock clock) {
         this.preparations = preparations;
         this.authorization = authorization;
@@ -88,6 +93,7 @@ public class AgentPlanPreparationService {
         this.contracts = contracts;
         this.valuation = valuation;
         this.cfdRisk = cfdRisk;
+        this.positionLimits = positionLimits;
         this.manualPlans = manualPlans;
         this.plans = plans;
         this.mapper = mapper;
@@ -109,12 +115,12 @@ public class AgentPlanPreparationService {
             AgentPlanPreparationEntity known = earlier.get();
             if (!known.requestDigest().equals(digest)) throw failure(409, "IDEMPOTENCY_CONFLICT");
             if (known.status() == Status.REFUSED) throw failure(409, "PLAN_PREPARATION_ALREADY_REFUSED");
-            // An unconfirmed creation is repeated with the same price and risk, so it finds the same plan.
+            // An unconfirmed creation is repeated with the same price, quantity and risk, so it finds the same plan.
             if (known.status() == Status.CREATING) create(agent, request, known, true);
             return stored(agent, account, known);
         }
 
-        Calculated calculated = calculate(request, account);
+        Calculated calculated = calculate(request, account, agent.ownerUserId());
         UUID id = UUID.randomUUID();
         AgentPlanPreparationEntity preparation;
         try {
@@ -122,7 +128,7 @@ public class AgentPlanPreparationService {
                     expectedPlanId(agent.ownerUserId(), account.getAccountId(), id), agent.agentId(),
                     agent.credentialId(), grantId, agent.ownerUserId(), request.brokerAccountId(),
                     account.getAccountId(), idempotencyKey, digest, calculated.referencePrice(),
-                    calculated.monetaryRisk(), clock.instant()));
+                    calculated.monetaryRisk(), request.riskAmount(), calculated.quantity(), clock.instant()));
         } catch (DataIntegrityViolationException sameKey) {
             throw failure(409, "PLAN_PREPARATION_IN_PROGRESS");
         }
@@ -145,7 +151,8 @@ public class AgentPlanPreparationService {
                     plain(request.stopLoss()), request.stopRationale(),
                     request.takeProfits().stream().map(target -> new ManualTradePlanRequest.TakeProfit(
                             plain(target.price()), plain(target.allocationPercent()))).toList(),
-                    plain(request.quantity()), plain(preparation.monetaryRisk()), request.thesis(),
+                    plain(preparation.quantity() == null ? request.quantity() : preparation.quantity()),
+                    plain(preparation.monetaryRisk()), request.thesis(),
                     distinct(request.confirmationConditions()), distinct(request.invalidationConditions()),
                     distinct(request.managementRules())), planKey(preparation.id()));
         } catch (ManualTradePlanException refusal) {
@@ -161,10 +168,13 @@ public class AgentPlanPreparationService {
         preparations.save(preparation);
     }
 
-    private record Calculated(BigDecimal referencePrice, BigDecimal monetaryRisk) {
+    private record Calculated(BigDecimal referencePrice, BigDecimal quantity, BigDecimal monetaryRisk) {
     }
 
-    private Calculated calculate(Request request, Account account) {
+    private Calculated calculate(Request request, Account account, UUID ownerId) {
+        if ((request.quantity() == null) == (request.riskAmount() == null)) {
+            throw failure(422, "QUANTITY_OR_RISK_AMOUNT_REQUIRED");
+        }
         if (request.entryType() == EntryType.LIMIT && request.entryPrice() == null) {
             throw failure(422, "ENTRY_PRICE_REQUIRED");
         }
@@ -173,7 +183,7 @@ public class AgentPlanPreparationService {
         }
         MarketResponse market = market(request.marketId());
         InstrumentFinancialContract contract = contract(market);
-        requireAllowedQuantity(contract, request.quantity());
+        if (request.quantity() != null) requireAllowedQuantity(contract, request.quantity());
         MarketValuationPort.Snapshot snapshot = snapshot(request, account, market);
         MarketValuationPort.Fact price = snapshot.facts().stream()
                 .filter(fact -> PROPOSED.equals(fact.id()) && "AVAILABLE".equals(fact.status())
@@ -182,16 +192,28 @@ public class AgentPlanPreparationService {
         // A limit order is measured from its own price, a market order from the current one.
         BigDecimal reference = request.entryPrice() == null ? price.sourcePrice() : request.entryPrice();
         requireCoherentPrices(request, contract, reference);
-        BigDecimal signedQuantity = request.direction() == Direction.LONG
-                ? request.quantity() : request.quantity().negate();
+        Function<BigDecimal, CfdRiskProjectionService.Proposed> projection = quantity -> {
+            try {
+                return cfdRisk.projectProposed(contract,
+                        request.direction() == Direction.LONG ? quantity : quantity.negate(), request.entryPrice(),
+                        request.stopLoss(), null, price, snapshot.sourceVersion(), account.getBaseCurrency());
+            } catch (IllegalArgumentException incomplete) {
+                throw failure(422, "PLANNED_RISK_UNAVAILABLE");
+            }
+        };
+        BigDecimal quantity = request.quantity() != null ? request.quantity()
+                : new RiskAmountSizing(contract, projection.apply(RiskAmountSizing.smallestQuantity(contract)),
+                account.getBaseCurrency()).quantityFor(request.riskAmount(), limits(account, ownerId));
+        // Rounded up, so that the trader never reads less than the calculated loss.
+        return new Calculated(reference, quantity,
+                projection.apply(quantity).stopRisk().amount().setScale(2, RoundingMode.CEILING));
+    }
+
+    private PositionLimitsService.PositionLimits limits(Account account, UUID ownerId) {
         try {
-            BigDecimal risk = cfdRisk.projectProposed(contract, signedQuantity, request.entryPrice(),
-                    request.stopLoss(), null, price, snapshot.sourceVersion(), account.getBaseCurrency())
-                    .stopRisk().amount();
-            // Rounded up, so that the trader never reads less than the calculated loss.
-            return new Calculated(reference, risk.setScale(2, RoundingMode.CEILING));
-        } catch (IllegalArgumentException incomplete) {
-            throw failure(422, "PLANNED_RISK_UNAVAILABLE");
+            return positionLimits.of(account.getAccountId(), ownerId);
+        } catch (RiskEvaluationException unavailable) {
+            throw new AgentOperationException(unavailable.status(), unavailable.code(), unavailable.getMessage());
         }
     }
 
@@ -271,7 +293,8 @@ public class AgentPlanPreparationService {
                 text(plan.quantity()), text(plan.stopLoss()),
                 plan.takeProfits() == null ? List.of()
                         : plan.takeProfits().stream().map(AgentPlanPreparationService::text).toList(),
-                text(plan.monetaryRisk()), text(plan.riskReward()), account.getBaseCurrency(), plan.expiresAt());
+                text(plan.monetaryRisk()), text(plan.riskReward()), account.getBaseCurrency(), plan.expiresAt(),
+                text(preparation.riskAmount()));
     }
 
     private UUID authorize(AgentPrincipal agent, UUID brokerAccountId, String correlationId) {

@@ -61,18 +61,37 @@ async def test_sends_the_intention_and_returns_the_stored_values(gateway):
 
 
 @pytest.mark.asyncio
-async def test_has_no_field_for_the_price_or_the_risk():
+async def test_sends_the_amount_to_risk_and_lets_trading_os_calculate_the_quantity(gateway):
+    await call(quantity=None, risk_amount=200)
+
+    payload = gateway.requests[0][1]
+    assert payload["riskAmount"] == "200"
+    assert payload["quantity"] is None
+
+
+@pytest.mark.asyncio
+async def test_leaves_the_choice_between_quantity_and_amount_to_trading_os(gateway):
+    await call(risk_amount=200)
+    await call(quantity=None)
+
+    assert [(payload["quantity"], payload["riskAmount"]) for _, payload, _ in gateway.requests] == [
+        ("1000", "200"), (None, None)]
+
+
+@pytest.mark.asyncio
+async def test_has_no_field_for_the_price_or_the_calculated_risk():
     async with Client(server.mcp) as client:
         tools = {tool.name: tool for tool in (await client.list_tools()).tools}
     schema = tools["prepare_trade_plan"].input_schema
 
-    assert set(schema["properties"]) == {*ARGUMENTS, "entry_price", "management_rules"}
+    assert set(schema["properties"]) == {*ARGUMENTS, "risk_amount", "entry_price", "management_rules"}
     assert {"stop_loss", "stop_rationale"} <= set(schema["required"])
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("changes", [
-    {"stop_loss": None}, {"stop_rationale": ""}, {"quantity": -1}, {"take_profits": []}, {"direction": "UP"},
+    {"stop_loss": None}, {"stop_rationale": ""}, {"quantity": -1}, {"take_profits": []},
+    {"risk_amount": 0}, {"risk_amount": 10.001}, {"direction": "UP"},
 ])
 async def test_refuses_an_incomplete_request_without_calling_trading_os(gateway, changes):
     assert (await call(**changes)).is_error

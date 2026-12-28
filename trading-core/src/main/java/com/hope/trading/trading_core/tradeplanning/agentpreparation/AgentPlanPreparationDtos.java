@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.tradeplanning.agentpreparation;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.Digits;
@@ -22,25 +23,32 @@ public final class AgentPlanPreparationDtos {
 
     public enum EntryType { MARKET, LIMIT }
 
-    /** What the agent proposes. It cannot give the current price or the planned risk (ADR-105). */
+    /**
+     * What the agent proposes. It cannot give the current price or the planned risk (ADR-105). It gives
+     * either a quantity or the amount the trader accepts to lose, never both (ADR-106).
+     */
     public record Request(
             @NotNull UUID brokerAccountId,
             @NotNull UUID marketId,
             @NotNull Direction direction,
             @NotNull EntryType entryType,
             @Positive @Digits(integer = 12, fraction = 12) BigDecimal entryPrice,
-            @NotNull @Positive @Digits(integer = 12, fraction = 12) BigDecimal quantity,
+            @Positive @Digits(integer = 12, fraction = 12) BigDecimal quantity,
             @NotNull @Positive @Digits(integer = 12, fraction = 12) BigDecimal stopLoss,
             @NotBlank @Size(max = 500) String stopRationale,
             @NotEmpty @Size(max = 5) List<@NotNull @Valid Target> takeProfits,
             @NotBlank @Size(max = 2000) String thesis,
             @NotEmpty @Size(max = 10) List<@NotBlank @Size(max = 300) String> confirmationConditions,
             @NotEmpty @Size(max = 10) List<@NotBlank @Size(max = 300) String> invalidationConditions,
-            @Size(max = 10) List<@NotBlank @Size(max = 300) String> managementRules) {
+            @Size(max = 10) List<@NotBlank @Size(max = 300) String> managementRules,
+            // Absent from the digest when unused, so that a request stored before ADR-106 can be repeated.
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Positive @Digits(integer = 12, fraction = 2) BigDecimal riskAmount) {
         public Request {
             entryPrice = strip(entryPrice);
             quantity = strip(quantity);
             stopLoss = strip(stopLoss);
+            riskAmount = strip(riskAmount);
         }
     }
 
@@ -62,7 +70,8 @@ public final class AgentPlanPreparationDtos {
     public record Prepared(UUID tradePlanId, long tradePlanVersion, String instrument, String productType,
                            String direction, String entryType, String entryPrice, String referencePrice,
                            String quantity, String stopLoss, List<String> takeProfits, String monetaryRisk,
-                           String riskReward, String currency, Instant planExpiresAt) {
+                           String riskReward, String currency, Instant planExpiresAt,
+                           String requestedRiskAmount) {
     }
 
     /** What the web interface and the decision form show about a plan prepared by an agent. */
