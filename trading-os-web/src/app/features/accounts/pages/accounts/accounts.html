@@ -391,6 +391,7 @@
     {{ feedback.message }}
   </p>
 }
+@let synchronizationByAccount = synchronizations | async;
 <div class="accounts-container">
   @if (accountState | async; as state) {
     @for (account of state.accounts; track account.accountId) {
@@ -410,6 +411,24 @@
                 : 'Synchroniser le compte'
             }}
           </button>
+          @if (synchronizationByAccount?.[account.brokerAccountId]; as status) {
+            <p
+              class="synchronization-status"
+              [class.paused]="status.state === 'PAUSED' || status.reason !== null"
+              data-testid="automatic-synchronization-status"
+            >
+              @if (status.lastSynchronizedAt) {
+                <span
+                  >Dernière synchronisation :
+                  {{ status.lastSynchronizedAt | date: 'dd/MM/yyyy HH:mm' }}</span
+                >
+              }
+              <span>{{ synchronizationLabel(status) }}</span>
+              @if (status.nextSynchronizationAt) {
+                <span>Prochaine vers {{ status.nextSynchronizationAt | date: 'HH:mm' }}.</span>
+              }
+            </p>
+          }
         }
       </div>
     }

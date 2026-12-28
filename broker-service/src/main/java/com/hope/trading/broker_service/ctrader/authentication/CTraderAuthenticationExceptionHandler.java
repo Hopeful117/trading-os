@@ -7,14 +7,23 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.util.Map;
 import java.util.LinkedHashMap;
+import java.util.Set;
 
 @RestControllerAdvice
 public class CTraderAuthenticationExceptionHandler {
+    private static final String AUTHORIZATION_REQUIRED = "BROKER_AUTHORIZATION_REQUIRED";
+    /** Provider answers that only a new authorization by the user can resolve. */
+    private static final Set<String> AUTHORIZATION_ERROR_CODES = Set.of(
+            "OA_AUTH_TOKEN_EXPIRED", "CH_ACCESS_TOKEN_INVALID", "ACCOUNT_NOT_AUTHORIZED");
+
     @ExceptionHandler(CTraderAuthenticationException.class)
     public ResponseEntity<Map<String, String>> handle(CTraderAuthenticationException exception) {
         Map<String, String> body = new LinkedHashMap<>();
         body.put("message", exception.getMessage());
         CTraderAuthenticationException.ProviderDiagnostic diagnostic = exception.diagnostic();
+        if (exception instanceof CTraderAuthorizationRequiredException || refusesAuthorization(diagnostic)) {
+            body.put("code", AUTHORIZATION_REQUIRED);
+        }
         if (diagnostic != null) {
             put(body, "stage", diagnostic.stage());
             put(body, "requestPayloadType", diagnostic.requestPayloadType());
@@ -27,6 +36,15 @@ public class CTraderAuthenticationExceptionHandler {
             put(body, "correlationId", diagnostic.correlationId());
         }
         return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    }
+
+    private boolean refusesAuthorization(CTraderAuthenticationException.ProviderDiagnostic diagnostic) {
+        if (diagnostic == null) return false;
+        if (diagnostic.providerErrorCode() != null) {
+            return AUTHORIZATION_ERROR_CODES.contains(diagnostic.providerErrorCode());
+        }
+        // An account disconnect event carries no error code, only this reason.
+        return "Access Token is expired".equalsIgnoreCase(diagnostic.providerReason());
     }
 
     private void put(Map<String, String> body, String key, Object value) {
@@ -48,5 +66,11 @@ public class CTraderAuthenticationExceptionHandler {
             CTraderSnapshotDeferredException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(Map.of("code", "BROKER_SNAPSHOT_DEFERRED", "message", exception.getMessage()));
+    }
+
+    @ExceptionHandler(CTraderAutomaticBudgetException.class)
+    public ResponseEntity<Map<String, String>> handleAutomaticBudget(CTraderAutomaticBudgetException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("code", "BROKER_AUTOMATIC_LIMIT_REACHED", "message", exception.getMessage()));
     }
 }

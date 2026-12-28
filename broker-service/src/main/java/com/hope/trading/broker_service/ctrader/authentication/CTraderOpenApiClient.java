@@ -72,6 +72,12 @@ public interface CTraderOpenApiClient {
     record CTraderClosePositionResponse(String externalOrderId, String correlationId) {
     }
 
+    /** Same observation, recorded against the allowance of automatic synchronization. */
+    default CTraderReadOnlyObservation automaticReadOnlyObservation(CTraderToken token, String externalAccountId,
+                                                                    Instant from, Instant to) {
+        return readOnlyObservation(token, externalAccountId, from, to);
+    }
+
     default CTraderReadOnlyObservation readOnlyObservation(CTraderToken token,
                                                             String externalAccountId,
                                                             Instant from,

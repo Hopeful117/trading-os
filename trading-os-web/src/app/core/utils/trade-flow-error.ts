@@ -28,6 +28,20 @@ export function tradePreparationFailure(error: unknown): TradePreparationFailure
   };
 }
 
+/** Why the account facts could not be refreshed. The step that needed them was not started. */
+export function accountRefreshErrorMessage(error: unknown): string {
+  const code = error instanceof HttpErrorResponse ? error.error?.code : null;
+  switch (code) {
+    case 'BROKER_AUTHORIZATION_REQUIRED':
+      return 'The account data is too old and the cTrader authorization has expired. Connect the account again on the accounts page.';
+    case 'BROKER_SNAPSHOT_DEFERRED':
+      return 'The account data is too old and was refreshed less than two minutes ago or is being refreshed. Try again in two minutes.';
+    case 'BROKER_ACCOUNT_SNAPSHOT_INCOMPLETE':
+      return 'The account data is too old and the broker returned incomplete data. Try again in two minutes.';
+  }
+  return 'The account data is too old and could not be refreshed from the broker. Try again in two minutes.';
+}
+
 export function tradeFlowErrorMessage(error: unknown, fallback: string): string {
   if (!(error instanceof HttpErrorResponse)) {
     return fallback;

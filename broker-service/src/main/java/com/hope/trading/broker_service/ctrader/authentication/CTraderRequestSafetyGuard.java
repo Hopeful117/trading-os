@@ -22,6 +22,10 @@ import java.util.UUID;
 public class CTraderRequestSafetyGuard {
     private static final Logger log = LoggerFactory.getLogger(CTraderRequestSafetyGuard.class);
     private static final String GLOBAL_SCOPE = "GLOBAL";
+    /** Trigger recorded on every request of a synchronization the user did not ask for. */
+    public static final String AUTOMATIC_TRIGGER = "AUTOMATIC_SYNCHRONIZATION";
+    /** Requests one account snapshot sends, as measured in the request journal. */
+    static final long REQUESTS_PER_SNAPSHOT = 9;
 
     private final JdbcTemplate jdbc;
     private final CTraderSafetyProperties properties;
@@ -47,6 +51,23 @@ public class CTraderRequestSafetyGuard {
 
     public SnapshotLease acquireExpectedMargin(String externalAccountId) {
         return acquire(externalAccountId, "MARGIN:", properties.marginInterval());
+    }
+
+    /** Refuses an automatic snapshot that would not fit in what remains of its daily allowance. */
+    public void requireAutomaticSnapshotAllowance() {
+        if (!properties.enabled()) return;
+        Long used = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM ctrader_request_safety_event
+                 WHERE request_day = ? AND trigger = ? AND outcome = 'RESERVED'
+                """, Long.class, LocalDate.now(clock), AUTOMATIC_TRIGGER);
+        long count = used == null ? 0 : used;
+        if (count + REQUESTS_PER_SNAPSHOT > properties.automaticDailyLimit()) {
+            meters.counter("ctrader.protocol.events", "event", "automatic_limit").increment();
+            log.warn("ctrader_automatic_synchronization_limit_reached used={} limit={}",
+                    count, properties.automaticDailyLimit());
+            throw new CTraderAutomaticBudgetException(
+                    "cTrader automatic synchronization reached its daily request limit");
+        }
     }
 
     private SnapshotLease acquire(String externalAccountId, String scopePrefix, Duration cooldown) {

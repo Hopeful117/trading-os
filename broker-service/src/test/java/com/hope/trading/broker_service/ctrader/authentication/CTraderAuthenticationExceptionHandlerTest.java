@@ -44,6 +44,7 @@ class CTraderAuthenticationExceptionHandlerTest {
                         "accessToken=secret\nAuthorization: Bearer token", "corr-1")));
 
         assertThat(response.getBody())
+                .containsEntry("code", "BROKER_AUTHORIZATION_REQUIRED")
                 .containsEntry("stage", "ACCOUNT_AUTH")
                 .containsEntry("requestPayloadType", "2102")
                 .containsEntry("responsePayloadType", "2142")
@@ -53,5 +54,27 @@ class CTraderAuthenticationExceptionHandlerTest {
                 .doesNotContainKey("accessToken")
                 .doesNotContainKey("refreshToken")
                 .doesNotContainKey("clientSecret");
+    }
+
+    @Test
+    void tellsWhenOnlyANewAuthorizationCanSucceed() {
+        assertThat(handler.handle(new CTraderAuthorizationRequiredException("cTrader authentication has expired"))
+                .getBody()).containsEntry("code", "BROKER_AUTHORIZATION_REQUIRED");
+        assertThat(handler.handle(refused("CH_ACCESS_TOKEN_INVALID")).getBody())
+                .containsEntry("code", "BROKER_AUTHORIZATION_REQUIRED");
+        assertThat(handler.handle(refused("CH_SERVER_NOT_REACHABLE")).getBody()).doesNotContainKey("code");
+    }
+
+    @Test
+    void exposesTheAutomaticSynchronizationLimit() {
+        var response = handler.handleAutomaticBudget(new CTraderAutomaticBudgetException("limit"));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody()).containsEntry("code", "BROKER_AUTOMATIC_LIMIT_REACHED");
+    }
+
+    private CTraderAuthenticationException refused(String errorCode) {
+        return new CTraderAuthenticationException("refused", new CTraderAuthenticationException.ProviderDiagnostic(
+                "ACCOUNT_AUTH", 2102, null, 2142, null, errorCode, null, null, "corr-1"));
     }
 }

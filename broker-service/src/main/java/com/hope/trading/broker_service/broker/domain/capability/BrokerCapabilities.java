@@ -18,6 +18,10 @@ public final class BrokerCapabilities {
     }
     public interface AuthoritativeSnapshotCapability {
         BrokerAccountSnapshotV2 snapshot(UUID brokerAccountId);
+
+        default BrokerAccountSnapshotV2 snapshot(UUID brokerAccountId, SnapshotTrigger trigger) {
+            return snapshot(brokerAccountId);
+        }
     }
     public interface TechnicalCapability {
         TechnicalCapabilities capabilities(UUID brokerAccountId, String instrument);

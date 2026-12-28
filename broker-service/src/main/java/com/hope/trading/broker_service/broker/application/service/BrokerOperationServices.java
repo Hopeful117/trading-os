@@ -1,6 +1,7 @@
 package com.hope.trading.broker_service.broker.application.service;
 
 import com.hope.trading.broker_service.broker.domain.capability.BrokerCapabilities.*;
+import com.hope.trading.broker_service.broker.domain.capability.SnapshotTrigger;
 import com.hope.trading.broker_service.broker.domain.exception.BrokerExceptions.BrokerAuthorizationException;
 import com.hope.trading.broker_service.broker.domain.model.BrokerModels.*;
 import com.hope.trading.broker_service.broker.infrastructure.monitoring.BrokerOperationsMetrics;
@@ -44,6 +45,10 @@ public final class BrokerOperationServices { private BrokerOperationServices(){}
          }
 
          public BrokerAccountSnapshotV2 get(UUID ownerId, UUID brokerAccountId) {
+               return get(ownerId, brokerAccountId, SnapshotTrigger.USER_REQUEST);
+         }
+
+         public BrokerAccountSnapshotV2 get(UUID ownerId, UUID brokerAccountId, SnapshotTrigger trigger) {
                var connection = connections.findByBrokerAccountIdAndOwnerId(brokerAccountId, ownerId)
                        .orElseThrow(() -> new BrokerAuthorizationException("Broker account is not accessible"));
                var now = clock.instant();
@@ -56,7 +61,7 @@ public final class BrokerOperationServices { private BrokerOperationServices(){}
                var provider = providers.resolve(brokerAccountId);
               var authoritative = provider.capability(AuthoritativeSnapshotCapability.class);
               if (authoritative.isPresent()) {
-                   return metrics.record("account_snapshot_v2", () -> persist(authoritative.get().snapshot(brokerAccountId)));
+                   return metrics.record("account_snapshot_v2", () -> persist(authoritative.get().snapshot(brokerAccountId, trigger)));
               }
               var account = require(provider, AccountCapability.class).account(brokerAccountId);
              var positions = require(provider, PositionCapability.class).positions(brokerAccountId);

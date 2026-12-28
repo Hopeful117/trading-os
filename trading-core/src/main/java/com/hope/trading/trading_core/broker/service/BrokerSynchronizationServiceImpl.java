@@ -45,11 +45,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class BrokerSynchronizationServiceImpl implements BrokerSynchronizationService {
+    private static final String AUTOMATIC_TRIGGER = "AUTOMATIC";
+
     private final UserRepository userRepository;
     private final AccountRepository accountRepository;
     private final TradeRepository tradeRepository;
@@ -87,12 +90,25 @@ public class BrokerSynchronizationServiceImpl implements BrokerSynchronizationSe
 
     @Override
     public BrokerAccountSynchronizationResult synchronize(UUID ownerId, UUID brokerAccountId) {
-        var brokerAccount = requireLiveAccount(ownerId, brokerAccountId);
+        return synchronize(ownerId, brokerAccountId,
+                () -> brokerAccountSnapshotV2Client.getAccountSnapshot(brokerAccountId));
+    }
+
+    @Override
+    public BrokerAccountSynchronizationResult synchronizeAutomatically(UUID ownerId, UUID brokerAccountId) {
+        return synchronize(ownerId, brokerAccountId,
+                () -> brokerAccountSnapshotV2Client.getAccountSnapshot(ownerId, brokerAccountId, AUTOMATIC_TRIGGER));
+    }
+
+    private BrokerAccountSynchronizationResult synchronize(UUID ownerId, UUID brokerAccountId,
+                                                           Supplier<BrokerAccountSnapshotV2Dto> source) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status ->
+                requireLiveAccount(ownerId, brokerAccountId));
         long startedAt = System.nanoTime();
         log.info("broker_account_synchronization_started brokerAccountId={}", brokerAccountId);
         BrokerAccountSnapshotV2Dto snapshot;
         try {
-            snapshot = brokerAccountSnapshotV2Client.getAccountSnapshot(brokerAccountId);
+            snapshot = source.get();
         } catch (RuntimeException exception) {
             log.warn("broker_account_synchronization_snapshot_failed brokerAccountId={} durationMs={} failureType={}",
                     brokerAccountId, elapsedMillis(startedAt), exception.getClass().getSimpleName());
@@ -101,16 +117,16 @@ public class BrokerSynchronizationServiceImpl implements BrokerSynchronizationSe
         log.info("broker_account_synchronization_snapshot_completed brokerAccountId={} durationMs={} completeness={} freshness={}",
                 brokerAccountId, elapsedMillis(startedAt), snapshot == null ? null : snapshot.completeness(),
                 snapshot == null ? null : snapshot.freshness());
-        return new TransactionTemplate(transactionManager).execute(status ->
-                persistSynchronization(ownerId, brokerAccountId, brokerAccount, snapshot));
+        return synchronize(ownerId, brokerAccountId, snapshot);
     }
 
     @Override
     public BrokerAccountSynchronizationResult synchronize(UUID ownerId, UUID brokerAccountId,
                                                           BrokerAccountSnapshotV2Dto snapshot) {
-        var brokerAccount = requireLiveAccount(ownerId, brokerAccountId);
+        // The account is loaded in the transaction that changes it: without a web request, one loaded
+        // before would be detached and its synchronization time would be lost.
         return new TransactionTemplate(transactionManager).execute(status ->
-                persistSynchronization(ownerId, brokerAccountId, brokerAccount, snapshot));
+                persistSynchronization(ownerId, brokerAccountId, requireLiveAccount(ownerId, brokerAccountId), snapshot));
     }
 
     private com.hope.trading.trading_core.brokeraccount.domain.BrokerAccount requireLiveAccount(
