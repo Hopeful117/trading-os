@@ -11,7 +11,8 @@ public final class ExecutionValidationService {
         Objects.requireNonNull(intent); Objects.requireNonNull(now);
         if (!now.isBefore(intent.expiresAt())) throw new ExecutionExpiredException();
         if (intent.status().terminal()) {
-            throw new InvalidExecutionStateException("Terminal execution cannot be submitted");
+            throw new InvalidExecutionStateException(ExecutionRefusal.EXECUTION_FINISHED,
+                    "Terminal execution cannot be submitted");
         }
         if (intent.status() != ExecutionStatus.CREATED
                 && intent.status() != ExecutionStatus.VALIDATED) {

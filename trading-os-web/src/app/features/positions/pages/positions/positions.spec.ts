@@ -382,17 +382,53 @@ describe('Positions', () => {
     expect(positionService.closePosition).toHaveBeenCalled();
   });
 
-  it('confirmFullExposureClose handles error', async () => {
-    positionService.closePosition = vi.fn(() =>
-      throwError(() => ({ error: { message: 'Broker error' } })),
-    );
-    await configureTestingModule({ getAccounts: () => of(accounts) }, positionService);
-    const comp = TestBed.createComponent(Positions).componentInstance;
-    comp.confirmFullExposureClose('account-1', { positionId: 'p1' } as any);
+  it.each([504, 500, 0, 409])(
+    'shows a close request that failed with status %s as uncertain, never as rejected',
+    async (status) => {
+      positionService.closePosition = vi.fn(() =>
+        throwError(() => new HttpErrorResponse({ status })),
+      );
+      await create();
+      fixture.componentInstance.confirmFullExposureClose('account-1', positions[0]);
+      await nextTask();
+      fixture.detectChanges();
 
-    const state = comp.getCloseState('p1', 'account-1');
-    expect(state.status).toBe('REJECTED');
-    expect(state.failureReason).toBe('Broker error');
+      expect(text()).toContain('Incertain');
+      expect(text()).toContain('Vérifiez-la avant de recommencer');
+      expect(text()).not.toContain('Rejetée');
+      expect(text()).not.toContain('Réconcilier');
+      const closeButton = fixture.nativeElement.querySelector('.btn-close-exposure');
+      expect(closeButton.disabled).toBe(true);
+
+      fixture.nativeElement.querySelector('[data-testid="close-still-open-button"]').click();
+      await nextTask();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.getCloseState('p1', 'account-1').status).toBeNull();
+      expect(positionService.closePosition).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('shows a clear refusal of a close request with its reason', async () => {
+    positionService.closePosition = vi.fn(() =>
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 409,
+            error: {
+              code: 'POSITION_ALREADY_CLOSED',
+              detail: 'Cette position est déjà fermée.',
+              nextStep: 'ACT_FIRST',
+            },
+          }),
+      ),
+    );
+    await create();
+    fixture.componentInstance.confirmFullExposureClose('account-1', positions[0]);
+    await nextTask();
+    fixture.detectChanges();
+
+    expect(text()).toContain('Rejetée');
+    expect(text()).toContain('Cette position est déjà fermée.');
   });
 
   it('refreshes positions after close and keeps the close result visible', async () => {

@@ -70,7 +70,22 @@ class BrokerSubmissionStepRegressionTest {
 
         assertThatThrownBy(() -> step.execute(ctx))
                 .isInstanceOf(com.hope.trading.trading_core.execution.domain.exception.InvalidExecutionStateException.class)
-                .hasMessageContaining("unknown, closed, or stale");
+                .extracting(failure -> ((com.hope.trading.trading_core.execution.domain.exception.InvalidExecutionStateException) failure).refusal())
+                .isEqualTo(java.util.Optional.of(com.hope.trading.trading_core.execution.domain.exception.ExecutionRefusal.MARKET_CLOSED));
+        verifyNoInteractions(broker);
+    }
+
+    @Test
+    void aStaleMarketStateIsNotReportedAsAClosedMarket() {
+        var ctx = contextWithAttempt(153);
+        when(markets.findAll()).thenReturn(List.of(
+                cTraderMarket(InstrumentProductType.CFD, NOW.minusSeconds(86_400))));
+        step = new BrokerSubmissionStep(broker, intents, attempts, lifecycle, APPROVED_T1, markets, CLOCK);
+
+        assertThatThrownBy(() -> step.execute(ctx))
+                .isInstanceOf(com.hope.trading.trading_core.execution.domain.exception.InvalidExecutionStateException.class)
+                .extracting(failure -> ((com.hope.trading.trading_core.execution.domain.exception.InvalidExecutionStateException) failure).refusal())
+                .isEqualTo(java.util.Optional.of(com.hope.trading.trading_core.execution.domain.exception.ExecutionRefusal.MARKET_STATE_UNKNOWN));
         verifyNoInteractions(broker);
     }
 

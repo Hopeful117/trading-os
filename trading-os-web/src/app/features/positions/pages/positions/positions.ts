@@ -33,6 +33,10 @@ import {
 } from '../../../../core/models/position-close.model';
 import { AccountService } from '../../../../core/services/account.service';
 import { PositionService } from '../../../../core/services/position.service';
+import { mayHaveBeenSent, serviceRefusal } from '../../../../core/utils/service-refusal';
+
+const CLOSE_OUTCOME_UNKNOWN =
+  'Trading OS n’a pas reçu de réponse claire. La position est peut-être fermée. Vérifiez-la avant de recommencer.';
 
 interface AccountsState {
   accounts: Account[];
@@ -259,15 +263,19 @@ export class Positions {
         state.commandId = response.commandId;
         state.status = response.status as PositionCloseStatus;
         state.externalOrderId = response.externalOrderId;
-        state.failureReason = response.failureReason;
+        state.failureReason = this.closeReason(response.status, response.failureReason);
         state.resolvedMutationScope = response.resolvedMutationScope;
         state.reconciliationResult = response.reconciliationResult;
         state.showConfirmation = false;
         this.refreshPositions.next();
       },
-      error: (err) => {
-        state.status = 'REJECTED';
-        state.failureReason = err.error?.message ?? 'Erreur lors de la fermeture';
+      error: (error: unknown) => {
+        const unknown = mayHaveBeenSent(error);
+        state.status = unknown ? 'UNKNOWN' : 'REJECTED';
+        state.commandId = null;
+        state.failureReason =
+          serviceRefusal(error)?.detail ??
+          (unknown ? CLOSE_OUTCOME_UNKNOWN : 'La demande de fermeture a été refusée.');
         state.showConfirmation = false;
         this.refreshPositions.next();
       },
@@ -284,15 +292,32 @@ export class Positions {
         state.commandId = response.commandId;
         state.status = response.status as PositionCloseStatus;
         state.externalOrderId = response.externalOrderId;
-        state.failureReason = response.failureReason;
+        state.failureReason = this.closeReason(response.status, response.failureReason);
         state.resolvedMutationScope = response.resolvedMutationScope;
         state.reconciliationResult = response.reconciliationResult;
         this.refreshPositions.next();
       },
       error: () => {
-        // Keep current state on error
+        state.failureReason =
+          'La vérification n’a pas abouti. Le résultat reste inconnu : vérifiez la position chez le broker.';
       },
     });
+  }
+
+  /** The request got no clear answer and left no command to reconcile: the trader checks. */
+  needsManualCheck(state: PositionCloseState): boolean {
+    return state.status === 'UNKNOWN' && state.commandId === null;
+  }
+
+  confirmStillOpen(state: PositionCloseState): void {
+    state.status = null;
+    state.failureReason = null;
+    this.refreshPositions.next();
+  }
+
+  /** The recorded reason of an unknown outcome is technical and does not say what to do. */
+  private closeReason(status: string, reason: string | null): string | null {
+    return status === 'UNKNOWN' ? CLOSE_OUTCOME_UNKNOWN : reason;
   }
 
   private positionsErrorMessage(error: unknown): string {

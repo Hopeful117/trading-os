@@ -27,33 +27,35 @@ class ExecutionExceptionHandlerTest {
     void invalidExecutionStateExceptionReturns409() {
         InvalidExecutionStateException ex = new InvalidExecutionStateException("bad transition");
 
-        ResponseEntity<ProblemDetail> response = handler.conflict(ex);
+        ResponseEntity<ProblemDetail> response = handler.invalidState(ex);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().getDetail()).isEqualTo("bad transition");
+        assertThat(response.getBody().getProperties()).isNull();
     }
 
     @Test
     void duplicateExecutionExceptionReturns409() {
         DuplicateExecutionException ex = new DuplicateExecutionException();
 
-        ResponseEntity<ProblemDetail> response = handler.conflict(ex);
+        ResponseEntity<ProblemDetail> response = handler.duplicate(ex);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().getDetail()).contains("already exists");
+        assertThat(response.getBody().getProperties()).containsEntry("code", "EXECUTION_ALREADY_EXISTS")
+                .containsEntry("nextStep", "CHECK_OUTCOME");
     }
 
     @Test
     void executionExpiredExceptionReturns409() {
         ExecutionExpiredException ex = new ExecutionExpiredException();
 
-        ResponseEntity<ProblemDetail> response = handler.conflict(ex);
+        ResponseEntity<ProblemDetail> response = handler.expired(ex);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().getDetail()).contains("expired");
+        assertThat(response.getBody().getProperties()).containsEntry("code", "EXECUTION_EXPIRED");
     }
 
     @Test
@@ -134,5 +136,16 @@ class ExecutionExceptionHandlerTest {
         assertThat(body).isNotNull();
         assertThat(body.getStatus()).isEqualTo(404);
         assertThat(body.getDetail()).isEqualTo("Execution not found");
+    }
+
+    @Test
+    void everyKnownRefusalHasASentenceAndANextStep() {
+        for (ExecutionRefusal refusal : ExecutionRefusal.values()) {
+            ProblemDetail body = handler.invalidState(
+                    new InvalidExecutionStateException(refusal, "internal detail")).getBody();
+
+            assertThat(body.getDetail()).contains(" ").doesNotContain("internal detail", refusal.name());
+            assertThat(body.getProperties()).containsEntry("code", refusal.name()).containsKey("nextStep");
+        }
     }
 }

@@ -1,5 +1,7 @@
 package com.hope.trading.trading_core.execution.application.pipeline;
 
+import com.hope.trading.trading_core.execution.domain.exception.ExecutionRefusal;
+import com.hope.trading.trading_core.market_data.helper.TradingStatus;
 import com.hope.trading.trading_core.execution.application.port.BrokerExecutionPort;
 import com.hope.trading.trading_core.execution.application.port.T1ApprovalVerifier;
 import com.hope.trading.trading_core.execution.domain.repository.*;
@@ -59,7 +61,8 @@ public final class BrokerSubmissionStep {
                 || context.attempt() == null
                 || !context.t1EvaluationId().equals(context.attempt().t1EvaluationId())
                 || !t1ApprovalVerifier.isApproved(context.t1EvaluationId(), context.intent().id().value()))) {
-            throw new InvalidExecutionStateException("T1 risk approval is required before broker submission");
+            throw new InvalidExecutionStateException(ExecutionRefusal.RISK_APPROVAL_REQUIRED,
+                    "T1 risk approval is required before broker submission");
         }
         Optional<MarketResponse> cTraderMarket = currentCTraderMarket(context);
         requireCurrentTradability(cTraderMarket);
@@ -87,16 +90,22 @@ public final class BrokerSubmissionStep {
                 .filter(market -> instrument.equals(market.getSymbol().toUpperCase(Locale.ROOT)))
                 .toList();
         if (matches.size() > 1) {
-            throw new InvalidExecutionStateException("cTrader market identity is ambiguous");
+            throw new InvalidExecutionStateException(ExecutionRefusal.MARKET_AMBIGUOUS,
+                    "cTrader market identity is ambiguous");
         }
         return matches.stream().findFirst();
     }
 
     private void requireCurrentTradability(Optional<MarketResponse> market) {
         market.ifPresent(value -> {
-            if (!isCurrentlyTradable(value)) {
-                throw new InvalidExecutionStateException(
-                        "cTrader market tradability is unknown, closed, or stale");
+            if (!isStateCurrent(value)) {
+                throw new InvalidExecutionStateException(ExecutionRefusal.MARKET_STATE_UNKNOWN,
+                        "cTrader market state is unknown or stale");
+            }
+            var state = value.getMarketState();
+            if (state.getTradingStatus() != TradingStatus.OPEN || !state.isTradable()) {
+                throw new InvalidExecutionStateException(ExecutionRefusal.MARKET_CLOSED,
+                        "cTrader market is not open for trading");
             }
         });
     }
@@ -107,10 +116,10 @@ public final class BrokerSubmissionStep {
                 state.getTradingStatus().name(), state.isTradable(), state.getLastUpdated());
     }
 
-    private boolean isCurrentlyTradable(MarketResponse market) {
+    private boolean isStateCurrent(MarketResponse market) {
         var state = market.getMarketState();
-        return state != null && state.isTradable()
-                && state.getTradingStatus() == com.hope.trading.trading_core.market_data.helper.TradingStatus.OPEN
+        return state != null && state.getTradingStatus() != null
+                && state.getTradingStatus() != TradingStatus.UNKNOWN
                 && state.getLastUpdated() != null
                 && !state.getLastUpdated().isBefore(clock.instant().minus(MARKET_STATE_MAX_AGE));
     }

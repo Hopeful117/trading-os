@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.execution.application.service;
 
+import com.hope.trading.trading_core.execution.domain.exception.ExecutionRefusal;
 import com.hope.trading.trading_core.execution.application.pipeline.*;
 import com.hope.trading.trading_core.execution.application.port.ExecutionEventPublisher;
 import com.hope.trading.trading_core.execution.domain.aggregate.ExecutionIntent;
@@ -61,7 +62,8 @@ public class ExecuteTradeService {
 
         // Pre-T1 eligibility checks (cheap deterministic preconditions)
         if (intent.status().terminal()) {
-            throw new InvalidExecutionStateException("Terminal execution cannot be submitted");
+            throw new InvalidExecutionStateException(ExecutionRefusal.EXECUTION_FINISHED,
+                    "Terminal execution cannot be submitted");
         }
         if (!now.isBefore(intent.expiresAt())) {
             throw new ExecutionExpiredException();
@@ -73,7 +75,7 @@ public class ExecuteTradeService {
             try {
                 challengeAdmission.validate(intent.accountId(), intent.parameters().instrument());
             } catch (RuntimeException failure) {
-                throw new InvalidExecutionStateException(failure.getMessage());
+                throw new InvalidExecutionStateException(ExecutionRefusal.CHALLENGE_REFUSED, failure.getMessage());
             }
         }
         if (intent.purpose() == com.hope.trading.trading_core.execution.domain.model.ExecutionPurpose.ENTRY) {

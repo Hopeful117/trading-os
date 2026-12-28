@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.execution.application.service;
 
+import com.hope.trading.trading_core.execution.domain.exception.ExecutionRefusal;
 import com.hope.trading.trading_core.execution.application.port.*;
 import com.hope.trading.trading_core.execution.domain.aggregate.ExecutionIntent;
 import com.hope.trading.trading_core.execution.domain.event.ExecutionEvent;
@@ -34,11 +35,13 @@ public final class RetryExecutionService {
             intent.addEvent(new ExecutionEvent.ExecutionRetryAborted(
                     id, "RECONCILIATION_REQUIRED", clock.instant()));
             events.publish(intent.pullEvents());
-            throw new InvalidExecutionStateException("Reconciliation is required before retry");
+            throw new InvalidExecutionStateException(ExecutionRefusal.RECONCILIATION_REQUIRED,
+                    "Reconciliation is required before retry");
         }
         if (intent.status() != ExecutionStatus.FAILED
                 && intent.status() != ExecutionStatus.VALIDATED) {
-            throw new InvalidExecutionStateException("Execution is not retryable");
+            throw new InvalidExecutionStateException(ExecutionRefusal.EXECUTION_NOT_RETRYABLE,
+                    "Execution is not retryable");
         }
         if (intent.status() == ExecutionStatus.FAILED) {
             intent.transition(ExecutionStatus.VALIDATED, clock.instant());

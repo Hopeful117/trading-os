@@ -123,6 +123,31 @@ describe('authInterceptor', () => {
     expect(tokenService.removeToken).not.toHaveBeenCalled();
   });
 
+  it('keeps the session when a password asked again for one action is wrong', () => {
+    tokenService.getToken.mockReturnValue('test-jwt-token');
+    httpClient.post('/api/v1/test', {}).subscribe({ error: () => undefined });
+
+    httpMock
+      .expectOne('/api/v1/test')
+      .flush(
+        { code: 'STEP_UP_AUTHENTICATION_FAILED' },
+        { status: 401, statusText: 'Unauthorized' },
+      );
+
+    expect(tokenService.removeToken).not.toHaveBeenCalled();
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('stays on the page when an action is refused', () => {
+    httpClient.post('/api/v1/test', {}).subscribe({
+      error: (err: HttpErrorResponse) => expect(err.status).toBe(403),
+    });
+
+    httpMock.expectOne('/api/v1/test').flush({}, { status: 403, statusText: 'Forbidden' });
+
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
   it('re-throws 500 error without redirect', () => {
     tokenService.getToken.mockReturnValue('test-jwt-token');
 

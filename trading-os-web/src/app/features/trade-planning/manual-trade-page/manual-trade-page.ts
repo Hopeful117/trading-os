@@ -68,7 +68,10 @@ export class ManualTradePage {
     catchError((error: unknown) =>
       of<ManualTradeView>({
         status: 'error',
-        message: tradeFlowErrorMessage(error, 'Trading accounts or markets could not be loaded.'),
+        message: tradeFlowErrorMessage(
+          error,
+          'Les comptes ou les marchés n’ont pas pu être chargés.',
+        ),
       }),
     ),
     startWith<ManualTradeView>({ status: 'loading' }),

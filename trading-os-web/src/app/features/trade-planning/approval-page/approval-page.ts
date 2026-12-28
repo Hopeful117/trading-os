@@ -1,9 +1,10 @@
 import { AsyncPipe, DatePipe, DecimalPipe } from '@angular/common';
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { catchError, EMPTY, finalize, map, of, startWith, Subject, switchMap } from 'rxjs';
 import { TradePlanApprovalResponse } from '../../../core/models/trade-plan.model';
 import { TradePlanService } from '../../../core/services/trade-plan.service';
+import { tradeFlowErrorMessage } from '../../../core/utils/trade-flow-error';
 
 @Component({
   selector: 'app-approval-page',
@@ -58,6 +59,9 @@ import { TradePlanService } from '../../../core/services/trade-plan.service';
                 Challenge status: <strong>{{ approval.status }}</strong>
               </div>
             }
+            @if (decisionError(); as message) {
+              <p class="decision-error" role="alert" data-testid="decision-error">{{ message }}</p>
+            }
             @if (busy) {
               <p class="muted">Submitting decision...</p>
             }
@@ -102,6 +106,9 @@ import { TradePlanService } from '../../../core/services/trade-plan.service';
       h2 {
         margin: 28px 0 8px;
         font-size: 16px;
+      }
+      .decision-error {
+        color: #fca5a5;
       }
       .muted {
         color: #94a3b8;
@@ -170,6 +177,7 @@ export class ApprovalPage {
   private readonly service = inject(TradePlanService);
   private readonly refresh$ = new Subject<void>();
   busy = false;
+  readonly decisionError = signal<string | null>(null);
   readonly view$ = this.refresh$.pipe(
     startWith(void 0),
     switchMap(() => this.route.paramMap.pipe(map((params) => params.get('challengeId')))),
@@ -192,9 +200,16 @@ export class ApprovalPage {
     const id = this.route.snapshot.paramMap.get('challengeId');
     if (!id) return;
     this.busy = true;
+    this.decisionError.set(null);
     this.service
       .decideApproval(id, decision)
       .pipe(finalize(() => (this.busy = false)))
-      .subscribe(() => this.refresh$.next());
+      .subscribe({
+        next: () => this.refresh$.next(),
+        error: (error: unknown) =>
+          this.decisionError.set(
+            tradeFlowErrorMessage(error, 'La décision n’a pas pu être confirmée.'),
+          ),
+      });
   }
 }

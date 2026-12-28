@@ -49,6 +49,7 @@ import {
   accountRefreshErrorMessage,
   tradeFlowErrorMessage,
 } from '../../../core/utils/trade-flow-error';
+import { mayHaveBeenSent, serviceRefusal } from '../../../core/utils/service-refusal';
 import {
   calculateMarketSpread,
   formatMarketPrice,
@@ -71,7 +72,10 @@ export type PlanView =
         | 'AUTHORIZED_EXECUTE'
         | 'RETRY'
         | 'RETRY_T1'
-        | 'RECONCILE';
+        | 'RECONCILE'
+        | 'CHECK';
+      /** Replaces the title that follows from the failed action. */
+      title?: string;
       execution?: ExecutionDto;
       decision?: RiskDecisionResponse;
     }
@@ -93,12 +97,16 @@ export type PlanView =
   | { status: 'executionReady'; plan: TradePlanResponse; decision: RiskDecisionResponse }
   | { status: 'authorizedExecution'; plan: TradePlanResponse; execution: ExecutionDto }
   | { status: 'executionSubmitting' }
+  | { status: 'checkingOutcome' }
   | { status: 'executionPolling'; plan: TradePlanResponse; execution: ExecutionDto }
   | { status: 'executionResult'; plan: TradePlanResponse; execution: ExecutionDto }
   | { status: 'riskValidated'; plan: TradePlanResponse }
   | { status: 'readyToExecute'; plan: TradePlanResponse }
   | { status: 'executed'; plan: TradePlanResponse }
   | { status: 'expired'; plan: TradePlanResponse };
+
+const ORDER_NOT_SENT = 'Aucun nouvel ordre envoyé';
+const OUTCOME_UNKNOWN = 'Résultat de l’ordre inconnu';
 
 const STATUS_LABELS: Record<ExecutionStatus, string> = {
   CREATED: 'Created',
@@ -182,6 +190,10 @@ export class PlanPage implements OnDestroy {
     executionId: string;
     plan: TradePlanResponse;
   }>();
+  private readonly checkSubject = new Subject<{
+    plan: TradePlanResponse;
+    execution?: ExecutionDto;
+  }>();
   private readonly reloadSubject = new Subject<void>();
 
   readonly view$: Observable<PlanView>;
@@ -223,7 +235,7 @@ export class PlanPage implements OnDestroy {
             if (!planId || isNaN(version)) {
               return of<PlanView>({
                 status: 'error',
-                message: 'The trade plan reference is invalid.',
+                message: 'La référence du plan n’est pas valide.',
                 retryable: false,
               });
             }
@@ -237,7 +249,7 @@ export class PlanPage implements OnDestroy {
               catchError((error: unknown) =>
                 of<PlanView>({
                   status: 'error',
-                  message: tradeFlowErrorMessage(error, 'The trade plan could not be loaded.'),
+                  message: tradeFlowErrorMessage(error, 'Le plan n’a pas pu être chargé.'),
                   retryable: true,
                 }),
               ),
@@ -255,7 +267,7 @@ export class PlanPage implements OnDestroy {
           catchError((error: unknown) =>
             of<PlanView>({
               status: 'error',
-              message: tradeFlowErrorMessage(error, 'The decision could not be recorded.'),
+              message: tradeFlowErrorMessage(error, 'La décision n’a pas pu être confirmée.'),
               retryable: true,
               plan,
               retryAction: 'ACCEPT',
@@ -274,7 +286,7 @@ export class PlanPage implements OnDestroy {
           catchError((error: unknown) =>
             of<PlanView>({
               status: 'error',
-              message: tradeFlowErrorMessage(error, 'The decision could not be recorded.'),
+              message: tradeFlowErrorMessage(error, 'La décision n’a pas pu être confirmée.'),
               retryable: true,
               plan,
               retryAction: 'REJECT',
@@ -294,7 +306,7 @@ export class PlanPage implements OnDestroy {
             if (!accountId) {
               return of<PlanView>({
                 status: 'error',
-                message: 'The accepted trade plan has no trading account.',
+                message: 'Le plan accepté n’a pas de compte de trading.',
                 retryable: false,
                 plan: accepted,
               });
@@ -314,7 +326,7 @@ export class PlanPage implements OnDestroy {
                       status: 'error',
                       message: tradeFlowErrorMessage(
                         error,
-                        'Risk evaluation could not be completed after acceptance.',
+                        'Le plan est accepté, mais son risque n’a pas pu être évalué.',
                       ),
                       retryable: true,
                       plan: accepted,
@@ -328,7 +340,7 @@ export class PlanPage implements OnDestroy {
           catchError((error: unknown) =>
             of<PlanView>({
               status: 'error',
-              message: tradeFlowErrorMessage(error, 'The decision could not be recorded.'),
+              message: tradeFlowErrorMessage(error, 'La décision n’a pas pu être confirmée.'),
               retryable: true,
               plan,
               retryAction: 'ACCEPT_AND_EVALUATE_RISK',
@@ -347,7 +359,7 @@ export class PlanPage implements OnDestroy {
           this.commandInFlight = false;
           return of<PlanView>({
             status: 'error',
-            message: 'The trade plan has no trading account.',
+            message: 'Le plan n’a pas de compte de trading.',
             retryable: false,
             plan,
           });
@@ -364,7 +376,10 @@ export class PlanPage implements OnDestroy {
               catchError((error: unknown) =>
                 of<PlanView>({
                   status: 'error',
-                  message: tradeFlowErrorMessage(error, 'Risk evaluation could not be completed.'),
+                  message: tradeFlowErrorMessage(
+                    error,
+                    'L’évaluation du risque n’a pas pu être terminée.',
+                  ),
                   retryable: true,
                   plan,
                   retryAction: 'RISK',
@@ -396,20 +411,15 @@ export class PlanPage implements OnDestroy {
             )
             .pipe(
               switchMap((validated) =>
-                this.executionService
-                  .execute(validated.id)
-                  .pipe(switchMap((execution) => this.pollOrResult(plan, execution))),
+                this.executionService.execute(validated.id).pipe(
+                  switchMap((execution) => this.pollOrResult(plan, execution)),
+                  catchError((error: unknown) =>
+                    of(this.submissionFailure(plan, validated, error)),
+                  ),
+                ),
               ),
-              catchError((error: unknown) =>
-                of<PlanView>({
-                  status: 'error',
-                  message: tradeFlowErrorMessage(error, 'The trade could not be submitted.'),
-                  retryable: true,
-                  plan,
-                  retryAction: 'EXECUTE',
-                  decision,
-                }),
-              ),
+              // Only the creation of the execution fails here. It sends nothing to the broker.
+              catchError((error: unknown) => of(this.validationFailure(plan, decision, error))),
             );
         return this.withRecentAccountFacts(
           plan,
@@ -426,19 +436,7 @@ export class PlanPage implements OnDestroy {
           () =>
             this.executionService.execute(execution.id).pipe(
               switchMap((updated) => this.pollOrResult(plan, updated)),
-              catchError((error: unknown) =>
-                of<PlanView>({
-                  status: 'error',
-                  message: tradeFlowErrorMessage(
-                    error,
-                    'The authorized trade could not be submitted.',
-                  ),
-                  retryable: true,
-                  plan,
-                  retryAction: 'AUTHORIZED_EXECUTE',
-                  execution,
-                }),
-              ),
+              catchError((error: unknown) => of(this.submissionFailure(plan, execution, error))),
             ),
           { retryAction: 'AUTHORIZED_EXECUTE', execution },
         ).pipe(finalize(() => (this.commandInFlight = false))),
@@ -453,17 +451,7 @@ export class PlanPage implements OnDestroy {
             this.executionService.retry(executionId).pipe(
               switchMap((execution) => this.pollOrResult(plan, execution)),
               catchError((error: unknown) =>
-                of<PlanView>({
-                  status: 'error',
-                  message: tradeFlowErrorMessage(
-                    error,
-                    'The execution retry could not be completed.',
-                  ),
-                  retryable: true,
-                  plan,
-                  retryAction: 'RETRY',
-                  execution: { id: executionId } as ExecutionDto,
-                }),
+                of(this.submissionFailure(plan, { id: executionId } as ExecutionDto, error)),
               ),
               startWith<PlanView>({ status: 'executionSubmitting' }),
             ),
@@ -479,7 +467,10 @@ export class PlanPage implements OnDestroy {
           catchError((error: unknown) =>
             of<PlanView>({
               status: 'error',
-              message: tradeFlowErrorMessage(error, 'The broker status could not be reconciled.'),
+              message: tradeFlowErrorMessage(
+                error,
+                'Le statut chez le broker n’a pas pu être vérifié.',
+              ),
               retryable: true,
               plan,
               retryAction: 'RECONCILE',
@@ -487,6 +478,15 @@ export class PlanPage implements OnDestroy {
             }),
           ),
           startWith<PlanView>({ status: 'executionSubmitting' }),
+          finalize(() => (this.commandInFlight = false)),
+        ),
+      ),
+    );
+
+    const check$ = this.checkSubject.pipe(
+      switchMap(({ plan, execution }) =>
+        this.checkOutcome(plan, execution).pipe(
+          startWith<PlanView>({ status: 'checkingOutcome' }),
           finalize(() => (this.commandInFlight = false)),
         ),
       ),
@@ -500,17 +500,7 @@ export class PlanPage implements OnDestroy {
             this.executionService.retryT1(executionId).pipe(
               switchMap((execution) => this.pollOrResult(plan, execution)),
               catchError((error: unknown) =>
-                of<PlanView>({
-                  status: 'error',
-                  message: tradeFlowErrorMessage(
-                    error,
-                    'The execution risk revalidation could not be retried.',
-                  ),
-                  retryable: true,
-                  plan,
-                  retryAction: 'RETRY_T1',
-                  execution: { id: executionId } as ExecutionDto,
-                }),
+                of(this.submissionFailure(plan, { id: executionId } as ExecutionDto, error)),
               ),
               startWith<PlanView>({ status: 'executionSubmitting' }),
             ),
@@ -530,12 +520,14 @@ export class PlanPage implements OnDestroy {
       retry$,
       reconcile$,
       retryT1$,
+      check$,
     ).pipe(shareReplay({ bufferSize: 1, refCount: true }));
 
     this.busy$ = this.view$.pipe(
       map(
         (view) =>
           view.status === 'loading' ||
+          view.status === 'checkingOutcome' ||
           view.status === 'deciding' ||
           view.status === 'refreshingAccount' ||
           view.status === 'evaluatingRisk' ||
@@ -644,6 +636,9 @@ export class PlanPage implements OnDestroy {
       case 'RECONCILE':
         if (view.execution) this.reconcile(view.execution.id, view.plan);
         break;
+      case 'CHECK':
+        this.check(view.plan, view.execution);
+        break;
     }
   }
 
@@ -651,6 +646,35 @@ export class PlanPage implements OnDestroy {
     if (this.commandInFlight) return;
     this.commandInFlight = true;
     this.reconcileSubject.next({ executionId, plan });
+  }
+
+  check(plan: TradePlanResponse, execution?: ExecutionDto): void {
+    if (this.commandInFlight) return;
+    this.commandInFlight = true;
+    this.checkSubject.next({ plan, execution });
+  }
+
+  errorTitle(view: Extract<PlanView, { status: 'error' }>): string {
+    if (view.title) return view.title;
+    switch (view.retryAction) {
+      case 'ACCEPT':
+      case 'ACCEPT_AND_EVALUATE_RISK':
+      case 'REJECT':
+        return 'Décision non confirmée';
+      case 'RISK':
+        return 'Risque non évalué';
+      case 'EXECUTE':
+      case 'AUTHORIZED_EXECUTE':
+      case 'RETRY':
+      case 'RETRY_T1':
+        return ORDER_NOT_SENT;
+      case 'RECONCILE':
+        return 'Statut chez le broker non vérifié';
+      case 'CHECK':
+        return OUTCOME_UNKNOWN;
+      default:
+        return view.plan ? 'Ce plan ne peut pas être utilisé' : 'Plan non chargé';
+    }
   }
 
   statusLabel(status: ExecutionStatus): string {
@@ -687,6 +711,120 @@ export class PlanPage implements OnDestroy {
       ),
       switchMap((failure) => (failure ? of(failure) : step())),
       startWith<PlanView>({ status: 'refreshingAccount' }),
+    );
+  }
+
+  private validationFailure(
+    plan: TradePlanResponse,
+    decision: RiskDecisionResponse,
+    error: unknown,
+  ): PlanView {
+    const refusal = serviceRefusal(error);
+    if (refusal?.nextStep === 'CHECK_OUTCOME') {
+      return {
+        status: 'error',
+        title: 'Une exécution existe déjà',
+        message: refusal.detail,
+        retryable: false,
+        plan,
+        retryAction: 'CHECK',
+      };
+    }
+    return {
+      status: 'error',
+      title: ORDER_NOT_SENT,
+      message: tradeFlowErrorMessage(error, 'L’exécution n’a pas pu être préparée.'),
+      retryable: true,
+      plan,
+      // Another attempt only helps when the service did not answer.
+      ...(mayHaveBeenSent(error) ? { retryAction: 'EXECUTE' as const, decision } : {}),
+    };
+  }
+
+  /** The request that sends the order failed. Without a clear refusal, the order may exist. */
+  private submissionFailure(
+    plan: TradePlanResponse,
+    execution: ExecutionDto,
+    error: unknown,
+  ): PlanView {
+    if (mayHaveBeenSent(error)) {
+      return {
+        status: 'error',
+        message:
+          serviceRefusal(error)?.detail ??
+          'Trading OS n’a pas reçu de réponse claire. L’ordre est peut-être chez le broker. Vérifiez le résultat avant toute autre action.',
+        retryable: false,
+        plan,
+        retryAction: 'CHECK',
+        execution,
+      };
+    }
+    return {
+      status: 'error',
+      title: ORDER_NOT_SENT,
+      message: tradeFlowErrorMessage(error, 'L’ordre a été refusé avant son envoi.'),
+      retryable: true,
+      plan,
+      ...(serviceRefusal(error)?.nextStep === 'RETRY_LATER'
+        ? { retryAction: 'AUTHORIZED_EXECUTE' as const, execution }
+        : {}),
+    };
+  }
+
+  /** Reads the recorded execution. It never sends an order. */
+  private checkOutcome(
+    plan: TradePlanResponse,
+    execution: ExecutionDto | undefined,
+  ): Observable<PlanView> {
+    const unknown = (message: string): PlanView => ({
+      status: 'error',
+      message,
+      retryable: false,
+      plan,
+      retryAction: 'CHECK',
+      execution,
+    });
+    const id$ = execution
+      ? of<string | undefined>(execution.id)
+      : this.executionService
+          .list()
+          .pipe(
+            map(
+              (executions) =>
+                executions.find(
+                  (item) => item.tradePlanId === plan.id && item.tradePlanVersion === plan.version,
+                )?.id,
+            ),
+          );
+    return id$.pipe(
+      switchMap((id) =>
+        id
+          ? this.executionService
+              .getExecution(id)
+              .pipe(
+                switchMap((current) =>
+                  current.status === 'CREATED' || current.status === 'VALIDATED'
+                    ? of(
+                        unknown(
+                          'Trading OS n’a pas encore enregistré d’envoi. L’ordre peut être en cours d’envoi ou déjà chez le broker. Vérifiez vos ordres et positions chez le broker.',
+                        ),
+                      )
+                    : this.pollOrResult(plan, current),
+                ),
+              )
+          : of(
+              unknown(
+                'Aucune exécution n’a été trouvée pour ce plan. Vérifiez vos ordres et positions chez le broker.',
+              ),
+            ),
+      ),
+      catchError(() =>
+        of(
+          unknown(
+            'Le résultat n’a pas pu être lu. Réessayez, ou vérifiez vos ordres et positions chez le broker.',
+          ),
+        ),
+      ),
     );
   }
 
@@ -748,7 +886,7 @@ export class PlanPage implements OnDestroy {
                     ...exec,
                     status: 'RECOVERY_BLOCKED' as const,
                     failureReason:
-                      'The broker outcome could not be confirmed within the polling window.',
+                      'Le résultat chez le broker n’a pas pu être confirmé dans le délai prévu.',
                   }
                 : exec,
             };
@@ -777,7 +915,7 @@ export class PlanPage implements OnDestroy {
       default:
         return {
           status: 'error',
-          message: 'This trade plan has an unsupported state.',
+          message: 'L’état de ce plan n’est pas reconnu.',
           retryable: false,
           plan,
         };

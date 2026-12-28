@@ -119,7 +119,27 @@ class PositionCloseControllerTest {
                 mock(ObjectOptimisticLockingFailureException.class));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(response.getBody()).containsEntry("code", "POSITION_CLOSE_CONFLICT");
+        assertThat(response.getBody()).containsEntry("code", "POSITION_CLOSE_CONFLICT")
+                .containsEntry("nextStep", "CHECK_OUTCOME");
+    }
+
+    @Test
+    void aSecondCloseRequestAsksToCheckTheFirstOne() {
+        var response = controller.closeInProgress(
+                new com.hope.trading.trading_core.positionclose.application.service.PositionCloseConflictException("active"));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody()).containsEntry("code", "POSITION_CLOSE_IN_PROGRESS")
+                .containsEntry("nextStep", "CHECK_OUTCOME");
+    }
+
+    @Test
+    void aRefusedPaperCloseGivesASentenceAndKeepsItsCode() {
+        var response = controller.paperExitFailure(
+                new com.hope.trading.trading_core.positionclose.application.service.PaperExitService.PaperExitException("POSITION_ALREADY_CLOSED"));
+
+        assertThat(response.getBody()).containsEntry("message", "POSITION_ALREADY_CLOSED")
+                .containsEntry("detail", "Cette position est déjà fermée.");
     }
 
     private Authentication authentication() {
