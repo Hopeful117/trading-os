@@ -34,7 +34,11 @@ import {
 } from '../../../../core/models/position-close.model';
 import { AccountService } from '../../../../core/services/account.service';
 import { PositionService } from '../../../../core/services/position.service';
-import { mayHaveBeenSent, serviceRefusal } from '../../../../core/utils/service-refusal';
+import {
+  mayHaveBeenSent,
+  refusalMessage,
+  serviceRefusal,
+} from '../../../../core/utils/service-refusal';
 
 const CLOSE_OUTCOME_UNKNOWN =
   'Trading OS n’a pas reçu de réponse claire. La position est peut-être fermée. Vérifiez-la avant de recommencer.';
@@ -312,9 +316,11 @@ export class Positions {
         state.reconciliationResult = response.reconciliationResult;
         this.refreshPositions.next();
       },
-      error: () => {
-        state.failureReason =
-          'La vérification n’a pas abouti. Le résultat reste inconnu : vérifiez la position chez le broker.';
+      error: (error: unknown) => {
+        state.failureReason = `${refusalMessage(
+          error,
+          'La vérification n’a pas abouti.',
+        )} Le résultat reste inconnu : vérifiez la position chez le broker.`;
       },
     });
   }

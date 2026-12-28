@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { Markets } from './markets';
 import { MarketService } from '../../core/services/market.service';
@@ -269,5 +269,19 @@ describe('Markets', () => {
       expect(markets.length).toBe(1);
       expect(markets[0].symbol).toBe('XBT/USD');
     });
+  });
+
+  it('says when the markets cannot be read, and recovers on refresh', () => {
+    marketServiceMock.findAll.mockReturnValueOnce(throwError(() => new Error('down')));
+    const failed = TestBed.createComponent(Markets);
+    failed.detectChanges();
+    failed.detectChanges();
+    const alert = () => failed.nativeElement.querySelector('[data-testid="markets-error"]');
+    expect(alert()?.textContent).toContain('n’ont pas pu être lus');
+
+    failed.componentInstance.refreshMarkets();
+    failed.detectChanges();
+    expect(alert()).toBeNull();
+    expect(failed.nativeElement.querySelectorAll('.market-row').length).toBe(3);
   });
 });

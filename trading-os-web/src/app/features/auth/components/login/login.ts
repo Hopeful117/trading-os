@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../../../core/services/auth.service';
 import { LoginRequest } from '../../../../core/models/login-request.model';
 import { Router } from '@angular/router';
+import { errorMessage } from '../../../../core/utils/service-refusal';
 
 @Component({
   selector: 'app-login',
@@ -35,8 +36,12 @@ export class LoginComponent {
       next: () => {
         this.router.navigate(['/']);
       },
-      error: () => {
-        this.errorMessage.set('Nom d’utilisateur ou mot de passe incorrect.');
+      error: (error: { status?: number }) => {
+        this.errorMessage.set(
+          error.status === 401 || error.status === 403
+            ? 'Nom d’utilisateur ou mot de passe incorrect.'
+            : errorMessage(error, 'La connexion n’a pas abouti. Réessayez plus tard.'),
+        );
       },
     });
   }

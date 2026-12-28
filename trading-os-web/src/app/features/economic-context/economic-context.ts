@@ -20,6 +20,7 @@ import {
   EconomicEventResponse,
 } from '../../core/models/economic-event.model';
 import { NewsService } from '../../core/services/news.service';
+import { refusalMessage } from '../../core/utils/service-refusal';
 
 interface CalendarFilters {
   from: string;
@@ -55,11 +56,10 @@ export class EconomicContext {
       return this.newsService.findEconomicEvents(this.toQuery(filters)).pipe(
         map((response) => this.toViewModel(response)),
         startWith({ kind: 'loading' } as EconomicContextViewModel),
-        catchError(() =>
+        catchError((error: unknown) =>
           of<EconomicContextViewModel>({
             kind: 'error',
-            message:
-              'The economic context could not be loaded. Check the Gateway connection and try again.',
+            message: refusalMessage(error, 'Le calendrier économique n’a pas pu être chargé.'),
           }),
         ),
       );

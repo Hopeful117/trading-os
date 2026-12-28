@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { LoginComponent } from './login';
 import { AuthService } from '../../../../core/services/auth.service';
@@ -80,6 +81,16 @@ describe('LoginComponent', () => {
     ) as HTMLElement | null;
     expect(error).not.toBeNull();
     expect(error!.textContent).toContain('incorrect');
+  });
+
+  it('does not blame the password when the service is down', async () => {
+    authService.login.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+    await setup();
+
+    component.onSubmit();
+
+    expect(component.errorMessage()).not.toContain('incorrect');
+    expect(component.errorMessage()).toContain('indisponibles');
   });
 
   it('clears the success banner when a new login attempt starts', async () => {

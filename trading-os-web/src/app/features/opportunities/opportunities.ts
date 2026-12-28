@@ -11,6 +11,7 @@ import {
   startWith,
   Subject,
   switchMap,
+  tap,
 } from 'rxjs';
 
 import { MarketResponse, marketProductTypeLabel } from '../../core/models/market-response';
@@ -52,12 +53,19 @@ export class Opportunities {
   private readonly refresh$ = this.refreshSubject.pipe(startWith(undefined));
   private readonly accountSelectionSubject = new BehaviorSubject<string>('');
 
+  readonly readinessFailed = signal(false);
+  readonly marketsFailed = signal(false);
+
   readonly readiness$: Observable<ChallengeReadiness | null> = this.accountSelectionSubject.pipe(
+    tap(() => this.readinessFailed.set(false)),
     switchMap((accountId) =>
       accountId
         ? this.decisionContextService.resolve(accountId).pipe(
             map((context) => context.readiness ?? null),
-            catchError(() => of(null)),
+            catchError(() => {
+              this.readinessFailed.set(true);
+              return of(null);
+            }),
           )
         : of(null),
     ),
@@ -69,7 +77,10 @@ export class Opportunities {
     .findAll()
     .pipe(
       map((markets) => new Map(markets.map((market) => [market.marketId, market]))),
-      catchError(() => of(new Map<string, MarketResponse>())),
+      catchError(() => {
+        this.marketsFailed.set(true);
+        return of(new Map<string, MarketResponse>());
+      }),
       startWith(new Map<string, MarketResponse>()),
       shareReplay({ bufferSize: 1, refCount: true }),
     );

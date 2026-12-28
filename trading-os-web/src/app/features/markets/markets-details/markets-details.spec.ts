@@ -408,6 +408,23 @@ describe('MarketsDetails', () => {
       expect(streamServiceMock.streamOhlc).toHaveBeenCalledWith('mkt-1', 'BTC/USD', 5);
     });
 
+    it('says which live data cannot be read', async () => {
+      const down = () => vi.fn().mockReturnValue(throwError(() => new Error('down')));
+      await setup('mkt-1', {
+        streamTicker: down(),
+        streamOrderBook: down(),
+        streamRecentTrades: down(),
+      });
+      fixture.detectChanges();
+
+      for (const id of ['ticker', 'chart-stream', 'order-book', 'recent-trades']) {
+        expect(
+          fixture.nativeElement.querySelector(`[data-testid="${id}-unavailable"]`),
+          id,
+        ).not.toBeNull();
+      }
+    });
+
     it('does not wait indefinitely when ticker acquisition fails', async () => {
       await setup('mkt-1', {
         streamTicker: vi.fn().mockReturnValue(throwError(() => new Error('ticker failed'))),

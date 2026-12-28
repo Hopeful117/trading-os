@@ -10,11 +10,17 @@
     </p>
   }
   @if (clientDecision$ | async; as decided) {
-    <p class="client-decision" data-testid="client-decision">
-      <strong>{{ decided.decision === 'ACCEPT' ? 'Accepted' : 'Rejected' }} in a form</strong>
-      submitted by the agent {{ decided.agentName ?? 'unknown' }} on
-      {{ decided.decidedAt | date: 'MMM d, y, HH:mm' }}
-    </p>
+    @if (decided.unavailable) {
+      <p class="client-decision" data-testid="client-decision-unavailable">
+        Impossible de savoir si ce plan a déjà été accepté ou refusé dans un formulaire d’agent.
+      </p>
+    } @else {
+      <p class="client-decision" data-testid="client-decision">
+        <strong>{{ decided.decision === 'ACCEPT' ? 'Accepted' : 'Rejected' }} in a form</strong>
+        submitted by the agent {{ decided.agentName ?? 'unknown' }} on
+        {{ decided.decidedAt | date: 'MMM d, y, HH:mm' }}
+      </p>
+    }
   }
   @if (view$ | async; as view) {
     @if (planForView(view); as plan) {
@@ -409,6 +415,12 @@
               }
               <p>Evaluate the risk again before sending an order.</p>
             </section>
+          }
+
+          @if (view.storedRiskUnavailable) {
+            <p class="client-decision" role="status" data-testid="stored-risk-unavailable">
+              La dernière évaluation du risque n’a pas pu être lue. Elle existe peut-être.
+            </p>
           }
 
           <footer class="card-actions">

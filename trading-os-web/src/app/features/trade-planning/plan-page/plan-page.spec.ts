@@ -854,6 +854,38 @@ describe('PlanPage', () => {
     ).toBeFalsy();
   });
 
+  it.each(['READY_TO_EXECUTE', 'EXECUTED'] as const)(
+    'says that an order may exist when the execution of a %s plan cannot be read',
+    (status) => {
+      configureMocks(of(fakePlan(status)));
+      vi.spyOn(TestBed.inject(ExecutionService), 'list').mockReturnValue(
+        throwError(() => new HttpErrorResponse({ status: 503 })),
+      );
+      fixture = TestBed.createComponent(PlanPage);
+      fixture.detectChanges();
+
+      const page = fixture.nativeElement as HTMLElement;
+      expect(page.querySelector('[data-testid="error-state"]')?.textContent).toContain(
+        'Un ordre existe peut-être déjà pour ce plan.',
+      );
+      expect(page.querySelector('[data-testid="retry-load-button"]')).toBeTruthy();
+    },
+  );
+
+  it('says when the last risk evaluation and the agent decision cannot be read', () => {
+    configureMocks(of(fakePlan('ACCEPTED')));
+    const plans = TestBed.inject(TradePlanService);
+    vi.spyOn(plans, 'getLatestRiskEvaluation').mockReturnValue(throwError(() => new Error('down')));
+    vi.spyOn(plans, 'getClientDecision').mockReturnValue(throwError(() => new Error('down')));
+    fixture = TestBed.createComponent(PlanPage);
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.querySelector('[data-testid="stored-risk-unavailable"]')).toBeTruthy();
+    expect(page.querySelector('[data-testid="client-decision-unavailable"]')).toBeTruthy();
+    expect(page.querySelector('[data-testid="evaluate-risk-button"]')).toBeTruthy();
+  });
+
   it('reloads an executed plan with its authoritative execution result', () => {
     const plan = fakePlan('EXECUTED');
     const execution = {

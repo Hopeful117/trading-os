@@ -44,6 +44,16 @@
       [readiness]="readiness$ | async"
       (scanCompleted)="refreshOpportunities()"
     />
+    @if (readinessFailed()) {
+      <p class="unavailable" role="status" data-testid="readiness-unavailable">
+        L’état du challenge de ce compte n’a pas pu être lu.
+      </p>
+    }
+    @if (marketsFailed()) {
+      <p class="unavailable" role="status" data-testid="markets-unavailable">
+        La liste des marchés n’a pas pu être lue. Le type de chaque marché manque.
+      </p>
+    }
   }
 
   @if (activeTab() === 'awareness') {

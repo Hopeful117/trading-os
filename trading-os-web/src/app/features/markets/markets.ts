@@ -1,15 +1,18 @@
 import { AsyncPipe } from '@angular/common';
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import {
   BehaviorSubject,
+  catchError,
   combineLatest,
   combineLatestWith,
+  EMPTY,
   map,
   shareReplay,
   startWith,
   Subject,
   switchMap,
+  tap,
 } from 'rxjs';
 
 import {
@@ -20,6 +23,7 @@ import {
 import { marketProductTypeLabel } from '../../core/models/market-response';
 import { MarketDiscoveryService } from '../../core/services/market-discovery.service';
 import { MarketService } from '../../core/services/market.service';
+import { errorMessage } from '../../core/utils/service-refusal';
 import { MarketToolbarComponent } from './market-toolbar-component/market-toolbar-component';
 
 @Component({
@@ -43,9 +47,20 @@ export class Markets {
   readonly filter$ = this.filterSubject.asObservable();
   readonly sort$ = this.sortSubject.asObservable();
 
+  readonly marketsError = signal<string | null>(null);
+
+  /** Keeps the markets already shown when a refresh fails. */
   readonly markets$ = this.refreshSubject.pipe(
     startWith(undefined),
-    switchMap(() => this.marketService.findAll()),
+    switchMap(() =>
+      this.marketService.findAll().pipe(
+        tap(() => this.marketsError.set(null)),
+        catchError((error: unknown) => {
+          this.marketsError.set(errorMessage(error, 'Les marchés n’ont pas pu être lus.'));
+          return EMPTY;
+        }),
+      ),
+    ),
     shareReplay({
       bufferSize: 1,
       refCount: true,

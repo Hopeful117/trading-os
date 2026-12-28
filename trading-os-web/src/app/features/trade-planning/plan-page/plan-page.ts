@@ -86,7 +86,12 @@ export type PlanView =
       ticker$?: Observable<TickerEvent>;
     }
   | { status: 'deciding' }
-  | { status: 'accepted'; plan: TradePlanResponse; storedRisk?: RiskDecisionResponse | null }
+  | {
+      status: 'accepted';
+      plan: TradePlanResponse;
+      storedRisk?: RiskDecisionResponse | null;
+      storedRiskUnavailable?: boolean;
+    }
   | { status: 'refreshingAccount' }
   | { status: 'evaluatingRisk' }
   | { status: 'rejected'; plan: TradePlanResponse }
@@ -195,14 +200,16 @@ export class PlanPage implements OnDestroy {
 
   readonly view$: Observable<PlanView>;
   readonly busy$: Observable<boolean>;
-  /** Only informs the trader: the page stays usable when it cannot be read. */
-  readonly clientDecision$: Observable<TradePlanClientDecision | null> = this.route.paramMap.pipe(
+  /** Only informs the trader: the page stays usable, and says so when it cannot be read. */
+  readonly clientDecision$: Observable<
+    (Partial<TradePlanClientDecision> & { unavailable?: boolean }) | null
+  > = this.route.paramMap.pipe(
     take(1),
     switchMap((params) => {
       const planId = params.get('planId');
       return planId ? this.tradePlanService.getClientDecision(planId) : of(null);
     }),
-    catchError(() => of(null)),
+    catchError(() => of({ unavailable: true })),
   );
 
   /** When it cannot be read, the page says so: the trader must not take the plan for their own. */
@@ -885,6 +892,20 @@ export class PlanPage implements OnDestroy {
     );
   }
 
+  /** A recorded execution may exist: the page must not look like nothing was sent. */
+  private executionUnreadable(plan: TradePlanResponse, error: unknown): PlanView {
+    return {
+      status: 'error',
+      title: 'État de l’ordre non lu',
+      message: `${errorMessage(
+        error,
+        'L’exécution de ce plan n’a pas pu être lue.',
+      )} Un ordre existe peut-être déjà pour ce plan.`,
+      retryable: true,
+      plan,
+    };
+  }
+
   private toViewForPlan(plan: TradePlanResponse): PlanView {
     switch (plan.status) {
       case 'PROPOSED':
@@ -924,8 +945,8 @@ export class PlanPage implements OnDestroy {
     if (plan.status === 'ACCEPTED') {
       // Only informs the trader: a new evaluation is still needed before an order.
       return this.tradePlanService.getLatestRiskEvaluation(plan.id, plan.version).pipe(
-        catchError(() => of(null)),
         map((storedRisk): PlanView => ({ status: 'accepted', plan, storedRisk })),
+        catchError(() => of<PlanView>({ status: 'accepted', plan, storedRiskUnavailable: true })),
       );
     }
     if (plan.status !== 'READY_TO_EXECUTE') return of(this.toViewForPlan(plan));
@@ -952,7 +973,7 @@ export class PlanPage implements OnDestroy {
               )
           : of<PlanView>(this.toViewForPlan(plan));
       }),
-      catchError(() => of<PlanView>(this.toViewForPlan(plan))),
+      catchError((error: unknown) => of(this.executionUnreadable(plan, error))),
     );
   }
 
@@ -1019,7 +1040,7 @@ export class PlanPage implements OnDestroy {
               .pipe(map((execution) => ({ status: 'executionResult' as const, plan, execution })))
           : of<PlanView>(this.toViewForPlan(plan));
       }),
-      catchError(() => of<PlanView>(this.toViewForPlan(plan))),
+      catchError((error: unknown) => of(this.executionUnreadable(plan, error))),
     );
   }
 }

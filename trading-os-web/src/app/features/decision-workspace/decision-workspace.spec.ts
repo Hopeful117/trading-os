@@ -671,6 +671,9 @@ describe('DecisionWorkspace', () => {
 
     expect(component.opportunityPreparing).toBe(false);
     expect(component.opportunityPreparationError).toBe(true);
+    expect(component.opportunityActionMessage).toBe(
+      'Le plan n’a pas pu être préparé. Réessayez plus tard.',
+    );
   });
 
   it('ignores a late Trade Plan response after the market context changes', () => {

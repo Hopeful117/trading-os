@@ -303,4 +303,16 @@ describe('PassiveCandidateInvestigatePanel', () => {
   it('loading panel does NOT call createScan on mount', () => {
     expect(activeScanServiceMock.createScan).not.toHaveBeenCalled();
   });
+
+  it('says when the accounts cannot be read', () => {
+    accountServiceMock.getAccounts.mockReturnValue(throwError(() => new Error('down')));
+    const failed = TestBed.createComponent(PassiveCandidateInvestigatePanel);
+    failed.componentRef.setInput('candidate', makeCandidate());
+    failed.detectChanges();
+    failed.detectChanges();
+
+    expect(
+      failed.nativeElement.querySelector('[data-testid="accounts-unavailable"]'),
+    ).not.toBeNull();
+  });
 });

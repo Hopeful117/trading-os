@@ -1410,8 +1410,7 @@
                                     class="state-message error"
                                     data-testid="opportunity-preparation-error"
                                   >
-                                    Trade Plan preparation is currently unavailable. Review the
-                                    evidence and try again later.
+                                    {{ opportunityActionMessage }}
                                   </p>
                                 }
                                 @if (opportunityNoTradeError) {
@@ -1419,7 +1418,7 @@
                                     class="state-message error"
                                     data-testid="opportunity-no-trade-error"
                                   >
-                                    NO TRADE could not be recorded. The decision was not assumed.
+                                    {{ opportunityActionMessage }}
                                   </p>
                                 }
 
