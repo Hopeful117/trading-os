@@ -193,6 +193,8 @@ small {
 }
 
 .permissions li {
+  /* Keeps the visually hidden text inside the scrolling area of the page. */
+  position: relative;
   display: flex;
   gap: 0.5rem;
   color: #7f8da3;
