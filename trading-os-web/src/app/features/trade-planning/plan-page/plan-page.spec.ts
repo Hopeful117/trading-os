@@ -140,6 +140,7 @@ describe('PlanPage', () => {
   ) {
     const tradePlanService = {
       getPlan: () => plan$,
+      getClientDecision: () => of(null),
       decide: () => decide$,
       evaluateRisk: () => risk$,
     };
@@ -177,6 +178,33 @@ describe('PlanPage', () => {
       fixture.nativeElement.querySelector('[data-testid="accept-and-evaluate-risk-button"]'),
     ).toBeTruthy();
     expect(fixture.nativeElement.querySelector('[data-testid="reject-button"]')).toBeTruthy();
+  });
+
+  describe('decision taken in a client', () => {
+    const banner = () => fixture.nativeElement.querySelector('[data-testid="client-decision"]');
+    const open = (decision$: Observable<unknown>) => {
+      configureMocks(of(fakePlan('ACCEPTED', 2)));
+      vi.spyOn(TestBed.inject(TradePlanService), 'getClientDecision').mockReturnValue(
+        decision$ as never,
+      );
+      fixture = TestBed.createComponent(PlanPage);
+      fixture.detectChanges();
+    };
+
+    it('shows which agent submitted it', () => {
+      open(of({ decision: 'ACCEPT', agentName: 'Claude', decidedAt: '2026-12-28T10:00:00Z' }));
+      expect(banner().textContent).toContain('Accepted in a form');
+      expect(banner().textContent).toContain('Claude');
+    });
+
+    it('shows nothing for a plan decided on the web or when it cannot be read', () => {
+      open(of(null));
+      expect(banner()).toBeNull();
+      TestBed.resetTestingModule();
+      open(throwError(() => new Error('down')));
+      expect(banner()).toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-testid="accepted-state"]')).toBeTruthy();
+    });
   });
 
   describe('market of a manual plan', () => {
@@ -458,6 +486,7 @@ describe('PlanPage', () => {
           provide: TradePlanService,
           useValue: {
             getPlan: () => of(fakePlan('PROPOSED', 1)),
+            getClientDecision: () => of(null),
             decide,
             evaluateRisk,
           },
@@ -498,6 +527,7 @@ describe('PlanPage', () => {
           provide: TradePlanService,
           useValue: {
             getPlan: () => of(fakePlan('PROPOSED', 1)),
+            getClientDecision: () => of(null),
             decide,
             evaluateRisk,
           },
@@ -560,6 +590,7 @@ describe('PlanPage', () => {
           provide: TradePlanService,
           useValue: {
             getPlan: () => of(plan),
+            getClientDecision: () => of(null),
             decide: () => of(plan),
             evaluateRisk: () => of(fakeRiskDecision('APPROVED')),
           },
@@ -628,6 +659,7 @@ describe('PlanPage', () => {
     const execute = vi.fn(() => of({ id: 'exec-1', status: 'COMPLETED' } as any));
     const tradePlanService = {
       getPlan: () => of(plan),
+      getClientDecision: () => of(null),
       decide: () => of(plan),
       evaluateRisk,
     };
@@ -668,7 +700,10 @@ describe('PlanPage', () => {
       providers: [
         { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '4' }) },
-        { provide: TradePlanService, useValue: { getPlan: () => of(plan) } },
+        {
+          provide: TradePlanService,
+          useValue: { getPlan: () => of(plan), getClientDecision: () => of(null) },
+        },
         {
           provide: ExecutionService,
           useValue: {
@@ -696,7 +731,10 @@ describe('PlanPage', () => {
       providers: [
         { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
-        { provide: TradePlanService, useValue: { getPlan: () => of(plan) } },
+        {
+          provide: TradePlanService,
+          useValue: { getPlan: () => of(plan), getClientDecision: () => of(null) },
+        },
         {
           provide: ExecutionService,
           useValue: {
@@ -736,7 +774,10 @@ describe('PlanPage', () => {
       providers: [
         { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
-        { provide: TradePlanService, useValue: { getPlan: () => of(plan) } },
+        {
+          provide: TradePlanService,
+          useValue: { getPlan: () => of(plan), getClientDecision: () => of(null) },
+        },
         {
           provide: ExecutionService,
           useValue: {
@@ -764,7 +805,10 @@ describe('PlanPage', () => {
       providers: [
         { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
-        { provide: TradePlanService, useValue: { getPlan: () => of(plan) } },
+        {
+          provide: TradePlanService,
+          useValue: { getPlan: () => of(plan), getClientDecision: () => of(null) },
+        },
         {
           provide: ExecutionService,
           useValue: {
@@ -812,6 +856,7 @@ describe('PlanPage', () => {
     const decide = vi.fn(() => new Observable<TradePlanResponse>(() => {}));
     const tradePlanService = {
       getPlan: () => of(fakePlan('PROPOSED')),
+      getClientDecision: () => of(null),
       decide,
       evaluateRisk: () => of(fakeRiskDecision('APPROVED')),
     };

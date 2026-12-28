@@ -15,6 +15,7 @@ public class AgentAccessPolicyFilter extends OncePerRequestFilter {
     private static final String AGENT_OPERATIONS = "/api/v1/agent/operation-requests";
     private static final String AGENT_APPROVALS = "/api/v1/agent/trade-plan-approvals";
     private static final String AGENT_PLANS = "/api/v1/agent/trade-plans";
+    private static final String AGENT_DECISION_FORMS = "/api/v1/agent/trade-plan-decision-forms";
     private static final String AGENT_RISK = "/api/v1/agent/trade-plan-risk-evaluations";
     private static final String AGENT_EXECUTION_AUTH = "/api/v1/agent/execution-authorizations";
     private static final String AGENT_EXECUTIONS = "/api/v1/agent/executions";
@@ -37,7 +38,8 @@ public class AgentAccessPolicyFilter extends OncePerRequestFilter {
         if (!path.equals(AGENT_ACCOUNTS) && !path.startsWith(AGENT_ACCOUNTS + "/")
                 && !path.equals(AGENT_OPERATIONS) && !path.startsWith(AGENT_OPERATIONS + "/")) {
             if (!path.equals(AGENT_APPROVALS) && !path.startsWith(AGENT_APPROVALS + "/")
-                    && !path.startsWith(AGENT_PLANS + "/") && !path.startsWith(AGENT_RISK + "/")
+                    && !path.startsWith(AGENT_PLANS + "/") && !path.startsWith(AGENT_DECISION_FORMS + "/")
+                    && !path.startsWith(AGENT_RISK + "/")
                     && !path.equals(AGENT_EXECUTION_AUTH) && !path.startsWith(AGENT_EXECUTION_AUTH + "/")
                     && !path.startsWith(AGENT_EXECUTIONS + "/")) return false;
         }
@@ -53,6 +55,8 @@ public class AgentAccessPolicyFilter extends OncePerRequestFilter {
                     || path.matches(AGENT_ACCOUNTS + "/[^/]+/market-capabilities$")
                      || path.equals(AGENT_APPROVALS)
                      || path.matches(AGENT_PLANS + "/opportunities/[^/]+$")
+                     || path.matches(AGENT_PLANS + "/[^/]+/versions/[^/]+/decision-forms$")
+                     || path.matches(AGENT_DECISION_FORMS + "/[^/]+/decision$")
                       || path.matches(AGENT_RISK + "/[^/]+/versions/[^/]+$")
                       || path.equals(AGENT_EXECUTION_AUTH)
                       || path.matches(AGENT_EXECUTION_AUTH + "/[^/]+/continue$");

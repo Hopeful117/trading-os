@@ -1,4 +1,11 @@
 <div class="plan-page">
+  @if (clientDecision$ | async; as decided) {
+    <p class="client-decision" data-testid="client-decision">
+      <strong>{{ decided.decision === 'ACCEPT' ? 'Accepted' : 'Rejected' }} in a form</strong>
+      submitted by the agent {{ decided.agentName ?? 'unknown' }} on
+      {{ decided.decidedAt | date: 'MMM d, y, HH:mm' }}
+    </p>
+  }
   @if (view$ | async; as view) {
     @if (planForView(view); as plan) {
       @if (plan.originContext; as origin) {

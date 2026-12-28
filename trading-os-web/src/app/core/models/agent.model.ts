@@ -9,7 +9,8 @@ export type AgentPermission =
   | 'research:export'
   | 'plans:create'
   | 'trade-plan-risk:evaluate'
-  | 'trade-plan-approval:status:read';
+  | 'trade-plan-approval:status:read'
+  | 'trade-plan-decision:submit-confirmed';
 export type AgentResourceType = 'BROKER_ACCOUNT' | 'RESEARCH_SCOPE';
 export type AgentGrantStatus = 'ACTIVE' | 'REVOKED' | 'EXPIRED';
 export type AgentOperationStatus =

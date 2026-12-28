@@ -92,6 +92,13 @@ export interface RiskDecisionResponse {
   metrics?: Record<string, number>;
 }
 
+/** A decision the trader took in a form of an agent's client, such as Claude. */
+export interface TradePlanClientDecision {
+  decision: 'ACCEPT' | 'REJECT';
+  agentName: string | null;
+  decidedAt: string;
+}
+
 export interface TradePlanApprovalResponse {
   challengeId: string;
   status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'INVALIDATED';

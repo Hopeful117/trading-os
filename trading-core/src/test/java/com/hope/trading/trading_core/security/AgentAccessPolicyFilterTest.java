@@ -44,6 +44,25 @@ class AgentAccessPolicyFilterTest {
     }
 
     @Test
+    void allowsConfirmedPlanDecisionsButNotTheTradersOwnDecisionRoute() throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(agentAuthentication());
+        UUID id = UUID.randomUUID();
+
+        assertThat(statusOf("POST", "/api/v1/agent/trade-plans/" + id + "/versions/1/decision-forms")).isEqualTo(200);
+        assertThat(statusOf("POST", "/api/v1/agent/trade-plan-decision-forms/" + id + "/decision")).isEqualTo(200);
+        assertThat(statusOf("GET", "/api/v1/agent/trade-plan-decision-forms/" + id)).isEqualTo(403);
+        assertThat(statusOf("POST", "/api/v1/trade-plans/" + id + "/versions/1/decisions")).isEqualTo(403);
+        assertThat(statusOf("GET", "/api/v1/trade-plans/" + id + "/client-decision")).isEqualTo(403);
+        SecurityContextHolder.clearContext();
+    }
+
+    private int statusOf(String method, String path) throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(new MockHttpServletRequest(method, path), response, mock(FilterChain.class));
+        return response.getStatus();
+    }
+
+    @Test
     void deniesUnsupportedAgentBusinessRoutesAndMethods() throws Exception {
         SecurityContextHolder.getContext().setAuthentication(agentAuthentication());
         FilterChain chain = mock(FilterChain.class);

@@ -75,6 +75,7 @@ async def test_server_exposes_bounded_tools(fake_client):
         "request_account_synchronization",
         "get_agent_operation_status",
         "execute_approved_agent_operation",
+        "decide_trade_plan",
     }
 
 
@@ -514,4 +515,5 @@ async def test_server_starts_over_stdio():
         "request_account_synchronization",
         "get_agent_operation_status",
         "execute_approved_agent_operation",
+            "decide_trade_plan",
     }

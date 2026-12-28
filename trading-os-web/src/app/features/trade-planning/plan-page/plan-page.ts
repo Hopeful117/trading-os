@@ -22,6 +22,7 @@ import {
 
 import {
   RiskDecisionResponse,
+  TradePlanClientDecision,
   TradePlanResponse,
   TradeScenarioProjection,
 } from '../../../core/models/trade-plan.model';
@@ -184,6 +185,15 @@ export class PlanPage implements OnDestroy {
 
   readonly view$: Observable<PlanView>;
   readonly busy$: Observable<boolean>;
+  /** Only informs the trader: the page stays usable when it cannot be read. */
+  readonly clientDecision$: Observable<TradePlanClientDecision | null> = this.route.paramMap.pipe(
+    take(1),
+    switchMap((params) => {
+      const planId = params.get('planId');
+      return planId ? this.tradePlanService.getClientDecision(planId) : of(null);
+    }),
+    catchError(() => of(null)),
+  );
 
   private destroyed = false;
   private commandInFlight = false;
