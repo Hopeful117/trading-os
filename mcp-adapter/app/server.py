@@ -17,6 +17,8 @@ mcp = MCPServer("trading-os-research")
 
 # The price and the candles of three timeframes may all have to come from the broker.
 MARKET_READING_TIMEOUT = 30.0
+# Trading OS answers after 25 seconds at most, with the markets it could read.
+MARKET_COMPARISON_TIMEOUT = 40.0
 
 
 def _safe_get(path: str, params: dict[str, object] | None = None, **options: float) -> str:
@@ -98,6 +100,23 @@ def start_market_scan(
         },
         idempotency_key,
     )
+
+
+@mcp.tool()
+def compare_markets(
+    market_ids: Annotated[list[UUID], Field(min_length=1, max_length=10,
+                                            description="Trading OS market UUIDs, from list_markets.")],
+) -> str:
+    """Compare several markets and say which ones are in a known situation, and why. Use it when the trader looks for
+    an idea, then read_market on the market they pick. It creates and stores nothing.
+
+    The situations are a pullback in a trend, an aligned trend, a near level and a break of structure. They sort what
+    to look at. Nobody measured whether they come before a gain: never present them as a signal, a ranking or a
+    probability. The order of the markets has no meaning. Tell the trader the warnings, and that nothing stands out
+    when it is the case. For the markets not read because of TIME_LIMIT, call again with the same list."""
+    return _safe_get("/api/v1/intelligence/market-comparison",
+                     {"marketIds": [str(market_id) for market_id in market_ids]},
+                     timeout_seconds=MARKET_COMPARISON_TIMEOUT)
 
 
 @mcp.tool()

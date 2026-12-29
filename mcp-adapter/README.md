@@ -13,6 +13,7 @@ Direct application tools:
 - `list_markets`
 - `get_active_scan`
 - `start_market_scan`
+- `compare_markets`
 - `read_market`
 - `check_trade_idea`
 - `get_market_thesis`
@@ -52,6 +53,11 @@ creates or authorizes an execution. It needs the
 `trade-plan-decision:submit-confirmed` permission on the plan's broker account,
 which the trader grants in the Agents page. `TRADING_OS_WEB_URL` sets the address
 used in links; its default is `http://localhost:17085`.
+
+`compare_markets` reads one to ten markets and says which ones are in a known situation,
+and why (Story 0276): a pullback in a trend, an aligned trend, a near level or a break of
+structure. The situations sort what to look at; they were not measured on past results.
+It needs no scan, account or grant, and it stores nothing.
 
 `read_market` returns one reading of a market, calculated when it is asked (Story 0274):
 the trend, the nearest price levels and the ATR on each timeframe, with their distance

@@ -1,5 +1,7 @@
 package com.hope.trading.market_intelligence.adapter.web;
 
+import com.hope.trading.market_intelligence.application.reading.MarketComparison;
+import com.hope.trading.market_intelligence.application.reading.MarketComparisonService;
 import com.hope.trading.market_intelligence.application.reading.MarketReading;
 import com.hope.trading.market_intelligence.application.reading.MarketReadingException;
 import com.hope.trading.market_intelligence.application.reading.MarketReadingService;
@@ -30,7 +32,8 @@ class MarketReadingControllerTest {
     private final UUID marketId = UUID.randomUUID();
     private final MarketReadingService readings = mock(MarketReadingService.class);
     private final TradeIdeaService ideas = mock(TradeIdeaService.class);
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new MarketReadingController(readings, ideas))
+    private final MarketComparisonService comparisons = mock(MarketComparisonService.class);
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new MarketReadingController(readings, ideas, comparisons))
             .setControllerAdvice(new MarketIntelligenceExceptionHandler()).build();
 
     @Test
@@ -71,6 +74,25 @@ class MarketReadingControllerTest {
                 .andExpect(jsonPath("$.code").value("STOP_LOSS_ON_WRONG_SIDE"))
                 .andExpect(jsonPath("$.detail").value("Le stop loss est du mauvais côté du prix d’entrée."))
                 .andExpect(jsonPath("$.nextStep").value("CORRECT_REQUEST"));
+    }
+
+    @Test
+    void comparesTheRequestedMarkets() throws Exception {
+        UUID other = UUID.randomUUID();
+        when(comparisons.compare(List.of(marketId, other))).thenReturn(new MarketComparison(Instant.EPOCH,
+                new MarketComparison.Rules(new BigDecimal("0.5"), false), List.of(), List.of(),
+                List.of(new MarketComparison.NotRead(other, MarketComparison.NotReadReason.TIME_LIMIT))));
+        var request = get("/api/v1/intelligence/market-comparison")
+                .param("marketIds", marketId.toString(), other.toString());
+
+        mvc.perform(request).andExpect(status().isUnauthorized());
+        verifyNoInteractions(comparisons);
+        mvc.perform(request.principal(new UsernamePasswordAuthenticationToken(
+                        new MiAgentPrincipal(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1, "token"),
+                        null, List.of())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rules.measuredOnPastResults").value(false))
+                .andExpect(jsonPath("$.notRead[0].reason").value("TIME_LIMIT"));
     }
 
     @Test
