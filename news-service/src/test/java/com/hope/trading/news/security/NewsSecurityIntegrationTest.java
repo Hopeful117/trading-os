@@ -82,6 +82,17 @@ class NewsSecurityIntegrationTest {
     }
 
     @Test
+    void theCalendarOfClaudeIsOnlyForTheAuthorizedService() throws Exception {
+        String path = "/internal/v1/news/calendar?from=2026-12-28T00:00:00Z&to=2026-12-31T00:00:00Z";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, userBearer())).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).header("X-Service-Authorization", serviceBearer("other-service")))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(path).header("X-Service-Authorization", serviceBearer("market-intelligence")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void unauthorizedServiceCallerIsRejected() throws Exception {
         mvc.perform(get("/internal/v1/news/context/" + UUID.randomUUID())
                         .header("X-Service-Authorization", serviceBearer("other-service")))

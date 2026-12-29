@@ -39,6 +39,7 @@ public class MiAgentAccessPolicyFilter extends OncePerRequestFilter {
                  || path.matches("/api/v1/intelligence/market-readings/" + uuid)
                  || path.matches("/api/v1/intelligence/market-readings/" + uuid + "/trade-idea")
                  || path.equals("/api/v1/intelligence/market-comparison")
+                 || path.equals("/api/v1/intelligence/economic-calendar")
                 || request.getRequestURI().matches(
                 "/api/v1/intelligence/market-theses/[0-9a-fA-F-]+/versions/[0-9]+"))) {
             return true;

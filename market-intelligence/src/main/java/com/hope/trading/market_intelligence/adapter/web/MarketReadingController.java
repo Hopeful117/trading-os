@@ -65,7 +65,7 @@ public class MarketReadingController {
         return ResponseEntity.ok(comparisons.compare(marketIds));
     }
 
-    private static void requireActor(Authentication authentication) {
+    static void requireActor(Authentication authentication) {
         Object principal = authentication == null ? null : authentication.getPrincipal();
         if (!(principal instanceof MiUserPrincipal) && !(principal instanceof MiAgentPrincipal)) {
             throw new MarketReadingException(

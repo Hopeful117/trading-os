@@ -141,6 +141,8 @@ public final class Refusals {
         // Markets
         add("MARKET_READING_UNAVAILABLE", RETRY_LATER,
                 "Les prix passés de ce marché ne peuvent pas être lus pour le moment. Aucune lecture n’a été faite.");
+        add("ECONOMIC_CALENDAR_UNAVAILABLE", RETRY_LATER,
+                "Le calendrier économique ne peut pas être lu pour le moment. Vérifiez les annonces ailleurs.");
         add("ENTRY_PRICE_REQUIRED", CORRECT_REQUEST, "Une entrée à cours limité demande un prix d’entrée.");
         add("MARKET_ENTRY_PRICE_FORBIDDEN", CORRECT_REQUEST,
                 "Une entrée au marché ne doit pas avoir de prix d’entrée.");

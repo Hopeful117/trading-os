@@ -53,6 +53,7 @@ async def test_server_exposes_bounded_tools(fake_client):
         "compare_markets",
         "read_market",
         "check_trade_idea",
+        "read_economic_calendar",
         "get_market_thesis",
         "get_opportunities",
         "get_opportunity",
@@ -352,6 +353,26 @@ async def test_compare_markets_only_reads_the_requested_markets(fake_client):
     assert fake_client.post_calls == []
 
 
+@pytest.mark.asyncio
+async def test_read_economic_calendar_names_its_limits(fake_client):
+    market = "00000000-0000-0000-0000-000000000001"
+    async with Client(server.mcp, raise_exceptions=True) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        result = await client.call_tool("read_economic_calendar", {"market_ids": [market]})
+        await client.call_tool("read_economic_calendar", {"market_ids": [market], "days": 7, "include_low": True})
+        for refused in ({"market_ids": []}, {"market_ids": [market], "days": 8}, {"market_ids": [market], "days": 0}):
+            assert (await client.call_tool("read_economic_calendar", refused)).is_error is True
+
+    description = " ".join(tools["read_economic_calendar"].description.split())
+    assert "always tell the trader which currencies are not covered" in description
+    assert "never that there is no risk" in description
+    assert result.content[0].text == fake_client.response
+    assert fake_client.calls == [
+        ("/api/v1/intelligence/economic-calendar", {"marketIds": [market], "days": 2, "includeLow": "false"}),
+        ("/api/v1/intelligence/economic-calendar", {"marketIds": [market], "days": 7, "includeLow": "true"})]
+    assert fake_client.post_calls == []
+
+
 IDEA = {"market_id": "00000000-0000-0000-0000-000000000001", "direction": "LONG", "entry_type": "MARKET",
         "stop_loss": "1.0960", "targets": ["1.1060", "1.1120"]}
 
@@ -568,6 +589,7 @@ async def test_server_starts_over_stdio():
             "compare_markets",
             "read_market",
             "check_trade_idea",
+        "read_economic_calendar",
             "get_market_thesis",
             "get_opportunities",
             "get_opportunity",
