@@ -121,7 +121,7 @@ public final class MarketIntelligenceRiskClient implements TradePlanRiskPort {
 
     @Override
     public Snapshot prepareForExecution(UUID tradePlanId, long acceptedVersion, UUID evaluationId) {
-        return loadTransport(client.prepareForExecution(tradePlanId, acceptedVersion,
+        return loadTransport(() -> client.prepareForExecution(tradePlanId, acceptedVersion,
                 new ExecutionReadinessRequest(evaluationId)));
     }
 

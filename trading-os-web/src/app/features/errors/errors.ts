@@ -11,6 +11,7 @@ export class ErrorPage {
   status = 500;
   title = 'Erreur inconnue';
   message = 'Une erreur est survenue.';
+  returnUrl: string | null = null;
 
   constructor(private route: ActivatedRoute) {}
 
@@ -21,6 +22,7 @@ export class ErrorPage {
       this.route.snapshot.queryParamMap.get('message') || this.getDefaultMessage(this.status);
 
     this.title = this.getTitle(this.status);
+    this.returnUrl = this.route.snapshot.queryParamMap.get('returnUrl') ?? null;
   }
 
   private getTitle(status: number): string {

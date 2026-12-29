@@ -17,6 +17,7 @@ import com.hope.trading.trading_core.execution.domain.exception.ExecutionValidat
 import com.hope.trading.trading_core.execution.domain.repository.ExecutionIntentRepositoryPort;
 import com.hope.trading.trading_core.execution.domain.valueobject.*;
 import com.hope.trading.trading_core.risk.application.RiskEvaluationModels;
+import com.hope.trading.trading_core.risk.application.RiskEvaluationException;
 import com.hope.trading.trading_core.risk.application.port.TradePlanRiskPort;
 import com.hope.trading.trading_core.risk.infrastructure.persistence.RiskPersistence;
 import com.hope.trading.trading_core.shared.domain.model.EntryIntent;
@@ -90,6 +91,27 @@ class ValidateAndCreateServiceTest {
         verify(lifecycle).validate(intent, now);
         verify(intents).save(intent);
         verify(events).publish(any());
+    }
+
+    @Test
+    void anEvaluationThePlanIsNotLinkedToIsRefusedWithAReasonAndCreatesNothing() {
+        when(riskPersistence.evaluationById(evaluationId))
+                .thenReturn(Optional.of(storedEvaluation("COMPLETED", "APPROVED")));
+        when(tradePlans.load(tradePlanId, 3)).thenReturn(marketPlan());
+        when(tradePlans.prepareForExecution(tradePlanId, 3, evaluationId)).thenThrow(
+                new RiskEvaluationException("TRADE_PLAN_COMMAND_REJECTED", "not linked", 404));
+        when(riskPersistence.configuration(tradingAccountId))
+                .thenReturn(Optional.of(new RiskPersistence.AccountConfiguration(
+                        tradingAccountId, brokerAccountId, "UTC", "USD", null)));
+        when(brokerAccounts.findByIdAndOwnerId(brokerAccountId, initiatorId))
+                .thenReturn(Optional.of(mock(BrokerAccount.class)));
+
+        assertThatThrownBy(() -> service.validateAndCreate(command()))
+                .isInstanceOfSatisfying(ExecutionValidationException.class, refused -> {
+                    assertThat(refused.code()).isEqualTo("RISK_EVALUATION_NOT_LINKED");
+                    assertThat(refused.status()).isEqualTo(409);
+                });
+        verifyNoInteractions(intentCreation, intents);
     }
 
     @Test

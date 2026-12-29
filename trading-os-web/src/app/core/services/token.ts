@@ -19,6 +19,17 @@ export class TokenService {
   }
 
   getUsername(): string | null {
+    const username = this.getClaims()?.['username'];
+    return typeof username === 'string' ? username : null;
+  }
+
+  /** When the session ends, in milliseconds. Null when it is not known. */
+  getExpiresAt(): number | null {
+    const seconds = this.getClaims()?.['exp'];
+    return typeof seconds === 'number' ? seconds * 1000 : null;
+  }
+
+  private getClaims(): Record<string, unknown> | null {
     const token = this.getToken();
     if (!token) return null;
 
@@ -26,8 +37,7 @@ export class TokenService {
       const payload = token.split('.')[1];
       if (!payload) return null;
       const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
-      const claims = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')));
-      return typeof claims.username === 'string' ? claims.username : null;
+      return JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')));
     } catch {
       return null;
     }

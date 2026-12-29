@@ -50,6 +50,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 public class PositionController {
+    static final String OBSERVED_AT_HEADER = "X-Observed-At";
     private static final String POSITIONS_UNAVAILABLE = "Authoritative position data unavailable";
 
     private final AccountService accountService;
@@ -73,7 +74,9 @@ public class PositionController {
 
         BrokerAccount linkedBrokerAccount = requireLinkedBrokerAccount(account);
 
-        return ResponseEntity.ok(openPositions(account, linkedBrokerAccount).positions());
+        OpenPositions open = openPositions(account, linkedBrokerAccount);
+        // A position opened after this time is not in the list.
+        return ResponseEntity.ok().header(OBSERVED_AT_HEADER, open.observedAt().toString()).body(open.positions());
     }
 
     /** Compares one position with its market, like the read of Story 0283 for agents (Story 0284). */

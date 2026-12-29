@@ -72,6 +72,23 @@ public class RiskPersistence {
                         e.status, e.decision, read(e.responsePayload, Response.class), e.evaluationMode));
     }
 
+    /**
+     * The approval a plan version is linked to. Market Intelligence links the first approval it receives
+     * and refuses any other, so a delivered approval comes before one that is still waiting.
+     */
+    public Optional<StoredEvaluation> linkedApproval(UUID actorId, UUID tradePlanId, long tradePlanVersion) {
+        return entityManager.createQuery("select e from RiskEvaluationEntity e, RiskAcknowledgmentOutboxEntity a "
+                        + "where a.evaluationId=e.id and e.actorId=:actor and e.tradePlanId=:plan "
+                        + "and e.tradePlanVersion=:version and e.evaluationMode='PRE_TRADE' "
+                        + "order by case when a.status='DELIVERED' then 0 else 1 end, e.requestedAt",
+                        RiskEvaluationEntity.class)
+                .setParameter("actor", actorId).setParameter("plan", tradePlanId)
+                .setParameter("version", tradePlanVersion)
+                .setMaxResults(1).getResultStream().findFirst()
+                .map(e -> new StoredEvaluation(e.id, e.tradePlanId, e.tradePlanVersion, e.accountId,
+                        e.status, e.decision, read(e.responsePayload, Response.class), e.evaluationMode));
+    }
+
     private Optional<StoredEvaluation> evaluation(UUID actorId, String key, String mode) {
         return entityManager.createQuery("select e from RiskEvaluationEntity e where e.actorId=:actor and e.idempotencyKey=:key and e.evaluationMode=:mode",
                         RiskEvaluationEntity.class).setParameter("actor", actorId).setParameter("key", key)

@@ -1,8 +1,10 @@
 package com.hope.trading.trading_core.execution.application.pipeline.recovery;
 
 import com.hope.trading.trading_core.execution.application.port.*;
+import com.hope.trading.trading_core.execution.application.service.TradeOutcomeService;
 import com.hope.trading.trading_core.execution.domain.aggregate.*;
 import com.hope.trading.trading_core.execution.domain.event.ExecutionEvent;
+import com.hope.trading.trading_core.execution.domain.model.ExecutionPurpose;
 import com.hope.trading.trading_core.execution.domain.repository.*;
 import com.hope.trading.trading_core.execution.domain.service.RecoveryStrategyService.RecoveryStrategy;
 import com.hope.trading.trading_core.execution.domain.valueobject.*;
@@ -13,11 +15,13 @@ public final class RecoveryFinalizationStep {
     private final ExecutionAttemptRepositoryPort attempts;
     private final BrokerOrderRepositoryPort orders;
     private final ExecutionIdGenerator ids;
+    private final TradeOutcomeService outcomes;
     public RecoveryFinalizationStep(ExecutionIntentRepositoryPort intents,
             ExecutionAttemptRepositoryPort attempts, BrokerOrderRepositoryPort orders,
-            ExecutionIdGenerator ids) {
+            ExecutionIdGenerator ids, TradeOutcomeService outcomes) {
         this.intents = Objects.requireNonNull(intents); this.attempts = Objects.requireNonNull(attempts);
         this.orders = Objects.requireNonNull(orders); this.ids = Objects.requireNonNull(ids);
+        this.outcomes = Objects.requireNonNull(outcomes);
     }
     public void execute(RecoveryPipelineContext context) {
         if (context.strategy() == RecoveryStrategy.IGNORE
@@ -81,6 +85,11 @@ public final class RecoveryFinalizationStep {
             }
         }
         attempts.save(context.attempt()); intents.save(intent);
+        // Like an order accepted at once, so that the decision history does not miss it.
+        if (intent.status() == ExecutionStatus.COMPLETED && intent.purpose() == ExecutionPurpose.ENTRY) {
+            orders.findByIntentId(intent.id())
+                    .ifPresent(order -> outcomes.acknowledge(intent, order, context.now()));
+        }
     }
     private void normalizeAttempt(RecoveryPipelineContext context) {
         if (context.attempt().status() == AttemptStatus.STARTED) {

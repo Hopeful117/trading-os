@@ -140,4 +140,6 @@ risk calculation. No order can follow without the trader's own action in the web
 - After the trial, the plan page did not show the risk result already computed. It now reads the last
   official evaluation of that plan version
   (`GET /api/v1/trade-plans/{planId}/versions/{version}/risk-evaluations/latest`, for the signed-in
-  trader only). This is information only: a new evaluation is still needed before an order.
+  trader only). This was information only until 2026-12-29. A
+  plan version is linked to one approval, so a second one could never be executed. The page now continues with
+  the stored approval, and the risk is checked again just before the order is sent (ADR-041).

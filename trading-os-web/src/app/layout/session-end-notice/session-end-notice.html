@@ -1,0 +1,13 @@
+@if (endsAt$ | async; as endsAt) {
+  <div class="notice" role="status" data-testid="session-end-notice">
+    <p>
+      @if (hasEnded(endsAt)) {
+        Votre session est terminée. Reconnectez-vous pour continuer.
+      } @else {
+        Votre session se termine à {{ endsAt | date: 'HH:mm' }}. Reconnectez-vous avant de préparer
+        un ordre. Une saisie en cours sur cette page sera perdue.
+      }
+    </p>
+    <button type="button" (click)="signInAgain()">Se reconnecter</button>
+  </div>
+}
