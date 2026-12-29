@@ -119,8 +119,10 @@ le résultat et la durée. Une différence qui reste inexpliquée bloque la clô
 7. **Veille** (`read_market_watch`). Remplir `MARKET_WATCH_MARKETS`, puis laisser l'ordinateur allumé une journée.
    - [ ] Le soir, Claude donne les nouvelles situations, et elles se voient sur les graphiques.
    - [ ] Les périodes sans lecture sont nommées.
-8. **Sur le site** (Story 0284, une fois installée). Ouvrir la page d'EUR/USD, partie « Lecture du marché ».
+8. **Sur le site** (Stories 0284 et 0285, une fois installées). Ouvrir la page d'EUR/USD, partie « Lecture du marché ».
    - [ ] La tendance, les niveaux, le jour et la semaine précédents et les annonces sont ceux de Claude et du graphique.
+   - [ ] « Comparer les marchés » (Story 0285, une fois installée) donne les mêmes situations, devises et liens que Claude.
+         La durée pour les dix marchés est notée, et un marché s'ouvre depuis cette page.
 9. **Données anciennes.** Refaire la question 2 quand le marché est fermé.
    - [ ] La réponse dit que les prix sont anciens.
 10. **Rien n'est créé.**

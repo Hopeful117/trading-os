@@ -307,6 +307,8 @@ it is written down and corrected later.
 - [ ] The analysis on the site: "Lecture du marché" on a market page and "Suivi de
       la position" on a position (Story 0284). Approved on 2026-12-29. The site,
       Claude and the cTrader chart give the same facts.
+- [ ] "Comparer les marchés" on the site (Story 0285). Approved on 2026-12-29. The
+      situations, the currencies and the links are the same as in Claude.
 
 A tool added later under the rule of §15 gets its own line here.
 
@@ -439,7 +441,7 @@ The rule applied to the ideas already written in the Stories:
 
 | Idea | Place | Reason |
 |---|---|---|
-| Show the tools on the site | V1 (Story 0284) | Five yes |
+| Show the tools on the site | V1 (Stories 0284 and 0285) | Five yes |
 | Euro announcements that block an opportunity | After V1 | Changes which plans are refused |
 | Plans on indices | After V1 | Needs a new financial contract |
 | Message on the phone | After V1 | Uses a new outside service, to be accepted first |
