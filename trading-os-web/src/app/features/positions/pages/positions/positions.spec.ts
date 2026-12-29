@@ -50,7 +50,7 @@ describe('Positions', () => {
 
   beforeEach(async () => {
     positionService = {
-      getPositions: vi.fn(() => of(positions)),
+      getPositions: vi.fn(() => of({ positions, observedAt: null })),
       getClosedTrades: vi.fn(() => of([])),
       closePosition: vi.fn(() => of({})),
       reconcileClose: vi.fn(() => of({})),
@@ -79,7 +79,7 @@ describe('Positions', () => {
   });
 
   it('displays empty state when no positions', async () => {
-    positionService.getPositions.mockReturnValue(of([]));
+    positionService.getPositions.mockReturnValue(of({ positions: [], observedAt: null }));
     await create();
     expect(text()).toContain('Aucune position ouverte.');
   });
@@ -115,7 +115,7 @@ describe('Positions', () => {
   });
 
   it('lists closed trades even when no position is open', async () => {
-    positionService.getPositions.mockReturnValue(of([]));
+    positionService.getPositions.mockReturnValue(of({ positions: [], observedAt: null }));
     positionService.getClosedTrades.mockReturnValue(
       of([
         {
@@ -162,7 +162,10 @@ describe('Positions', () => {
 
   it('explains that an unidentified market blocks the risk calculation', async () => {
     positionService.getPositions.mockReturnValue(
-      of([{ ...positions[0], provider: 'CTRADER', contractIssue: 'MARKET_UNKNOWN' }]),
+      of({
+        positions: [{ ...positions[0], provider: 'CTRADER', contractIssue: 'MARKET_UNKNOWN' }],
+        observedAt: null,
+      }),
     );
     await create();
 
@@ -178,15 +181,18 @@ describe('Positions', () => {
 
   it('closes a cTrader position only after a confirmation of the facts known by Trading OS', async () => {
     positionService.getPositions.mockReturnValue(
-      of([
-        {
-          ...positions[0],
-          symbol: 'EUR/USD',
-          stopLoss: 1.17432,
-          provider: 'CTRADER',
-          observedAt: '2026-12-27T22:20:00Z',
-        },
-      ]),
+      of({
+        positions: [
+          {
+            ...positions[0],
+            symbol: 'EUR/USD',
+            stopLoss: 1.17432,
+            provider: 'CTRADER',
+            observedAt: '2026-12-27T22:20:00Z',
+          },
+        ],
+        observedAt: null,
+      }),
     );
     await create();
 
@@ -258,7 +264,7 @@ describe('Positions', () => {
     });
 
     it('is shown when the position is no longer in the list', async () => {
-      positionService.getPositions.mockReturnValue(of([]));
+      positionService.getPositions.mockReturnValue(of({ positions: [], observedAt: null }));
       positionService.getUnfinishedCloses.mockReturnValue(of([unfinished('ACKNOWLEDGED', 0)]));
       await create();
 
@@ -315,6 +321,23 @@ describe('Positions', () => {
       );
     const panel = () =>
       fixture.nativeElement.querySelector('[data-testid="last-empty-snapshot"]') as HTMLElement;
+
+    it('gives the time of a recent synchronization too', async () => {
+      const read = new Date(2026, 0, 5, 9, 7).toISOString();
+      positionService.getPositions.mockReturnValue(of({ positions: [], observedAt: read }));
+      await create();
+
+      expect(panel().textContent).toContain('09:07 le 05/01/2026');
+      expect(panel().textContent).toContain('vérifiez dans cTrader');
+    });
+
+    it('gives the time of the synchronization with open positions', async () => {
+      const read = new Date(2026, 0, 5, 9, 7).toISOString();
+      positionService.getPositions.mockReturnValue(of({ positions, observedAt: read }));
+      await create();
+
+      expect(text()).toContain('Compte lu à 09:07 le 05/01/2026');
+    });
 
     it('gives the time of the synchronization and asks to check in cTrader', async () => {
       const now = new Date();
@@ -464,7 +487,9 @@ describe('Positions', () => {
 
   it('exposes the local close action without LIVE broker messaging for a PAPER position', async () => {
     const paperPosition = { ...positions[0], source: 'TRADING_CORE' as const };
-    positionService.getPositions.mockReturnValue(of([paperPosition]));
+    positionService.getPositions.mockReturnValue(
+      of({ positions: [paperPosition], observedAt: null }),
+    );
     await create();
 
     expect(fixture.nativeElement.querySelector('button.btn-close-exposure')).not.toBeNull();
@@ -579,7 +604,9 @@ describe('Positions', () => {
 
   it('refreshes positions after close and keeps the close result visible', async () => {
     let requestCount = 0;
-    positionService.getPositions = vi.fn(() => of(requestCount++ === 0 ? positions : []));
+    positionService.getPositions = vi.fn(() =>
+      of({ positions: requestCount++ === 0 ? positions : [], observedAt: null }),
+    );
     positionService.closePosition = vi.fn(() =>
       of({
         commandId: 'cmd-closed',

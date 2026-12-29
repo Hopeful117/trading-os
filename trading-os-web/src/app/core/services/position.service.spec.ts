@@ -23,11 +23,13 @@ describe('PositionService', () => {
   });
 
   it('should get positions', () => {
-    service.getPositions('acc-1').subscribe();
+    let result: unknown;
+    service.getPositions('acc-1').subscribe((open) => (result = open));
 
     const req = httpMock.expectOne(`${environment.gatewayUrl}v1/accounts/acc-1/positions`);
     expect(req.request.method).toBe('GET');
-    req.flush([]);
+    req.flush([], { headers: { 'X-Observed-At': '2026-12-29T20:32:41Z' } });
+    expect(result).toEqual({ positions: [], observedAt: '2026-12-29T20:32:41Z' });
   });
 
   it('should get position intelligence with canonical account and position identity', () => {

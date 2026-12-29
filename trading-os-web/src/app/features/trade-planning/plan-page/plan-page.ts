@@ -693,7 +693,8 @@ export class PlanPage implements OnDestroy {
     }
   }
 
-  statusLabel(status: ExecutionStatus): string {
+  statusLabel(status: ExecutionStatus, brokerOrderStatus: string | null = null): string {
+    if (status === 'COMPLETED' && brokerOrderStatus === 'FILLED') return 'Filled by broker';
     return STATUS_LABELS[status] ?? status;
   }
 

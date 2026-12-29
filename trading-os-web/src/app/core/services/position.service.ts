@@ -1,11 +1,17 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ClosedTradeView, OpenPositionDashboardView } from '../models/dashboard-summary.model';
 import { PositionIntelligenceView } from '../models/position-intelligence.model';
 import { PositionFollowUp } from '../models/position-follow-up.model';
 import { PositionCloseRequest, PositionCloseResponse } from '../models/position-close.model';
+
+export interface OpenPositions {
+  positions: OpenPositionDashboardView[];
+  /** When the account was read: a position opened later is not in the list. */
+  observedAt: string | null;
+}
 
 @Injectable({
   providedIn: 'root',
@@ -13,10 +19,18 @@ import { PositionCloseRequest, PositionCloseResponse } from '../models/position-
 export class PositionService {
   constructor(private readonly http: HttpClient) {}
 
-  getPositions(accountId: string): Observable<OpenPositionDashboardView[]> {
-    return this.http.get<OpenPositionDashboardView[]>(
-      `${environment.gatewayUrl}v1/accounts/${accountId}/positions`,
-    );
+  getPositions(accountId: string): Observable<OpenPositions> {
+    return this.http
+      .get<OpenPositionDashboardView[]>(
+        `${environment.gatewayUrl}v1/accounts/${accountId}/positions`,
+        { observe: 'response' },
+      )
+      .pipe(
+        map((response) => ({
+          positions: response.body ?? [],
+          observedAt: response.headers.get('X-Observed-At'),
+        })),
+      );
   }
 
   getClosedTrades(accountId: string): Observable<ClosedTradeView[]> {

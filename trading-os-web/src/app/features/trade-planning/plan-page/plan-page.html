@@ -583,7 +583,9 @@
               </div>
               <div class="fact">
                 <span class="label">Status</span>
-                <span class="value">{{ statusLabel(view.execution.status) }}</span>
+                <span class="value">{{
+                  statusLabel(view.execution.status, view.execution.brokerOrderStatus)
+                }}</span>
               </div>
             </div>
           </section>
@@ -608,7 +610,7 @@
               <p>
                 Status:
                 <span class="status-badge polling">
-                  {{ statusLabel(view.execution.status) }}
+                  {{ statusLabel(view.execution.status, view.execution.brokerOrderStatus) }}
                 </span>
               </p>
             </div>
@@ -665,7 +667,7 @@
                   [class.unknown]="view.execution.status === 'SUBMISSION_OUTCOME_UNKNOWN'"
                   [class.blocked]="view.execution.status === 'RECOVERY_BLOCKED'"
                 >
-                  {{ statusLabel(view.execution.status) }}
+                  {{ statusLabel(view.execution.status, view.execution.brokerOrderStatus) }}
                 </span>
               </p>
             </div>

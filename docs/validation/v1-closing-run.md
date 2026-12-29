@@ -8,6 +8,8 @@ public.
 |---|---|---|
 | Comparer des stops (Story 0287) | 29 décembre 2026 | Quantités justes. Reste à vérifier sur le site |
 | Comparer les marchés sur le site (Story 0285) | 29 décembre 2026 | Deux défauts trouvés, puis corrigés par la PR 367. Le reste est à comparer avec les graphiques |
+| Exercice « Refus » | 29 décembre 2026 | Réussi |
+| Exercice « Réponse perdue » | 29 décembre 2026 | Réussi. Un défaut trouvé ensuite sur la page Positions |
 | Préparer un ordre pour les exercices cTrader | 29 décembre 2026 | Deux défauts trouvés avant l'envoi. Aucun ordre envoyé. Corrections à installer |
 
 ## Comparer des stops (`compare_plan_sizes`)
@@ -90,3 +92,33 @@ d'entrée, et bloque l'ordre s'il n'est plus approuvé.
 
 - [ ] Recharger la page d'un plan approuvé : le bouton « Execute Trade » est toujours là, sans nouvelle évaluation.
 - [ ] Se reconnecter après la fin d'une session : la page du plan s'ouvre de nouveau.
+
+## Exercices cTrader
+
+Faits par le trader sur le compte de démonstration le 29 décembre 2026, avec le relais d'essai devant cTrader. À chaque
+étape, le trader a regardé l'état du compte dans cTrader.
+
+| Exercice | Vu dans Trading OS | Vu dans cTrader | Résultat |
+|---|---|---|---|
+| Refus | Ordre refusé avec le code `CTRADER_REFUSED_TRADING_BAD_VOLUME` et la phrase « La quantité ne respecte pas les règles du broker pour ce marché. » | Aucune position | Réussi |
+| Réponse perdue | Résultat inconnu, encore affiché après un rechargement. « Vérifier auprès du broker », environ une minute plus tard, retrouve l'ordre exécuté. Un seul ordre est enregistré | Une seule position | Réussi |
+
+Le relais a été retiré après les exercices.
+
+### Défauts trouvés après l'ordre retrouvé
+
+| Défaut | Cause | Correction |
+|---|---|---|
+| Le compte n'était pas relu après l'ordre retrouvé : la position manquait sur la page Positions | Le compte est relu après un ordre accepté par le broker. Un ordre retrouvé est déjà exécuté, et la recherche l'oubliait | Un ordre exécuté dont le prix n'est pas encore connu déclenche aussi une lecture |
+| Le prix et les frais d'un ordre retrouvé n'auraient jamais été enregistrés, et l'ordre manquait dans l'historique des décisions. Vu en lisant le code | Seul un ordre accepté tout de suite recevait ces informations | L'ordre retrouvé les reçoit aussi |
+| « Aucune position ouverte. » sans heure ni avertissement | L'heure n'était donnée qu'après cinq minutes | L'heure de lecture est toujours affichée pour cTrader, avec ou sans position, et l'avertissement accompagne chaque liste vide |
+| La page du plan affichait « Accepted by broker » pour un ordre exécuté | Le titre ne tenait pas compte de l'état de l'ordre | Elle affiche « Filled by broker » |
+
+La lecture se fait au plus tôt deux minutes et dix secondes après la précédente, à cause de la limite entre deux lectures du
+compte. Pendant ce temps, l'avertissement de la page Positions reste utile.
+
+**Reste à faire :**
+
+- [ ] Fermer la position depuis Trading OS, puis vérifier dans cTrader.
+- [ ] Répéter la demande d'un ordre déjà exécuté.
+- [ ] Après l'installation, vérifier que l'ordre retrouvé affiche son prix et ses frais après une lecture du compte.

@@ -53,6 +53,14 @@ public final class BrokerOrder {
         status = complete ? BrokerOrderStatus.FILLED : BrokerOrderStatus.PARTIALLY_FILLED;
         updatedAt = Objects.requireNonNull(now); version++;
     }
+    /** Completes an order known as filled before the broker reported the facts of its fill. */
+    public void addMissingFill(Fill fill, Instant now) {
+        if (status != BrokerOrderStatus.FILLED) {
+            throw new InvalidExecutionStateException("Order is not filled: " + status);
+        }
+        fills.add(Objects.requireNonNull(fill));
+        updatedAt = Objects.requireNonNull(now); version++;
+    }
     public void cancel(Instant now) {
         if (status.terminal()) throw new InvalidExecutionStateException("Order is terminal");
         status = BrokerOrderStatus.CANCELLED; updatedAt = Objects.requireNonNull(now); version++;

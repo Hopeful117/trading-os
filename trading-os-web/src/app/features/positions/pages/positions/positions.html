@@ -104,6 +104,11 @@
 
       <div class="positions-summary">
         <span>{{ vm.positions.length }} position(s) ouverte(s)</span>
+        @if (vm.observedAt; as observedAt) {
+          <span data-testid="positions-observed-at">
+            Compte lu à {{ observedAt | date: observedFormat(observedAt) }}
+          </span>
+        }
       </div>
 
       <div class="positions-grid">

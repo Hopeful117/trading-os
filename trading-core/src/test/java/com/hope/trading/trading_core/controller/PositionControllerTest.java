@@ -48,6 +48,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class PositionControllerTest {
@@ -111,7 +112,8 @@ class PositionControllerTest {
         when(positionQueryService.findCTraderPositions(any(), any(), any(), any(), any())).thenReturn(List.of());
 
         mvc.perform(get("/api/v1/accounts/{accountId}/positions", accountId).principal(authentication()))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Observed-At", observedAt.toString()));
 
         org.mockito.ArgumentCaptor<List<PositionFact>> facts = org.mockito.ArgumentCaptor.captor();
         verify(positionQueryService).findCTraderPositions(eq(accountId), facts.capture(), any(), any(), eq("USD"));

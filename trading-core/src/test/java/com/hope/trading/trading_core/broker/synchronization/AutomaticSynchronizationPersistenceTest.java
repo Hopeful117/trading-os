@@ -8,7 +8,7 @@ import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountRepo
 import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountService;
 import com.hope.trading.trading_core.brokeraccount.domain.BrokerAccount;
 import com.hope.trading.trading_core.brokeraccount.domain.ExecutionMode;
-import com.hope.trading.trading_core.execution.infrastructure.persistence.JpaBrokerOrderRepository;
+import com.hope.trading.trading_core.execution.infrastructure.persistence.*;
 import com.hope.trading.trading_core.positionclose.infrastructure.persistence.JpaPositionCloseCommandRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +41,9 @@ class AutomaticSynchronizationPersistenceTest {
     @Autowired AutomaticSynchronizationAttemptRepository attempts;
     @Autowired JpaBrokerOrderRepository orders;
     @Autowired JpaPositionCloseCommandRepository closes;
+    @Autowired JpaExecutionIntentRepository intents;
+    @Autowired JpaExecutionAttemptRepository executionAttempts;
+    @Autowired JpaBrokerFillRepository fills;
     @Autowired BrokerSynchronizationService synchronization;
     @Autowired JdbcTemplate jdbc;
     @MockitoBean BrokerAccountSnapshotV2Client snapshots;
@@ -78,5 +81,56 @@ class AutomaticSynchronizationPersistenceTest {
                 .isEqualTo(AutomaticSynchronizationOutcome.SUCCEEDED);
         assertThat(jdbc.queryForObject("select market_data_timestamp from accounts where broker_account_id = ?",
                 java.time.OffsetDateTime.class, brokerAccountId).toInstant()).isEqualTo(now);
+    }
+
+    @Test
+    void anOrderFoundAgainAsFilledIsReadUntilItsFillIsKnown() {
+        UUID brokerAccountId = UUID.randomUUID();
+        Instant found = Instant.parse("2026-12-29T20:33:50Z");
+        ExecutionIntentEntity intent = new ExecutionIntentEntity();
+        intent.id = UUID.randomUUID();
+        intent.purpose = "ENTRY";
+        intent.idempotencyKey = intent.id.toString();
+        intent.initiatorId = UUID.randomUUID();
+        intent.brokerAccountId = brokerAccountId;
+        intent.instrument = "EUR/USD";
+        intent.side = "BUY";
+        intent.orderType = "MARKET";
+        intent.quantity = new BigDecimal("1000");
+        intent.status = "COMPLETED";
+        intent.createdAt = intent.updatedAt = found;
+        intent.expiresAt = found.plusSeconds(3600);
+        intents.saveAndFlush(intent);
+        BrokerOrderEntity order = new BrokerOrderEntity();
+        order.id = UUID.randomUUID();
+        order.intentId = intent.id;
+        order.attemptId = attempt(intent.id, found);
+        order.externalOrderId = "found-" + order.id;
+        order.status = "FILLED";
+        order.createdAt = order.updatedAt = found;
+        orders.saveAndFlush(order);
+
+        assertThat(orders.findLatestAcknowledgement(brokerAccountId)).contains(found);
+
+        BrokerFillEntity fill = new BrokerFillEntity();
+        fill.fillId = "fill-" + order.id;
+        fill.brokerOrderId = order.id;
+        fill.quantity = new BigDecimal("1000");
+        fill.price = new BigDecimal("1.06");
+        fill.fee = BigDecimal.ZERO;
+        fill.executedAt = found;
+        fills.saveAndFlush(fill);
+
+        assertThat(orders.findLatestAcknowledgement(brokerAccountId)).isEmpty();
+    }
+
+    private UUID attempt(UUID intentId, Instant at) {
+        ExecutionAttemptEntity attempt = new ExecutionAttemptEntity();
+        attempt.id = UUID.randomUUID();
+        attempt.intentId = intentId;
+        attempt.attemptNumber = 1;
+        attempt.status = "RECONCILED";
+        attempt.createdAt = at;
+        return executionAttempts.saveAndFlush(attempt).id;
     }
 }

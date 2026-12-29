@@ -1319,6 +1319,7 @@ describe('PlanPage', () => {
     fixture = TestBed.createComponent(PlanPage);
 
     expect(fixture.componentInstance.statusLabel('COMPLETED')).toBe('Accepted by broker');
+    expect(fixture.componentInstance.statusLabel('COMPLETED', 'FILLED')).toBe('Filled by broker');
     expect(fixture.componentInstance.statusLabel('FAILED')).toBe('Execution failed');
     expect(fixture.componentInstance.brokerOrderLabel('FILLED')).toBe('Filled');
     expect(fixture.componentInstance.brokerOrderLabel('CUSTOM')).toBe('CUSTOM');
