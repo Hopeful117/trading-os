@@ -2,7 +2,7 @@
 
 Ce document dit quoi vérifier, dans quel ordre, pour cocher les dernières cases de la
 [liste de clôture](../TRADING_OS_V1_TRADER_DEFINITION_OF_DONE.md). Il est fait avec le trader, sur le site installé.
-Les résultats vont dans un rapport séparé, sans numéro de compte ni identifiant d'ordre, car le dépôt est public.
+Les résultats vont dans le [rapport des essais](v1-closing-run.md), sans numéro de compte ni identifiant d'ordre, car le dépôt est public.
 
 ## Avant de commencer
 
