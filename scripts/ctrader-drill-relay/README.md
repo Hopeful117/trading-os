@@ -52,9 +52,8 @@ Accepter le plan, puis cliquer **une seule fois** sur « Execute Trade ».
 1. Le relais affiche que la réponse est retenue et que la connexion est coupée.
 2. Trading OS affiche « Résultat de l'ordre inconnu » après environ 15 secondes. Il ne doit pas afficher un refus.
 3. Vérifier dans cTrader qu'une seule position est ouverte, avec son stop loss.
-4. **Ne pas redémarrer Broker Service** et ne pas recharger la page. Cliquer sur « Vérifier auprès du broker ». Si
-   l'ordre n'est pas trouvé, attendre une minute et recommencer. Si la page a été rechargée, passer par
-   « Trade History », ouvrir les détails de l'exécution, puis « View Trade Plan ».
+4. **Ne pas redémarrer Broker Service**. Cliquer sur « Vérifier auprès du broker ». Si
+   l'ordre n'est pas trouvé, attendre une minute et recommencer.
 5. L'ordre doit être retrouvé, sans second envoi.
 6. Fermer la position.
 

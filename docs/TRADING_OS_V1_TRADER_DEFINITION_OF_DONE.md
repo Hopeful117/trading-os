@@ -231,10 +231,11 @@ Proof on a cTrader demo or FTMO account:
       Automated tests only.
 - [ ] Unknown-outcome handling exercised (timeout → reconciliation path).
       Automated tests only.
-- [ ] Reconciliation reachable automatically or via an explicit operational
+- [x] Reconciliation reachable automatically or via an explicit operational
       procedure documented as acceptable for V1. The manual
       [procedure](V1_KNOWN_LIMITS_AND_OPERATIONS.md#an-order-without-a-clear-result)
-      is written; the human engineer must accept it. No automatic job exists.
+      is written and was accepted by the human engineer on 2026-12-29. No automatic
+      job exists.
 - [x] Execution enabled deliberately for the run. `docker-compose.yml` sets
       `CTRADER_SAFETY_EXECUTION_ENABLED` to `"false"`.
 
@@ -279,11 +280,10 @@ for each point. All of them need the installed version.
 3. **One cTrader opportunity that becomes a plan** (§B). Story 0270 is
    developed; it needs a favourable market. Manual plans already work.
 4. **Closing walk-through** (§A, §B, §G): evidence view, strategy status, failure
-   states, and acceptance of the restart behavior and of the manual
-   reconciliation.
-5. **Finding an order again on the plan page.** After a reload, the page shows
-   the proposal and not the order. Proposed in
-   [Story 0273](architecture/stories/0273-find-order-again-on-plan-page/story.md).
+   states, and acceptance of the restart behavior.
+5. **Finding an order again on the plan page.** Developed in
+   [Story 0273](architecture/stories/0273-find-order-again-on-plan-page/story.md);
+   to be seen once installed.
 
 ## 9. Important but non-blocking gaps
 

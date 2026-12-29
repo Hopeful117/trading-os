@@ -12,7 +12,7 @@ Checked by reading the code at `6ffe8fdc` on 2026-12-29. Lines marked "seen" wer
 1. Do not prepare another order for the same idea.
 2. On the plan page, click "Vérifier auprès du broker". Trading OS then looks for the order in the pending orders
    and in the history of cTrader.
-   After a reload, the page shows the proposal again. The order is then reached through Trade History, its details, then
+   A reload of the page shows the order again. It is also reached through Trade History, its details, then
    "View Trade Plan".
 3. If the order is found, its status is recorded.
 4. If cTrader confirms that the order does not exist, the execution can be started again. This needs a complete

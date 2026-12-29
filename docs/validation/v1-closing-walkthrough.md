@@ -6,7 +6,7 @@ Les résultats vont dans un rapport séparé, sans numéro de compte ni identifi
 
 ## Avant de commencer
 
-- [ ] La version installée contient la PR 350.
+- [ ] La version installée contient la PR 351.
 - [ ] Le compte simulé est synchronisé et n'a aucune position ouverte.
 - [ ] L'exécution des ordres est désactivée. Elle sera autorisée seulement pour la partie C.
 
@@ -51,6 +51,7 @@ Un plan manuel suffit : EUR/USD, 1 000 unités, avec un stop loss. Suivre le
    - [ ] Aucune position dans cTrader.
 2. **Réponse perdue.** Relais en mode `reponse-perdue`, avec un nouveau plan.
    - [ ] Trading OS affiche un résultat inconnu, jamais un refus.
+   - [ ] Après un rechargement de la page du plan, l'ordre est toujours affiché.
    - [ ] « Vérifier auprès du broker » retrouve l'ordre.
    - [ ] Une seule position dans cTrader.
    - [ ] La position est fermée à la fin, depuis Trading OS ou cTrader.
@@ -75,5 +76,6 @@ Un refus avec un autre code ne prouve rien. L'essai est alors à refaire après 
 
 ## Pour clore
 
-- [ ] Les limites après un redémarrage et la vérification manuelle d'un ordre sont acceptées par le trader.
+- [x] La vérification manuelle d'un ordre au résultat inconnu est acceptée par le trader (29 décembre 2026).
+- [ ] Les limites après un redémarrage sont acceptées par le trader.
 - [ ] Le rapport est écrit et les cases de la liste de clôture sont à jour.

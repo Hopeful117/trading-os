@@ -1,6 +1,6 @@
 # Story 0273: Find the Order Again on the Plan Page
 
-**Status:** Proposed, waiting for the approval of the human engineer
+**Status:** Approved on 2026-12-29, developed, waiting for the review
 **Primary module:** `trading-os-web`
 **Baseline:** `main` at `5a960afc`
 
@@ -42,11 +42,11 @@ The order can still be found through Trade History, then "View Trade Plan".
 
 ## Acceptance Criteria
 
-- [ ] After an order, a reload of the page shows the state of the order, not the proposal.
-- [ ] An unknown result offers the check with the broker after a reload.
-- [ ] An order of an earlier version is never shown for a later version.
-- [ ] A plan without an execution is shown as today.
-- [ ] No request to send an order is made by opening or reloading the page.
+- [x] After an order, a reload of the page shows the state of the order, not the proposal.
+- [x] An unknown result offers the check with the broker after a reload.
+- [x] An order of an earlier version is never shown for a later version.
+- [x] A plan without an execution is shown as today.
+- [x] No request to send an order is made by opening or reloading the page.
 
 ## Relevant ADRs
 
@@ -59,6 +59,14 @@ The order can still be found through Trade History, then "View Trade Plan".
 - `ValidateAndCreateService` links the execution to the version returned by `prepareForExecution`, not to the accepted
   one. `TradePlanDecisionService.loadForActor` returns exactly the version asked for.
 - `ExecutionSummaryDto` already gives the plan and its version, so the server does not change.
+
+## Choices Made During Development
+
+- The page describes the exact version of the plan that was sent. It reads this version when the address keeps an
+  earlier one.
+- A rejected or expired version is final: the page does not look for an execution.
+- An execution created but not sent keeps the "Continue Authorized Execution" button. The trader must click on it.
+- A cancelled execution is now shown as cancelled. The page showed the plan as ready, without any action.
 
 ## Validation
 

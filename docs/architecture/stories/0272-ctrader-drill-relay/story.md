@@ -1,6 +1,6 @@
 # Story 0272: Relay for the Two Remaining cTrader Drills
 
-**Status:** Approved by the human engineer on 2026-12-29. Developed, waiting for the review
+**Status:** Approved by the human engineer on 2026-12-29. Merged the same day
 **Primary module:** new tool in `scripts/ctrader-drill-relay`
 **Baseline:** `main` at `ab143d89`
 
