@@ -1,0 +1,26 @@
+@if (compact()) {
+  <span class="strategy-label" [attr.data-state]="state()" data-testid="strategy-label">{{
+    label()
+  }}</span>
+} @else {
+  <div class="strategy-notice" [attr.data-state]="state()" data-testid="strategy-notice">
+    <strong>{{ label() }}</strong>
+    @if (strategy()?.name; as name) {
+      <span class="strategy-name">{{ name }}, version {{ strategy()?.version }}</span>
+    }
+    <p>
+      @switch (state()) {
+        @case ('UNVALIDATED') {
+          @if (reactsToAnyPriceChange()) {
+            Cette stratégie réagit à toute variation du prix.
+          }
+          Rien ne prouve qu’elle soit rentable.
+        }
+        @case ('UNKNOWN') {
+          Trading OS n’a pas pu lire l’état de cette stratégie. Ne la considérez pas comme validée.
+        }
+      }
+      Le score n’est pas une probabilité de réussite.
+    </p>
+  </div>
+}

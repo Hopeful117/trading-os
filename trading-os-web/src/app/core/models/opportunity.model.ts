@@ -20,6 +20,15 @@ export interface OpportunitySetup {
   detectedAt: string;
 }
 
+export type StrategyValidationStatus = 'UNVALIDATED' | 'VALIDATED' | 'UNKNOWN';
+
+export interface OpportunityStrategy {
+  strategyId: string | null;
+  version: number | null;
+  name: string | null;
+  validationStatus: StrategyValidationStatus;
+}
+
 export interface OpportunityResponse {
   id: string;
   version: number;
@@ -40,6 +49,7 @@ export interface OpportunityResponse {
   validUntil: string | null;
   createdAt: string;
   strategyMatchId: string | null;
+  strategy?: OpportunityStrategy | null;
   marketId?: string | null;
   accountId?: string | null;
   sourceScanId?: string | null;
