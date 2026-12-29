@@ -15,8 +15,6 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.*;
-import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
 /** Reads several markets and says which ones are in a known situation, and why. It creates and stores nothing. */
@@ -30,9 +28,6 @@ public class MarketComparisonService {
     static final BigDecimal USUAL_RANGE_USED = BigDecimal.valueOf(100);
     private static final String DAY = "ONE_DAY";
     private static final String WEEK = "ONE_WEEK";
-    private static final Duration TIME_LIMIT = Duration.ofSeconds(25);
-    private static final Duration PRICES_LIMIT = Duration.ofSeconds(6);
-    private static final Duration PRICE_TIMEOUT = Duration.ofSeconds(2);
 
     private final MarketReadingService readings;
     private final TrendContextProfile profile;
@@ -41,7 +36,7 @@ public class MarketComparisonService {
 
     @Autowired
     public MarketComparisonService(MarketReadingService readings, TrendContextProfile profile, Clock clock) {
-        this(readings, profile, clock, TIME_LIMIT);
+        this(readings, profile, clock, MarketsInTime.TIME_LIMIT);
     }
 
     MarketComparisonService(MarketReadingService readings, TrendContextProfile profile, Clock clock,
@@ -59,7 +54,10 @@ public class MarketComparisonService {
         if (marketIds.isEmpty() || marketIds.size() > MAX_MARKETS) {
             throw new IllegalArgumentException("Between 1 and " + MAX_MARKETS + " markets are required");
         }
-        Map<UUID, Outcome> outcomes = readInTime(marketIds);
+        Map<UUID, Outcome> outcomes = MarketsInTime.read("market-comparison", marketIds, timeLimit, () -> {
+            Map<UUID, MarketPriceSnapshotResponse> prices = MarketsInTime.prices(readings, marketIds);
+            return marketId -> read(marketId, prices.get(marketId));
+        });
         List<Market> withSituation = new ArrayList<>();
         List<Market> withoutSituation = new ArrayList<>();
         List<NotRead> notRead = new ArrayList<>();
@@ -102,7 +100,7 @@ public class MarketComparisonService {
     public WatchedMarket readForWatch(UUID marketId) {
         String bias = interval(TrendContextRole.BIAS);
         String setup = interval(TrendContextRole.SETUP);
-        Outcome outcome = read(marketId, prices(List.of(marketId)).get(marketId));
+        Outcome outcome = read(marketId, MarketsInTime.prices(readings, List.of(marketId)).get(marketId));
         if (outcome.failure() != null) return new WatchedMarket(null, Set.of(), bias, setup, outcome.failure());
         MarketReading reading = outcome.reading();
         Set<String> unusable = new HashSet<>();
@@ -118,52 +116,6 @@ public class MarketComparisonService {
 
     private String interval(TrendContextRole role) {
         return profile.roles().get(role).interval();
-    }
-
-    /**
-     * One market after the other, to respect the request limit of the provider. After the time limit, the market
-     * being read is finished in the background: its candles are kept, so the next call does not ask for them again.
-     */
-    private Map<UUID, Outcome> readInTime(List<UUID> marketIds) {
-        Map<UUID, Outcome> outcomes = new ConcurrentHashMap<>();
-        AtomicBoolean stopped = new AtomicBoolean();
-        CountDownLatch finished = new CountDownLatch(1);
-        Thread.ofVirtual().name("market-comparison").start(() -> {
-            try {
-                Map<UUID, MarketPriceSnapshotResponse> prices = prices(marketIds);
-                for (UUID marketId : marketIds) {
-                    if (stopped.get()) return;
-                    outcomes.put(marketId, read(marketId, prices.get(marketId)));
-                }
-            } finally {
-                finished.countDown();
-            }
-        });
-        try {
-            if (!finished.await(timeLimit.toMillis(), TimeUnit.MILLISECONDS)) {
-                log.info("Market comparison stopped at its time limit read={} requested={}",
-                        outcomes.size(), marketIds.size());
-            }
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-        } finally {
-            stopped.set(true);
-        }
-        return Map.copyOf(outcomes);
-    }
-
-    /** One market without a quote must not delay the others: the last finished candle then gives the price. */
-    private Map<UUID, MarketPriceSnapshotResponse> prices(List<UUID> marketIds) {
-        CompletableFuture<Map<UUID, MarketPriceSnapshotResponse>> prices = new CompletableFuture<>();
-        Thread.ofVirtual().name("market-comparison-prices").start(() -> {
-            try {
-                prices.complete(readings.prices(marketIds, PRICE_TIMEOUT));
-            } catch (RuntimeException exception) {
-                prices.completeExceptionally(exception);
-            }
-        });
-        return prices.completeOnTimeout(Map.of(), PRICES_LIMIT.toMillis(), TimeUnit.MILLISECONDS)
-                .exceptionally(failure -> Map.of()).join();
     }
 
     private Outcome read(UUID marketId, MarketPriceSnapshotResponse price) {

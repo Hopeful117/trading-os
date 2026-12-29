@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed on 2026-12-29 with Story 0280. Accepted when the human engineer merges the pull request of that Story.
+Accepted - by the human engineer on 2026-12-29, with the merge of Story 0280 (PR 358)
 
 ## Date
 

@@ -2,6 +2,8 @@ package com.hope.trading.market_intelligence.adapter.web;
 
 import com.hope.trading.market_intelligence.application.reading.MarketComparison;
 import com.hope.trading.market_intelligence.application.reading.MarketComparisonService;
+import com.hope.trading.market_intelligence.application.reading.MarketLinks;
+import com.hope.trading.market_intelligence.application.reading.MarketLinksService;
 import com.hope.trading.market_intelligence.application.reading.MarketReading;
 import com.hope.trading.market_intelligence.application.reading.MarketReadingException;
 import com.hope.trading.market_intelligence.application.reading.MarketReadingService;
@@ -33,7 +35,8 @@ class MarketReadingControllerTest {
     private final MarketReadingService readings = mock(MarketReadingService.class);
     private final TradeIdeaService ideas = mock(TradeIdeaService.class);
     private final MarketComparisonService comparisons = mock(MarketComparisonService.class);
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new MarketReadingController(readings, ideas, comparisons))
+    private final MarketLinksService links = mock(MarketLinksService.class);
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new MarketReadingController(readings, ideas, comparisons, links))
             .setControllerAdvice(new MarketIntelligenceExceptionHandler()).build();
 
     @Test
@@ -74,6 +77,24 @@ class MarketReadingControllerTest {
                 .andExpect(jsonPath("$.code").value("STOP_LOSS_ON_WRONG_SIDE"))
                 .andExpect(jsonPath("$.detail").value("Le stop loss est du mauvais côté du prix d’entrée."))
                 .andExpect(jsonPath("$.nextStep").value("CORRECT_REQUEST"));
+    }
+
+    @Test
+    void linksTheRequestedMarkets() throws Exception {
+        UUID other = UUID.randomUUID();
+        when(links.read(List.of(marketId, other))).thenReturn(new MarketLinks(Instant.EPOCH,
+                new MarketLinks.Rules(new BigDecimal("0.7"), 60, 40, 3, false), List.of(), null,
+                List.of(new MarketLinks.Link("EUR/USD", "GBP/USD", new BigDecimal("0.85"), 60, true)), List.of(), List.of()));
+        var request = get("/api/v1/intelligence/market-links").param("marketIds", marketId.toString(), other.toString());
+
+        mvc.perform(request).andExpect(status().isUnauthorized());
+        verifyNoInteractions(links);
+        mvc.perform(request.principal(new UsernamePasswordAuthenticationToken(
+                        new MiAgentPrincipal(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1, "token"),
+                        null, List.of())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.links[0].value").value(0.85))
+                .andExpect(jsonPath("$.links[0].linked").value(true));
     }
 
     @Test

@@ -1,6 +1,6 @@
 # Story 0280: Watch the Markets While the Trader Is Away
 
-**Status:** Approved on 2026-12-29, developed, waiting for the review and the real trial
+**Status:** Approved on 2026-12-29, merged on 2026-12-29 (PR 358), waiting for the installation and the real trial
 **Primary modules:** `market-intelligence`, `mcp-adapter`
 **Baseline:** `main` at `d233afbf`, the merge of PR 357 (Story 0279, Part A)
 

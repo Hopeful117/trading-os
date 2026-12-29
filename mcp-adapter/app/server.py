@@ -121,6 +121,27 @@ def compare_markets(
 
 
 @mcp.tool()
+def read_market_links(
+    market_ids: Annotated[list[UUID], Field(min_length=2, max_length=10,
+                                            description="Trading OS market UUIDs, from list_markets.")],
+) -> str:
+    """Say which currency is strong or weak, and which markets move together. Use it to choose where to look, and to
+    tell the trader when two ideas are nearly the same one. It creates and stores nothing.
+
+    currencies ranks each currency against the average of the others over the current day, 5 days and 20 days, from the
+    strongest. It needs three currencies: give all the pairs with the dollar. With a problem, give the reason and no
+    ranking of your own. When until is LAST_FINISHED_DAY, the current day is not included: say so. links go from -1,
+    opposite moves, to 1, moves together, over the last 60 days; linked marks 0.7 or more in either direction. Two
+    buys on linked markets, or a buy and a sell on opposite ones, repeat one risk. A link can change at any time.
+    These are facts calculated from past prices, and nobody measured whether they come before a gain: never present
+    them as a signal, or as advice to buy the strong currency and sell the weak one. It does not read the positions of
+    the account. For the markets not read because of TIME_LIMIT, call again with the same list."""
+    return _safe_get("/api/v1/intelligence/market-links",
+                     {"marketIds": [str(market_id) for market_id in market_ids]},
+                     timeout_seconds=MARKET_COMPARISON_TIMEOUT)
+
+
+@mcp.tool()
 def read_market_watch(
     since: Annotated[AwareDatetime | None, Field(description="Start of the period, with its time zone. The last 24 "
                                                              "hours by default, 30 days at most.")] = None,

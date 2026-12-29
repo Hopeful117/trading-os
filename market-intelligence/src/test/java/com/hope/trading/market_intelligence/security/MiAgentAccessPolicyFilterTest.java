@@ -82,7 +82,10 @@ class MiAgentAccessPolicyFilterTest {
         assertThat(statusOf("GET", "/api/v1/intelligence/market-comparison")).isEqualTo(200);
         assertThat(statusOf("GET", "/api/v1/intelligence/economic-calendar")).isEqualTo(200);
         assertThat(statusOf("GET", "/api/v1/intelligence/market-watch")).isEqualTo(200);
+        assertThat(statusOf("GET", "/api/v1/intelligence/market-links")).isEqualTo(200);
         for (String methodAndPath : new String[]{
+                "POST /api/v1/intelligence/market-links",
+                "GET /api/v1/intelligence/market-links/anything",
                 "POST /api/v1/intelligence/market-watch",
                 "PUT /api/v1/intelligence/market-watch",
                 "DELETE /api/v1/intelligence/market-watch",
