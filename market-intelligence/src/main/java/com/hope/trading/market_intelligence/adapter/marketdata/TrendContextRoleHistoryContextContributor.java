@@ -18,8 +18,8 @@ import java.util.*;
 public class TrendContextRoleHistoryContextContributor implements ContextContributor {
     private static final Logger log = LoggerFactory.getLogger(TrendContextRoleHistoryContextContributor.class);
     public static final String RULE_VERSION = "trend-context-rules-v1";
-    private static final int MAX_OHLC_LIMIT = 720;
-    private static final int MAX_ATTEMPTS = 5;
+    static final int MAX_OHLC_LIMIT = 720;
+    static final int MAX_ATTEMPTS = 5;
 
     private final OhlcEvidenceSource liveSource;
     private final OhlcEvidenceSource historicalSource;

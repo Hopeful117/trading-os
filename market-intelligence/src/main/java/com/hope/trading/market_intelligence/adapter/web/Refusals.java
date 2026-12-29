@@ -139,6 +139,8 @@ public final class Refusals {
         add("DOMAIN_INVARIANT", ACT_FIRST, "Les prix de ce plan sont incohérents. Aucun plan n’a été préparé.");
 
         // Markets
+        add("MARKET_READING_UNAVAILABLE", RETRY_LATER,
+                "Les prix passés de ce marché ne peuvent pas être lus pour le moment. Aucune lecture n’a été faite.");
         add("MARKET_NOT_FOUND", CORRECT_REQUEST, "Ce marché est introuvable.");
         add("MARKET_IDENTITY_AMBIGUOUS", ACT_FIRST, "Plusieurs marchés correspondent à cet instrument.");
         add("MARKET_PRICE_UNAVAILABLE", RETRY_LATER, "Aucun prix fiable n’est disponible pour ce marché.");

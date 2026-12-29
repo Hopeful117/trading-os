@@ -23,6 +23,28 @@ public class TrendContextInputMapper {
             Instant cutOffAt,
             String ruleVersion
     ) {
+        return map(responsesByRole, profile, assessmentAt, cutOffAt, ruleVersion, false);
+    }
+
+    /** Like {@code map}, but a timeframe without candles is kept as an empty one instead of being refused. */
+    public TrendContextAssessmentInput mapAvailable(
+            Map<TrendContextRole, List<OhlcResponse>> responsesByRole,
+            TrendContextProfile profile,
+            Instant assessmentAt,
+            Instant cutOffAt,
+            String ruleVersion
+    ) {
+        return map(responsesByRole, profile, assessmentAt, cutOffAt, ruleVersion, true);
+    }
+
+    private TrendContextAssessmentInput map(
+            Map<TrendContextRole, List<OhlcResponse>> responsesByRole,
+            TrendContextProfile profile,
+            Instant assessmentAt,
+            Instant cutOffAt,
+            String ruleVersion,
+            boolean keepEmptyRoles
+    ) {
         Objects.requireNonNull(responsesByRole, "responsesByRole is required");
         Objects.requireNonNull(profile, "profile is required");
         Objects.requireNonNull(assessmentAt, "assessmentAt is required");
@@ -36,6 +58,9 @@ public class TrendContextInputMapper {
                 new EnumMap<>(TrendContextRole.class);
 
         for (TrendContextRole role : TrendContextRole.values()) {
+            if (keepEmptyRoles && isEmpty(responsesByRole.get(role))) {
+                continue;
+            }
             MappingState state = new MappingState(marketId, provider, symbol);
             RoleMappingResult mapping = mapRoleIfPresent(
                     role, responsesByRole.get(role), profile.roles().get(role),
@@ -52,9 +77,34 @@ public class TrendContextInputMapper {
         if (marketId == null || provider == null || symbol == null) {
             throw new IllegalArgumentException("No Trend Context market evidence supplied");
         }
+        SourceIdentity identity = new SourceIdentity(marketId, provider, symbol);
+        if (keepEmptyRoles) {
+            for (TrendContextRoleDefinition definition : profile.roles().values()) {
+                roleSeries.computeIfAbsent(definition.role(), role -> emptySeries(
+                        definition, identity, assessmentAt, cutOffAt));
+            }
+        }
         return TrendContextAssessmentInput.accept(new TrendContextAssessmentInput.Values(
                 marketId, provider, symbol, assessmentAt, cutOffAt,
                 profile, ruleVersion, roleSeries));
+    }
+
+    private static boolean isEmpty(List<OhlcResponse> responses) {
+        return responses == null || responses.isEmpty();
+    }
+
+    private static TrendContextRoleSeries emptySeries(TrendContextRoleDefinition definition,
+            SourceIdentity identity, Instant assessmentAt, Instant cutOffAt) {
+        return TrendContextRoleSeries.of(new TrendContextRoleSeries.Values(
+                definition.role(), definition.interval(), List.of(), List.of(), List.of(),
+                new TrendContextSourceReference(
+                        "market-data", identity.provider(), identity.marketId(), identity.symbol(),
+                        definition.role(), definition.interval(), null, null, null, assessmentAt,
+                        "market-data:" + identity.provider() + ":" + identity.symbol() + ":"
+                                + definition.interval(), ""),
+                new TrendContextFreshness(definition.intervalDuration(), null, null, assessmentAt,
+                        assessmentAt, true, false),
+                cutOffAt));
     }
 
     private RoleMappingResult mapRoleIfPresent(TrendContextRole role,

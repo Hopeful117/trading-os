@@ -1,6 +1,6 @@
 # Story 0274: Read a Market in Claude Before Preparing a Plan
 
-**Status:** Proposed on 2026-12-29, waiting for the approval of the human engineer
+**Status:** Approved on 2026-12-29, developed, waiting for the review and the real trial
 **Primary modules:** `market-intelligence`, `mcp-adapter`
 **Baseline:** `main` at `f0db7d50`
 
@@ -60,15 +60,15 @@ data. Every other agent restriction stays unchanged.
 ## Acceptance Criteria
 
 - [ ] For EUR/USD CFD on cTrader, Claude gets the reading with one call, without a previous scan.
-- [ ] For the same candles, the reading gives the same trend, levels and ATR as a scan does.
-- [ ] Each level has its distance from the reference price, checked by tests in both directions.
-- [ ] With missing or old candles, the timeframe is marked as such and the other timeframes are still returned.
-- [ ] A weekend between two candles does not make the reading unavailable.
-- [ ] If the candles cannot be read, the tool gives a clear error and no partial value that looks valid.
-- [ ] The operation writes nothing: no analysis, observation, opportunity or plan.
-- [ ] A repeated call within the same 15-minute candle does not ask cTrader for the candles again.
-- [ ] An agent still cannot call the other analysis endpoints.
-- [ ] The answer is short enough for a discussion: no fingerprints or internal references.
+- [x] For the same candles, the reading gives the same trend, levels and ATR as a scan does.
+- [x] Each level has its distance from the reference price, checked by tests in both directions.
+- [x] With missing or old candles, the timeframe is marked as such and the other timeframes are still returned.
+- [x] A weekend between two candles does not make the reading unavailable.
+- [x] If the candles cannot be read, the tool gives a clear error and no partial value that looks valid.
+- [x] The operation writes nothing: no analysis, observation, opportunity or plan.
+- [x] A repeated call within the same 15-minute candle does not ask cTrader for the candles again.
+- [x] An agent still cannot call the other analysis endpoints.
+- [x] The answer is short enough for a discussion: no fingerprints or internal references.
 
 ## Constraints
 
@@ -101,6 +101,20 @@ data. Every other agent restriction stays unchanged.
 
 - Tests of Market Intelligence and the MCP adapter, including the agent allow-list.
 - After installation: read EUR/USD with the market open, and compare the levels and the ATR with the cTrader chart.
+
+## Implementation Notes
+
+- **Operation.** `GET /api/v1/intelligence/market-readings/{marketId}`, for the trader and for an authenticated agent.
+- **Levels.** Each timeframe shows the five nearest levels above and below the price, and the protected level. The number
+  of farther levels is returned, so that nothing is hidden silently.
+- **Reference price.** The most recent of the price received by Market Data and the last finished candle. cTrader gives no
+  last trade, so the price is the middle of the bid and the ask, and both are returned.
+- **Requests to cTrader.** The candles are kept until the next 15-minute close. If this candle is not published yet, they
+  are asked for again after one minute. A failed read is not kept. The current price is asked for at each call when Market
+  Data has no recent one.
+- **Number of requests for candles.** Three when 60 finished candles come back at once. A timeframe with fewer asks for more
+  history, by the same rule as a scan.
+- **Not run yet.** No real cTrader price was read. The first acceptance criterion waits for the trial after installation.
 
 ## Next Increments
 

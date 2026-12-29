@@ -165,8 +165,9 @@ class TradingOsClient:
     timeout_seconds: float = 10.0
     max_response_bytes: int = 262_144
 
-    def get(self, path: str, params: dict[str, Any] | None = None) -> str:
-        return self._request("GET", path, params=params, retry_on_unauthorized=True)
+    def get(self, path: str, params: dict[str, Any] | None = None, timeout_seconds: float | None = None) -> str:
+        return self._request("GET", path, params=params, retry_on_unauthorized=True,
+                             timeout_seconds=timeout_seconds)
 
     def post(self, path: str, payload: dict[str, Any], idempotency_key: str,
              timeout_seconds: float | None = None) -> str:

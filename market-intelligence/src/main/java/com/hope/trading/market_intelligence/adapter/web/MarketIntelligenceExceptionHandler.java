@@ -1,5 +1,6 @@
 package com.hope.trading.market_intelligence.adapter.web;
 
+import com.hope.trading.market_intelligence.application.reading.MarketReadingException;
 import com.hope.trading.market_intelligence.application.scan.ActiveScanException;
 import com.hope.trading.market_intelligence.application.research.ResearchException;
 import com.hope.trading.market_intelligence.application.research.HistoricalResearchException;
@@ -47,6 +48,11 @@ public class MarketIntelligenceExceptionHandler {
 
     @ExceptionHandler(ActiveScanException.class)
     ResponseEntity<Map<String, String>> activeScan(ActiveScanException exception) {
+        return Refusals.body(exception.status(), exception.code(), exception.getMessage());
+    }
+
+    @ExceptionHandler(MarketReadingException.class)
+    ResponseEntity<Map<String, String>> marketReading(MarketReadingException exception) {
         return Refusals.body(exception.status(), exception.code(), exception.getMessage());
     }
 

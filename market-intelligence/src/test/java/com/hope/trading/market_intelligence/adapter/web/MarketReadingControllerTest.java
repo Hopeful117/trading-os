@@ -1,0 +1,62 @@
+package com.hope.trading.market_intelligence.adapter.web;
+
+import com.hope.trading.market_intelligence.application.reading.MarketReading;
+import com.hope.trading.market_intelligence.application.reading.MarketReadingException;
+import com.hope.trading.market_intelligence.application.reading.MarketReadingService;
+import com.hope.trading.market_intelligence.domain.trendcontext.TrendTimeframeAlignment;
+import com.hope.trading.market_intelligence.security.MiAgentPrincipal;
+import com.hope.trading.market_intelligence.security.MiUserPrincipal;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+class MarketReadingControllerTest {
+    private static final String PATH = "/api/v1/intelligence/market-readings/{marketId}";
+    private final UUID marketId = UUID.randomUUID();
+    private final MarketReadingService readings = mock(MarketReadingService.class);
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new MarketReadingController(readings))
+            .setControllerAdvice(new MarketIntelligenceExceptionHandler()).build();
+
+    @Test
+    void refusesAnUnknownCaller() throws Exception {
+        mvc.perform(get(PATH, marketId)).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AUTHENTICATION_REQUIRED"));
+        verifyNoInteractions(readings);
+    }
+
+    @Test
+    void answersAnAgentAndTheTrader() throws Exception {
+        when(readings.read(marketId)).thenReturn(new MarketReading(marketId, "CTRADER", "EUR/USD", Instant.EPOCH,
+                null, TrendTimeframeAlignment.CONFLICTING, List.of(), List.of()));
+        for (Object principal : List.of(
+                new MiAgentPrincipal(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1, "token"),
+                new MiUserPrincipal(UUID.randomUUID(), "trader", "trader@example.com"))) {
+            mvc.perform(get(PATH, marketId).principal(new UsernamePasswordAuthenticationToken(principal, null, List.of())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.symbol").value("EUR/USD"))
+                    .andExpect(jsonPath("$.alignment").value("CONFLICTING"));
+        }
+    }
+
+    @Test
+    void explainsWhyTheReadingIsUnavailable() throws Exception {
+        when(readings.read(marketId)).thenThrow(
+                new MarketReadingException("MARKET_READING_UNAVAILABLE", "No candle", 503));
+        mvc.perform(get(PATH, marketId).principal(new UsernamePasswordAuthenticationToken(
+                        new MiUserPrincipal(UUID.randomUUID(), "trader", "trader@example.com"), null, List.of())))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("MARKET_READING_UNAVAILABLE"))
+                .andExpect(jsonPath("$.nextStep").value("RETRY_LATER"))
+                .andExpect(jsonPath("$.timeframes").doesNotExist());
+    }
+}

@@ -15,10 +15,13 @@ from app.plan_preparation import prepare_trade_plan
 
 mcp = MCPServer("trading-os-research")
 
+# The price and the candles of three timeframes may all have to come from the broker.
+MARKET_READING_TIMEOUT = 30.0
 
-def _safe_get(path: str, params: dict[str, object] | None = None) -> str:
+
+def _safe_get(path: str, params: dict[str, object] | None = None, **options: float) -> str:
     try:
-        return client_from_environment().get(path, params)
+        return client_from_environment().get(path, params, **options)
     except GatewayClientError as error:
         return json.dumps(error.as_dict())
 
@@ -95,6 +98,17 @@ def start_market_scan(
         },
         idempotency_key,
     )
+
+
+@mcp.tool()
+def read_market(
+    market_id: Annotated[UUID, Field(description="Trading OS market UUID, from list_markets.")],
+) -> str:
+    """Read trend, price levels and usual move size of one market on several timeframes. Use it before proposing a
+    stop loss or targets. These are facts calculated from past prices: not a signal, a probability or a sign that a
+    trade is good. Check each timeframe's status and the source and age of the reference price, and tell the trader
+    what is old or missing. A level's distance is positive above the reference price."""
+    return _safe_get(f"/api/v1/intelligence/market-readings/{market_id}", timeout_seconds=MARKET_READING_TIMEOUT)
 
 
 @mcp.tool()
