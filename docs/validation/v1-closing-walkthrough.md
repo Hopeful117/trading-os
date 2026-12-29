@@ -108,24 +108,28 @@ le résultat et la durée. Une différence qui reste inexpliquée bloque la clô
    - [ ] Les distances et les niveaux sur le chemin correspondent au graphique.
    - [ ] Pour le même prix d'entrée, le rapport gain/risque du premier objectif est celui du plan sur le site.
    - [ ] Un stop du mauvais côté est refusé avec une phrase claire.
-5. **Calendrier** (`read_economic_calendar`), pour EUR/USD sur sept jours.
+5. **Comparer des stops** (`compare_plan_sizes`, Story 0287, une fois installée). Donner un montant à risquer et deux
+   stops, puis préparer le plan avec l'un des deux.
+   - [ ] La quantité du plan est celle de la comparaison, sauf si le prix a bougé entre les deux.
+   - [ ] La comparaison seule n'a créé aucun plan.
+6. **Calendrier** (`read_economic_calendar`), pour EUR/USD sur sept jours.
    - [ ] Les annonces américaines ont la même heure et les mêmes valeurs que la page du site.
    - [ ] La prochaine décision de la BCE a la date du calendrier officiel. Si elle est à plus de sept jours, une
          publication d'Eurostat suffit.
    - [ ] Une valeur avec un multiplicateur, par exemple en milliers, est juste.
    - [ ] Pour USD/JPY, le yen est indiqué comme non couvert.
-6. **Devises et marchés liés** (`read_market_links`).
+7. **Devises et marchés liés** (`read_market_links`).
    - [ ] L'ordre des devises et trois liens correspondent aux graphiques.
-7. **Veille** (`read_market_watch`). Remplir `MARKET_WATCH_MARKETS`, puis laisser l'ordinateur allumé une journée.
+8. **Veille** (`read_market_watch`). Remplir `MARKET_WATCH_MARKETS`, puis laisser l'ordinateur allumé une journée.
    - [ ] Le soir, Claude donne les nouvelles situations, et elles se voient sur les graphiques.
    - [ ] Les périodes sans lecture sont nommées.
-8. **Sur le site** (Stories 0284 et 0285, une fois installées). Ouvrir la page d'EUR/USD, partie « Lecture du marché ».
+9. **Sur le site** (Stories 0284 et 0285, une fois installées). Ouvrir la page d'EUR/USD, partie « Lecture du marché ».
    - [ ] La tendance, les niveaux, le jour et la semaine précédents et les annonces sont ceux de Claude et du graphique.
    - [ ] « Comparer les marchés » (Story 0285, une fois installée) donne les mêmes situations, devises et liens que Claude.
          La durée pour les dix marchés est notée, et un marché s'ouvre depuis cette page.
-9. **Données anciennes.** Refaire la question 2 quand le marché est fermé.
+10. **Données anciennes.** Refaire la question 2 quand le marché est fermé.
    - [ ] La réponse dit que les prix sont anciens.
-10. **Rien n'est créé.**
+11. **Rien n'est créé.**
    - [ ] Après les essais, aucun plan ni aucun ordre n'existe, sauf ceux que le trader a préparés.
 
 ## Pour clore
