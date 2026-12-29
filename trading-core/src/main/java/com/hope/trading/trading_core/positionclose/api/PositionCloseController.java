@@ -5,6 +5,7 @@ import com.hope.trading.trading_core.api.Refusals;
 import com.hope.trading.trading_core.positionclose.application.service.PositionCloseConflictException;
 import com.hope.trading.trading_core.positionclose.api.dto.PositionCloseRequest;
 import com.hope.trading.trading_core.positionclose.api.dto.PositionCloseResponse;
+import com.hope.trading.trading_core.positionclose.application.service.PositionCloseRefusedException;
 import com.hope.trading.trading_core.positionclose.application.service.PositionCloseService;
 import com.hope.trading.trading_core.positionclose.application.service.PaperExitService;
 import jakarta.validation.Valid;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import java.util.List;
 import java.util.UUID;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -54,6 +56,14 @@ public class PositionCloseController {
         return ResponseEntity.accepted().body(toResponse(command));
     }
 
+    /** The closes of this account without a final result, so that the page can show them again. */
+    @GetMapping
+    public ResponseEntity<List<PositionCloseResponse>> unfinished(@PathVariable UUID accountId,
+            Authentication authentication) {
+        return ResponseEntity.ok(service.findUnfinished(principal(authentication), accountId).stream()
+                .map(this::toResponse).toList());
+    }
+
     @PostMapping("/{commandId}/reconcile")
     public ResponseEntity<PositionCloseResponse> reconcile(@PathVariable UUID accountId,
             @PathVariable UUID commandId,
@@ -80,10 +90,12 @@ public class PositionCloseController {
                     externalOrderId != null ? externalOrderId.toString() : null,
                     failureReason != null ? failureReason.toString() : null,
                     "REJECTED".equals(status.toString()) && failureReason != null
-                            ? BrokerRejectionText.sentence(failureReason.toString()) : null,
+                            ? BrokerRejectionText.ofClose(failureReason.toString()) : null,
                     resolvedMutationScope != null ? resolvedMutationScope.toString() : null,
                     reconciliationResult != null ? reconciliationResult.toString() : null,
-                    (java.math.BigDecimal) remainingQuantity
+                    (java.math.BigDecimal) remainingQuantity,
+                    (String) command.getClass().getField("brokerPositionReference").get(command),
+                    (java.time.Instant) command.getClass().getField("createdAt").get(command)
             );
         } catch (Exception e) {
             throw new IllegalStateException("Failed to extract command response", e);
@@ -106,6 +118,11 @@ public class PositionCloseController {
     @ExceptionHandler(PositionCloseConflictException.class)
     public ResponseEntity<Map<String, Object>> closeInProgress(PositionCloseConflictException exception) {
         return refused(HttpStatus.CONFLICT, "POSITION_CLOSE_IN_PROGRESS");
+    }
+
+    @ExceptionHandler(PositionCloseRefusedException.class)
+    public ResponseEntity<Map<String, Object>> closeRefused(PositionCloseRefusedException exception) {
+        return refused(exception.status(), exception.code());
     }
 
     /** {@code message} keeps the code for current clients; {@code detail} is the sentence (ADR-108). */

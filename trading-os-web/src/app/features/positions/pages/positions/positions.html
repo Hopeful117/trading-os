@@ -39,7 +39,7 @@
               >
                 J'ai vérifié : elle est toujours ouverte
               </button>
-            } @else if (result.source === 'BROKER' && isReconcilable(result.status)) {
+            } @else if (result.source === 'BROKER' && canCheck(result)) {
               <button
                 type="button"
                 class="btn-reconcile"
@@ -54,6 +54,13 @@
             }
           </div>
         }
+      </section>
+    }
+
+    @if (vm.closesUnavailable) {
+      <section class="state-panel warning" data-testid="closes-unavailable">
+        Trading OS n'a pas pu lire les fermetures en cours. Une fermeture déjà demandée peut manquer
+        ici.
       </section>
     }
 
@@ -244,9 +251,11 @@
               </a>
               @if (isCTrader(position)) {
                 <p class="close-elsewhere" data-testid="ctrader-close-notice">
-                  Position lue lors de la dernière synchronisation. Fermez-la dans cTrader.
+                  Position lue lors de la dernière synchronisation. Son état actuel est dans
+                  cTrader.
                 </p>
-              } @else if (position.source === 'BROKER' || position.source === 'TRADING_CORE') {
+              }
+              @if (position.source === 'BROKER' || position.source === 'TRADING_CORE') {
                 @if (!getCloseState(position.positionId, position.accountId).showConfirmation) {
                   <button
                     class="btn-close-exposure"
@@ -256,16 +265,53 @@
                       isActiveStatus(getCloseState(position.positionId, position.accountId).status)
                     "
                   >
-                    Fermer l'exposition
+                    {{ isCTrader(position) ? 'Fermer la position' : "Fermer l'exposition" }}
                   </button>
                 } @else {
                   <div class="close-confirmation">
                     <div class="confirmation-content">
-                      <p class="confirmation-question">
-                        Fermer complètement l'exposition {{ position.symbol }}
-                        {{ position.side === 'BUY' ? 'Long' : 'Short' }} ?
-                      </p>
-                      @if (position.source === 'BROKER') {
+                      @if (isCTrader(position)) {
+                        <p class="confirmation-question">Fermer toute cette position ?</p>
+                        <ul class="confirmation-facts" data-testid="ctrader-close-facts">
+                          <li>
+                            Compte :
+                            {{ accountName(vm.accountsState.accounts, position.accountId) }}
+                          </li>
+                          <li>
+                            Position : {{ position.symbol }}
+                            {{ position.side === 'BUY' ? 'Long' : 'Short' }},
+                            {{ position.quantity | number: '1.0-8' }} unités
+                          </li>
+                          <li>
+                            Résultat à la dernière synchronisation
+                            @if (position.observedAt) {
+                              ({{
+                                position.observedAt | date: observedFormat(position.observedAt)
+                              }})
+                            }
+                            :
+                            @if (position.brokerUnrealizedPnl !== null) {
+                              {{
+                                position.brokerUnrealizedPnl
+                                  | currency
+                                    : accountCurrency(vm.accountsState.accounts, position.accountId)
+                              }}
+                            } @else {
+                              non connu
+                            }
+                          </li>
+                        </ul>
+                        <p class="confirmation-fifo">
+                          La fermeture se fait au prix du marché. Le résultat final peut être
+                          différent.
+                        </p>
+                      } @else {
+                        <p class="confirmation-question">
+                          Fermer complètement l'exposition {{ position.symbol }}
+                          {{ position.side === 'BUY' ? 'Long' : 'Short' }} ?
+                        </p>
+                      }
+                      @if (position.source === 'BROKER' && !isCTrader(position)) {
                         <p class="confirmation-fifo">
                           Kraken réglera toutes les positions ouvertes pour cette paire selon le
                           principe FIFO.
@@ -314,8 +360,7 @@
                     }
                     @if (
                       position.source === 'BROKER' &&
-                      !needsManualCheck(getCloseState(position.positionId, position.accountId)) &&
-                      isReconcilable(getCloseState(position.positionId, position.accountId).status!)
+                      canCheck(getCloseState(position.positionId, position.accountId))
                     ) {
                       <button
                         class="btn-reconcile"

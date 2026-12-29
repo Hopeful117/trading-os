@@ -1,6 +1,6 @@
 # Story 0269: Close a cTrader Position From Trading OS
 
-**Status:** Proposed on 2026-12-29. Waiting for the approval of the human engineer
+**Status:** Approved by the human engineer on 2026-12-29. Developed, waiting for the review and the real trial
 **Primary modules:** `broker-service`, `trading-core`, `trading-os-web`
 **Also changed:** `ctrader-openapi-technical`
 **Baseline:** `main` at `6ffe8fdc`
@@ -97,3 +97,23 @@ Found by reading the code. No close has been sent to cTrader from Trading OS.
 - `git diff --check` and the production build.
 - Real trial, with the agreement of the trader: open one position of 1,000 units on EUR/USD, close it from the site,
   then compare with cTrader.
+
+## Development Results
+
+- **Wrong account identifier.** Found during development: Trading Core sent the identifier of the Trading OS account
+  to Broker Service, which expects the one of the broker account. When the two differ, the close cannot find the
+  connection. It now sends the linked broker account, for Kraken too.
+- **Check.** "Not executed" needs a complete reading, no closing deal since the request, and 60 seconds since the
+  attempt. Closing deals are added up. Trading Core stores the time of the attempt and sends it.
+- **End of a request.** cTrader says when "not executed" is final. Kraken can give this answer while its order is
+  still open, so a Kraken request stays active, as before.
+- **Record.** The request is committed before the call. A request without an answer can be checked after two minutes.
+- **One active close.** `V79` adds a unique index on the broker account and the position. If several requests are
+  already active for one position, the newest stays active and the others become `SUPERSEDED`. The former index
+  stays, because one Kraken close covers several positions.
+- **Message type.** 2142 with an error code is a refusal, for closes and orders. Without a code, or with an ambiguous
+  code, the result stays unknown. `market-data` uses the same constant and now names the real error.
+- **Owner.** The account is checked before the search by idempotency key. A key used for another close is refused.
+- **Automated tests.** Broker Service uses the local fake cTrader server. Trading Core uses PostgreSQL for the saved
+  request, the interruption, two closes at the same time and the migration.
+- **Not done.** No close was sent to cTrader. The real trial remains.

@@ -61,6 +61,13 @@ export class PositionService {
     );
   }
 
+  /** The closes without a final result, also those of an earlier visit. */
+  getUnfinishedCloses(accountId: string): Observable<PositionCloseResponse[]> {
+    return this.http.get<PositionCloseResponse[]>(
+      `${environment.gatewayUrl}v1/accounts/${accountId}/positions/close`,
+    );
+  }
+
   reconcileClose(accountId: string, commandId: string): Observable<PositionCloseResponse> {
     return this.http.post<PositionCloseResponse>(
       `${environment.gatewayUrl}v1/accounts/${accountId}/positions/close/${commandId}/reconcile`,

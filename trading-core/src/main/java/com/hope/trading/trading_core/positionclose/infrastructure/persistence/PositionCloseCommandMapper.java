@@ -24,7 +24,8 @@ public final class PositionCloseCommandMapper {
                 entity.failureReason,
                 entity.createdAt,
                 entity.updatedAt,
-                entity.version
+                entity.version,
+                entity.attemptedAt
         );
     }
 
@@ -46,6 +47,7 @@ public final class PositionCloseCommandMapper {
         entity.createdAt = domain.createdAt;
         entity.updatedAt = domain.updatedAt;
         entity.version = domain.version;
+        entity.attemptedAt = domain.attemptedAt;
         return entity;
     }
 }

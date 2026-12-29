@@ -5,6 +5,7 @@ import com.hope.trading.trading_core.config.BrokerServiceFeignConfiguration;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
+import java.time.Instant;
 import java.util.UUID;
 import java.math.BigDecimal;
 
@@ -29,11 +30,12 @@ public interface BrokerPositionCloseClient {
         }
     }
     record BrokerCloseResponse(String outcome, String externalOrderId, String correlationId, String status, String reasonCode) {}
-    record ReconcileCloseRequest(UUID brokerAccountId, String resolvedMutationScope, String idempotencyKey) {}
+    record ReconcileCloseRequest(UUID brokerAccountId, String resolvedMutationScope, String idempotencyKey,
+                                 Instant attemptedAt) {}
     record BrokerReconcileResponse(String outcome, String reconciliationResult,
-                                   BigDecimal remainingQuantity) {
+                                   BigDecimal remainingQuantity, boolean settled) {
         public BrokerReconcileResponse(String outcome, String reconciliationResult) {
-            this(outcome, reconciliationResult, null);
+            this(outcome, reconciliationResult, null, false);
         }
     }
 }

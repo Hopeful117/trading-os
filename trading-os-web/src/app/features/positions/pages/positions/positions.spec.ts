@@ -17,6 +17,7 @@ describe('Positions', () => {
     getClosedTrades: ReturnType<typeof vi.fn>;
     closePosition: ReturnType<typeof vi.fn>;
     reconcileClose: ReturnType<typeof vi.fn>;
+    getUnfinishedCloses: ReturnType<typeof vi.fn>;
   };
 
   const accounts: Account[] = [
@@ -53,6 +54,7 @@ describe('Positions', () => {
       getClosedTrades: vi.fn(() => of([])),
       closePosition: vi.fn(() => of({})),
       reconcileClose: vi.fn(() => of({})),
+      getUnfinishedCloses: vi.fn(() => of([])),
     };
     await configureTestingModule({ getAccounts: () => of(accounts) }, positionService);
   });
@@ -174,7 +176,7 @@ describe('Positions', () => {
     expect(text()).toContain('Stop loss manquant');
   });
 
-  it('shows a cTrader position as observed at the last synchronization, without a close button', async () => {
+  it('closes a cTrader position only after a confirmation of the facts known by Trading OS', async () => {
     positionService.getPositions.mockReturnValue(
       of([
         {
@@ -195,9 +197,105 @@ describe('Positions', () => {
     ).toContain('12/27/26');
     expect(
       fixture.nativeElement.querySelector('[data-testid="ctrader-close-notice"]').textContent,
-    ).toContain('Fermez-la dans cTrader');
-    expect(fixture.nativeElement.querySelector('.btn-close-exposure')).toBeNull();
+    ).toContain('dernière synchronisation');
+
+    fixture.nativeElement.querySelector('.btn-close-exposure').click();
+    fixture.detectChanges();
+    const facts = fixture.nativeElement.querySelector('[data-testid="ctrader-close-facts"]');
+    expect(facts.textContent).toContain('Primary');
+    expect(facts.textContent).toContain('EUR/USD');
+    expect(facts.textContent).toContain('Long');
+    expect(facts.textContent).toContain('1 unités');
+    expect(facts.textContent).toContain('$100.00');
     expect(text()).not.toContain('Kraken');
+    expect(positionService.closePosition).not.toHaveBeenCalled();
+
+    fixture.nativeElement.querySelector('.btn-confirm').click();
+    expect(positionService.closePosition).toHaveBeenCalledTimes(1);
+    expect(positionService.closePosition.mock.calls[0].slice(0, 2)).toEqual(['account-1', 'p1']);
+  });
+
+  it('keeps the FIFO rule in the confirmation of a Kraken position', async () => {
+    await create();
+    fixture.nativeElement.querySelector('.btn-close-exposure').click();
+    fixture.detectChanges();
+
+    expect(text()).toContain('FIFO');
+    expect(fixture.nativeElement.querySelector('[data-testid="ctrader-close-facts"]')).toBeNull();
+  });
+
+  describe('a close left unfinished before the page was opened', () => {
+    const unfinished = (status: string, ageMs: number) => ({
+      commandId: 'cmd-old',
+      status,
+      externalOrderId: null,
+      failureReason: null,
+      resolvedMutationScope: 'scope',
+      reconciliationResult: null,
+      brokerPositionReference: 'p1',
+      requestedAt: new Date(Date.now() - ageMs).toISOString(),
+    });
+    const checkButton = () =>
+      fixture.nativeElement.querySelector('[data-testid="close-result-reconcile-button"]');
+    const closeButton = () => fixture.nativeElement.querySelector('.btn-close-exposure');
+
+    it('is shown, blocks a new close, and can be checked', async () => {
+      positionService.getUnfinishedCloses.mockReturnValue(of([unfinished('UNKNOWN', 0)]));
+      positionService.reconcileClose.mockReturnValue(of(unfinished('NOT_EXECUTED', 0)));
+      await create();
+
+      expect(text()).toContain('Incertain');
+      expect(closeButton().disabled).toBe(true);
+
+      positionService.getUnfinishedCloses.mockReturnValue(of([]));
+      checkButton().click();
+      await nextTask();
+      fixture.detectChanges();
+
+      expect(positionService.reconcileClose).toHaveBeenCalledWith('account-1', 'cmd-old');
+      expect(text()).toContain('Non exécutée');
+      expect(closeButton().disabled).toBe(false);
+    });
+
+    it('is shown when the position is no longer in the list', async () => {
+      positionService.getPositions.mockReturnValue(of([]));
+      positionService.getUnfinishedCloses.mockReturnValue(of([unfinished('ACKNOWLEDGED', 0)]));
+      await create();
+
+      expect(text()).toContain('Reconnue');
+      expect(checkButton()).not.toBeNull();
+    });
+
+    it('can be checked after an interruption, but not while its call may still run', async () => {
+      positionService.getUnfinishedCloses.mockReturnValue(of([unfinished('SUBMITTED', 60_000)]));
+      await create();
+      expect(checkButton()).toBeNull();
+
+      positionService.getUnfinishedCloses.mockReturnValue(of([unfinished('SUBMITTED', 121_000)]));
+      await create();
+      expect(checkButton()).not.toBeNull();
+    });
+
+    it('disappears when it ended elsewhere', async () => {
+      positionService.getUnfinishedCloses.mockReturnValue(of([unfinished('UNKNOWN', 0)]));
+      await create();
+      positionService.getUnfinishedCloses.mockReturnValue(of([]));
+      fixture.componentInstance.selectAccount('account-1');
+      await nextTask();
+      fixture.detectChanges();
+
+      expect(text()).not.toContain('Incertain');
+    });
+
+    it('is announced as missing when it cannot be read', async () => {
+      positionService.getUnfinishedCloses.mockReturnValue(throwError(() => new Error('down')));
+      await create();
+
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="closes-unavailable"]'),
+      ).not.toBeNull();
+      expect(text()).toContain('BTC/USD');
+    });
   });
 
   describe('last synchronization without a position, too old to prove that none is open now', () => {
@@ -614,7 +712,7 @@ describe('Positions', () => {
       'Commande non exécutée',
     );
     expect(comp.reconciliationLabel('RECONCILIATION_INCONCLUSIVE')).toBe(
-      'Réconciliation inconclusive',
+      'Vérification non concluante. Réessayez dans une minute.',
     );
   });
 
@@ -639,6 +737,7 @@ describe('Positions', () => {
       getClosedTrades: ReturnType<typeof vi.fn>;
       closePosition: ReturnType<typeof vi.fn>;
       reconcileClose: ReturnType<typeof vi.fn>;
+      getUnfinishedCloses: ReturnType<typeof vi.fn>;
     },
     initialAccountId: string | null = null,
   ): Promise<void> {
@@ -670,6 +769,7 @@ describe('Positions', () => {
       getClosedTrades: ReturnType<typeof vi.fn>;
       closePosition: ReturnType<typeof vi.fn>;
       reconcileClose: ReturnType<typeof vi.fn>;
+      getUnfinishedCloses: ReturnType<typeof vi.fn>;
     },
   ): Promise<void> {
     await configureTestingModule(accountProvider, posService);

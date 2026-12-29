@@ -41,7 +41,7 @@ class CTraderAuthenticationExceptionHandlerTest {
     void exposesSafeStructuredProviderDiagnostic() {
         var response = handler.handle(new CTraderAuthenticationException("account disconnected",
                 new CTraderAuthenticationException.ProviderDiagnostic(
-                        "ACCOUNT_AUTH", 2102, "ProtoOAAccountAuthReq", 2142,
+                        "ACCOUNT_AUTH", 2102, "ProtoOAAccountAuthReq", 2164,
                         "ProtoOAAccountDisconnectEvent", null, "Access Token is expired",
                         "accessToken=secret\nAuthorization: Bearer token", "corr-1")));
 
@@ -49,7 +49,7 @@ class CTraderAuthenticationExceptionHandlerTest {
                 .containsEntry("code", "BROKER_AUTHORIZATION_REQUIRED")
                 .containsEntry("stage", "ACCOUNT_AUTH")
                 .containsEntry("requestPayloadType", "2102")
-                .containsEntry("responsePayloadType", "2142")
+                .containsEntry("responsePayloadType", "2164")
                 .containsEntry("providerReason", "Access Token is expired")
                 .containsEntry("providerDescription",
                         "accessToken=[REDACTED] Authorization=[REDACTED]")

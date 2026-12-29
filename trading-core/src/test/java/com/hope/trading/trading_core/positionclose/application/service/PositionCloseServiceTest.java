@@ -9,6 +9,8 @@ import com.hope.trading.trading_core.model.Account;
 import com.hope.trading.trading_core.model.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionOperations;
+import com.hope.trading.trading_core.positionclose.domain.model.ReconciliationCloseResult;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -40,13 +42,18 @@ class PositionCloseServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new PositionCloseService(repository, brokerPort, accounts);
+        service = new PositionCloseService(repository, brokerPort, accounts,
+                TransactionOperations.withoutTransaction());
+        User owner = new User();
+        owner.setUserId(USER_ID);
+        lenient().when(accounts.findById(ACCOUNT_ID)).thenReturn(Optional.of(Account.builder()
+                .accountId(ACCOUNT_ID).brokerAccountId(BROKER_ACCOUNT_ID).user(owner).build()));
     }
 
     @Test
     void closeReturnsExistingCommandForSameIdempotencyKey() {
         PositionCloseCommand existing = new PositionCloseCommand(
-                UUID.randomUUID(), USER_ID, ACCOUNT_ID, "ref", "scope", "key-1",
+                UUID.randomUUID(), ACCOUNT_ID, BROKER_ACCOUNT_ID, "ref", "scope", "key-1",
                 PositionCloseStatus.SUBMITTED, null, null, null,
                 Instant.now(), Instant.now(), 0);
         when(repository.findByIdempotencyKey("key-1")).thenReturn(Optional.of(existing));
@@ -59,9 +66,9 @@ class PositionCloseServiceTest {
     @Test
     void closeResolvesAndSubmitsSuccessfully() {
         when(repository.findByIdempotencyKey("key-1")).thenReturn(Optional.empty());
-        when(brokerPort.resolveTarget(ACCOUNT_ID, "ref"))
+        when(brokerPort.resolveTarget(BROKER_ACCOUNT_ID, "ref"))
                 .thenReturn(new BrokerPositionClosePort.ResolveTargetResponse(BROKER_ACCOUNT_ID, "scope-1"));
-        when(repository.findActiveByBrokerAccountAndScope(BROKER_ACCOUNT_ID, "scope-1"))
+        when(repository.findActiveForPosition(BROKER_ACCOUNT_ID, "ref", "scope-1"))
                 .thenReturn(List.of());
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(brokerPort.executeClose(BROKER_ACCOUNT_ID, "scope-1", null, "key-1"))
@@ -76,9 +83,9 @@ class PositionCloseServiceTest {
     @Test
     void closeTransitionsToUnknownOnBrokerFailure() {
         when(repository.findByIdempotencyKey("key-1")).thenReturn(Optional.empty());
-        when(brokerPort.resolveTarget(ACCOUNT_ID, "ref"))
+        when(brokerPort.resolveTarget(BROKER_ACCOUNT_ID, "ref"))
                 .thenReturn(new BrokerPositionClosePort.ResolveTargetResponse(BROKER_ACCOUNT_ID, "scope-1"));
-        when(repository.findActiveByBrokerAccountAndScope(BROKER_ACCOUNT_ID, "scope-1"))
+        when(repository.findActiveForPosition(BROKER_ACCOUNT_ID, "ref", "scope-1"))
                 .thenReturn(List.of());
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(brokerPort.executeClose(BROKER_ACCOUNT_ID, "scope-1", null, "key-1"))
@@ -92,13 +99,13 @@ class PositionCloseServiceTest {
     @Test
     void closeRejectsWhenActiveCommandExistsForScope() {
         when(repository.findByIdempotencyKey("key-1")).thenReturn(Optional.empty());
-        when(brokerPort.resolveTarget(ACCOUNT_ID, "ref"))
+        when(brokerPort.resolveTarget(BROKER_ACCOUNT_ID, "ref"))
                 .thenReturn(new BrokerPositionClosePort.ResolveTargetResponse(BROKER_ACCOUNT_ID, "scope-1"));
         PositionCloseCommand activeCmd = new PositionCloseCommand(
-                UUID.randomUUID(), USER_ID, BROKER_ACCOUNT_ID, "ref", "scope-1", "key-0",
+                UUID.randomUUID(), ACCOUNT_ID, BROKER_ACCOUNT_ID, "ref", "scope-1", "key-0",
                 PositionCloseStatus.SUBMITTED, null, null, null,
                 Instant.now(), Instant.now(), 0);
-        when(repository.findActiveByBrokerAccountAndScope(BROKER_ACCOUNT_ID, "scope-1"))
+        when(repository.findActiveForPosition(BROKER_ACCOUNT_ID, "ref", "scope-1"))
                 .thenReturn(List.of(activeCmd));
 
         assertThrows(PositionCloseConflictException.class, () ->
@@ -108,9 +115,9 @@ class PositionCloseServiceTest {
     @Test
     void closeHandlesRejectedOutcome() {
         when(repository.findByIdempotencyKey("key-1")).thenReturn(Optional.empty());
-        when(brokerPort.resolveTarget(ACCOUNT_ID, "ref"))
+        when(brokerPort.resolveTarget(BROKER_ACCOUNT_ID, "ref"))
                 .thenReturn(new BrokerPositionClosePort.ResolveTargetResponse(BROKER_ACCOUNT_ID, "scope-1"));
-        when(repository.findActiveByBrokerAccountAndScope(BROKER_ACCOUNT_ID, "scope-1"))
+        when(repository.findActiveForPosition(BROKER_ACCOUNT_ID, "ref", "scope-1"))
                 .thenReturn(List.of());
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(brokerPort.executeClose(BROKER_ACCOUNT_ID, "scope-1", null, "key-1"))
@@ -129,12 +136,7 @@ class PositionCloseServiceTest {
                 Instant.now(), Instant.now(), 0);
         when(repository.findById(cmd.id)).thenReturn(Optional.of(cmd));
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        Account account = mock(Account.class);
-        User owner = mock(User.class);
-        when(owner.getUserId()).thenReturn(USER_ID);
-        when(account.getUser()).thenReturn(owner);
-        when(accounts.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
-        when(brokerPort.reconcileClose(BROKER_ACCOUNT_ID, "scope-1", "key-1"))
+        when(brokerPort.reconcileClose(BROKER_ACCOUNT_ID, "scope-1", "key-1", null))
                 .thenReturn(new BrokerPositionClosePort.BrokerReconcileResponse("EXPOSURE_CONFIRMED_ABSENT", "EXPOSURE_CONFIRMED_ABSENT"));
 
         PositionCloseCommand result = service.reconcile(USER_ID, cmd.id);
@@ -149,8 +151,7 @@ class PositionCloseServiceTest {
                 Instant.now(), Instant.now(), 0);
         when(repository.findById(cmd.id)).thenReturn(Optional.of(cmd));
 
-        assertThrows(PositionCloseAuthorizationException.class, () ->
-                service.reconcile(USER_ID, cmd.id));
+        assertRefused("POSITION_NOT_OWNED", () -> service.reconcile(UUID.randomUUID(), cmd.id));
     }
 
     @Test
@@ -160,11 +161,6 @@ class PositionCloseServiceTest {
                 null, null, "key-1", PositionCloseStatus.SUBMITTED, null, null, null,
                 Instant.now(), Instant.now(), 0);
         when(repository.findById(cmd.id)).thenReturn(Optional.of(cmd));
-        Account account = mock(Account.class);
-        User owner = mock(User.class);
-        when(owner.getUserId()).thenReturn(USER_ID);
-        when(account.getUser()).thenReturn(owner);
-        when(accounts.findById(ACCOUNT_ID)).thenReturn(Optional.of(account));
 
         assertThrows(PositionCloseConflictException.class, () ->
                 service.reconcile(USER_ID, cmd.id));
@@ -174,7 +170,55 @@ class PositionCloseServiceTest {
     void reconcileCommandNotFound() {
         UUID cmdId = UUID.randomUUID();
         when(repository.findById(cmdId)).thenReturn(Optional.empty());
-        assertThrows(PositionCloseCommandNotFoundException.class, () ->
-                service.reconcile(USER_ID, cmdId));
+        assertRefused("POSITION_CLOSE_NOT_FOUND", () -> service.reconcile(USER_ID, cmdId));
+    }
+
+    @Test
+    void anotherUserCanNeitherCloseNorListNorReuseAKey() {
+        UUID stranger = UUID.randomUUID();
+
+        assertRefused("POSITION_NOT_OWNED", () -> service.close(stranger, ACCOUNT_ID, "ref", "key-1"));
+        assertRefused("POSITION_NOT_OWNED", () -> service.findUnfinished(stranger, ACCOUNT_ID));
+        verifyNoInteractions(brokerPort, repository);
+    }
+
+    @Test
+    void aKeyOfAnotherCloseIsRefused() {
+        when(repository.findByIdempotencyKey("key-1")).thenReturn(Optional.of(new PositionCloseCommand(
+                UUID.randomUUID(), UUID.randomUUID(), BROKER_ACCOUNT_ID, "ref", "scope", "key-1",
+                PositionCloseStatus.CLOSED, null, null, null, Instant.now(), Instant.now(), 0)));
+
+        assertRefused("IDEMPOTENCY_KEY_CONFLICT", () -> service.close(USER_ID, ACCOUNT_ID, "ref", "key-1"));
+        verifyNoInteractions(brokerPort);
+    }
+
+    @Test
+    void saysThatNothingWasSentWhenThePositionCannotBeRead() {
+        when(brokerPort.resolveTarget(BROKER_ACCOUNT_ID, "ref")).thenThrow(new IllegalStateException("timeout"));
+
+        assertRefused("POSITION_CLOSE_NOT_SENT", () -> service.close(USER_ID, ACCOUNT_ID, "ref", "key-1"));
+        verify(brokerPort, never()).executeClose(any(), any(), any(), any());
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void aFailedCheckLeavesTheResultUnknown() {
+        PositionCloseCommand cmd = new PositionCloseCommand(
+                UUID.randomUUID(), ACCOUNT_ID, BROKER_ACCOUNT_ID, "ref", "scope-1",
+                null, null, "key-1", PositionCloseStatus.UNKNOWN, null, null, null,
+                Instant.now(), Instant.now(), 0);
+        when(repository.findById(cmd.id)).thenReturn(Optional.of(cmd));
+        when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(brokerPort.reconcileClose(BROKER_ACCOUNT_ID, "scope-1", "key-1", null))
+                .thenThrow(new IllegalStateException("timeout"));
+
+        PositionCloseCommand result = service.reconcile(USER_ID, cmd.id);
+
+        assertEquals(PositionCloseStatus.UNKNOWN, result.status);
+        assertEquals(ReconciliationCloseResult.RECONCILIATION_INCONCLUSIVE, result.reconciliationResult);
+    }
+
+    private static void assertRefused(String code, org.junit.jupiter.api.function.Executable request) {
+        assertEquals(code, assertThrows(PositionCloseRefusedException.class, request).code());
     }
 }

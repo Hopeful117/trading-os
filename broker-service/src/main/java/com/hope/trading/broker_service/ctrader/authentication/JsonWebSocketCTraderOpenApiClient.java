@@ -1265,7 +1265,8 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
                         throw JsonWebSocketCTraderOpenApiClient.this.providerFailure(
                                 requestType, response, correlated ? clientMsgId : null);
                     }
-                    if (correlated && (response.path("errorCode").isTextual()
+                    if (correlated && (actualPayloadType == ERROR_RESPONSE
+                            || response.path("errorCode").isTextual()
                             || response.path("payload").path("errorCode").isTextual())) {
                         throw JsonWebSocketCTraderOpenApiClient.this.providerFailure(requestType, response, clientMsgId);
                     }
@@ -1403,6 +1404,7 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
             case ACCOUNT_AUTH_RESPONSE -> "ProtoOAAccountAuthRes";
             case EXPECTED_MARGIN_RESPONSE -> "ProtoOAExpectedMarginRes";
             case ACCOUNT_DISCONNECT_EVENT -> "ProtoOAAccountDisconnectEvent";
+            case ERROR_RESPONSE -> "ProtoOAErrorRes";
             default -> "payload type " + payloadType;
         };
     }

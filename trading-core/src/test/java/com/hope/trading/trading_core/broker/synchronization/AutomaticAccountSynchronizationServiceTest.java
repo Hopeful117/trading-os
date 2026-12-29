@@ -10,6 +10,7 @@ import com.hope.trading.trading_core.execution.infrastructure.persistence.JpaBro
 import feign.FeignException;
 import feign.Request;
 import feign.Response;
+import com.hope.trading.trading_core.positionclose.infrastructure.persistence.JpaPositionCloseCommandRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -42,6 +43,7 @@ class AutomaticAccountSynchronizationServiceTest {
     private final AutomaticSynchronizationAttemptRepository attempts =
             mock(AutomaticSynchronizationAttemptRepository.class);
     private final JpaBrokerOrderRepository orders = mock(JpaBrokerOrderRepository.class);
+    private final JpaPositionCloseCommandRepository closes = mock(JpaPositionCloseCommandRepository.class);
     private final BrokerSynchronizationService synchronization = mock(BrokerSynchronizationService.class);
     private final Map<UUID, AutomaticSynchronizationAttempt> stored = new HashMap<>();
     private final MovableClock clock = new MovableClock();
@@ -102,6 +104,23 @@ class AutomaticAccountSynchronizationServiceTest {
         succeed();
         clock.advance(Duration.ofMinutes(5));
         when(orders.findLatestAcknowledgement(account.id())).thenReturn(Optional.of(clock.instant()));
+        service(true).synchronizeDueAccounts();
+        verifyNoInteractions(synchronization);
+
+        clock.advance(Duration.ofSeconds(10));
+        service(true).synchronizeDueAccounts();
+        clock.advance(Duration.ofMinutes(3));
+        service(true).synchronizeDueAccounts();
+
+        verify(synchronization, times(1)).synchronizeAutomatically(ownerId, account.id());
+    }
+
+    @Test
+    void readsTheAccountShortlyAfterAnAcceptedClose() {
+        succeed();
+        clock.advance(Duration.ofMinutes(4));
+        when(orders.findLatestAcknowledgement(account.id())).thenReturn(Optional.of(NOW.minus(Duration.ofHours(1))));
+        when(closes.findLatestAcceptance(account.id())).thenReturn(Optional.of(clock.instant()));
         service(true).synchronizeDueAccounts();
         verifyNoInteractions(synchronization);
 
@@ -194,7 +213,7 @@ class AutomaticAccountSynchronizationServiceTest {
 
     /** A new instance for every call, as after a restart. */
     private AutomaticAccountSynchronizationService service(boolean enabled) {
-        return new AutomaticAccountSynchronizationService(brokerAccounts, attempts, orders, synchronization,
+        return new AutomaticAccountSynchronizationService(brokerAccounts, attempts, orders, closes, synchronization,
                 new AutomaticSynchronizationProperties(enabled, Duration.ofMinutes(30), Duration.ofSeconds(10),
                         Duration.ofSeconds(130)), clock);
     }

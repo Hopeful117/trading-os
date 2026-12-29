@@ -1,96 +1,153 @@
 package com.hope.trading.trading_core.positionclose.application.service;
 
 import com.hope.trading.trading_core.positionclose.application.port.BrokerPositionClosePort;
-import com.hope.trading.trading_core.positionclose.domain.model.PositionCloseStatus;
 import com.hope.trading.trading_core.positionclose.domain.model.ReconciliationCloseResult;
 import com.hope.trading.trading_core.positionclose.domain.model.PositionCloseCommand;
 import com.hope.trading.trading_core.positionclose.domain.repository.PositionCloseCommandRepositoryPort;
 import com.hope.trading.trading_core.positionclose.domain.service.PositionCloseLifecycleService;
 import com.hope.trading.trading_core.repository.AccountRepository;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+/**
+ * Closes a position held by the broker. The request is committed before the broker is called, so that it
+ * survives a stop of this service. No transaction is open during a call to the broker.
+ */
 @Service
+@Slf4j
 public class PositionCloseService {
     private final PositionCloseCommandRepositoryPort repository;
     private final BrokerPositionClosePort brokerPort;
     private final AccountRepository accounts;
+    private final TransactionOperations transactions;
 
     public PositionCloseService(PositionCloseCommandRepositoryPort repository, BrokerPositionClosePort brokerPort,
-                                AccountRepository accounts) {
+                                AccountRepository accounts, TransactionOperations transactions) {
         this.repository = repository;
         this.brokerPort = brokerPort;
         this.accounts = accounts;
+        this.transactions = transactions;
     }
 
-    @Transactional
     public PositionCloseCommand close(UUID userId, UUID accountId, String brokerPositionReference, String idempotencyKey) {
         return close(userId, accountId, brokerPositionReference, null, idempotencyKey);
     }
 
-    @Transactional
     public PositionCloseCommand close(UUID userId, UUID accountId, String brokerPositionReference,
                                       java.math.BigDecimal closeQuantity, String idempotencyKey) {
-        Optional<PositionCloseCommand> existing = repository.findByIdempotencyKey(idempotencyKey);
-        if (existing.isPresent()) {
-            return existing.get();
-        }
+        UUID brokerAccountId = requireOwnedBrokerAccount(userId, accountId);
+        Optional<PositionCloseCommand> repeated = findRepeated(accountId, brokerPositionReference, closeQuantity,
+                idempotencyKey);
+        if (repeated.isPresent()) return repeated.get();
 
-        var resolveResponse = brokerPort.resolveTarget(accountId, brokerPositionReference);
-        String resolvedMutationScope = resolveResponse.resolvedMutationScope();
-
-        PositionCloseCommand command = PositionCloseLifecycleService.create(UUID.randomUUID(), accountId, resolveResponse.brokerAccountId(),
-                brokerPositionReference, resolvedMutationScope, closeQuantity, idempotencyKey, Instant.now());
-
-        List<PositionCloseCommand> activeCommands = repository.findActiveByBrokerAccountAndScope(
-                command.brokerAccountId, command.resolvedMutationScope);
-        if (!activeCommands.isEmpty()) {
-            throw new PositionCloseConflictException("Active close command already exists for this scope");
-        }
-
-        command = repository.save(command);
-
+        BrokerPositionClosePort.ResolveTargetResponse target;
         try {
-            command = PositionCloseLifecycleService.transitionToSubmitted(command, Instant.now());
-            command = repository.save(command);
-
-            var executeResponse = brokerPort.executeClose(command.brokerAccountId, resolvedMutationScope,
-                    closeQuantity, idempotencyKey);
-            command = mapBrokerResult(command, executeResponse, Instant.now());
-            command = repository.save(command);
-            return command;
-        } catch (Exception e) {
-            command = PositionCloseLifecycleService.transitionToUnknown(command, e.getClass().getSimpleName().replace("Exception", "").toUpperCase(), Instant.now());
-            return repository.save(command);
+            target = brokerPort.resolveTarget(brokerAccountId, brokerPositionReference);
+        } catch (RuntimeException exception) {
+            log.warn("position_close_not_sent brokerAccountId={} failureType={}", brokerAccountId,
+                    exception.getClass().getSimpleName());
+            throw PositionCloseRefusedException.notSent(exception);
         }
+
+        PositionCloseCommand submitted;
+        try {
+            submitted = transactions.execute(status -> recordSubmission(PositionCloseLifecycleService.create(
+                    UUID.randomUUID(), accountId, target.brokerAccountId(), brokerPositionReference,
+                    target.resolvedMutationScope(), closeQuantity, idempotencyKey, Instant.now())));
+        } catch (DataIntegrityViolationException exception) {
+            // Another request for this position was recorded at the same time.
+            return findRepeated(accountId, brokerPositionReference, closeQuantity, idempotencyKey)
+                    .orElseThrow(() -> new PositionCloseConflictException("Active close command already exists"));
+        }
+        PositionCloseCommand answered = send(submitted);
+        return transactions.execute(status -> repository.save(answered));
     }
 
-    @Transactional
+    public List<PositionCloseCommand> findUnfinished(UUID userId, UUID accountId) {
+        requireOwnedBrokerAccount(userId, accountId);
+        return repository.findActiveByAccountId(accountId);
+    }
+
     public PositionCloseCommand reconcile(UUID userId, UUID commandId) {
         PositionCloseCommand command = repository.findById(commandId)
-                .orElseThrow(() -> new PositionCloseCommandNotFoundException("Command not found: " + commandId));
-
-        if (accounts.findById(command.accountId)
-                .filter(account -> account.getUser() != null
-                        && userId.equals(account.getUser().getUserId()))
-                .isEmpty()) {
-            throw new PositionCloseAuthorizationException("Command does not belong to user");
-        }
-
-        if (!command.isReconcilable()) {
+                .orElseThrow(PositionCloseRefusedException::commandNotFound);
+        requireOwnedBrokerAccount(userId, command.accountId);
+        if (!command.isReconcilable(Instant.now())) {
             throw new PositionCloseConflictException("Command is not in a reconcilable state: " + command.status);
         }
 
-        var reconcileResponse = brokerPort.reconcileClose(command.brokerAccountId, command.resolvedMutationScope,
-                command.idempotencyKey);
-        ReconciliationCloseResult result = mapReconciliationResult(reconcileResponse);
-        command = PositionCloseLifecycleService.reconcile(command, result, reconcileResponse.remainingQuantity(), Instant.now());
-        return repository.save(command);
+        PositionCloseCommand checked = check(command);
+        return transactions.execute(status -> repository.save(checked));
+    }
+
+    private PositionCloseCommand recordSubmission(PositionCloseCommand command) {
+        if (!repository.findActiveForPosition(command.brokerAccountId, command.brokerPositionReference,
+                command.resolvedMutationScope).isEmpty()) {
+            throw new PositionCloseConflictException("Active close command already exists for this position");
+        }
+        return repository.save(PositionCloseLifecycleService.transitionToSubmitted(
+                repository.save(command), Instant.now()));
+    }
+
+    private PositionCloseCommand send(PositionCloseCommand command) {
+        try {
+            var response = brokerPort.executeClose(command.brokerAccountId, command.resolvedMutationScope,
+                    command.closeQuantity, command.idempotencyKey);
+            return mapBrokerResult(command, response, Instant.now());
+        } catch (RuntimeException exception) {
+            return PositionCloseLifecycleService.transitionToUnknown(command,
+                    exception.getClass().getSimpleName().replace("Exception", "").toUpperCase(), Instant.now());
+        }
+    }
+
+    private PositionCloseCommand check(PositionCloseCommand command) {
+        BrokerPositionClosePort.BrokerReconcileResponse response;
+        try {
+            response = brokerPort.reconcileClose(command.brokerAccountId, command.resolvedMutationScope,
+                    command.idempotencyKey, command.attemptedAt);
+        } catch (RuntimeException exception) {
+            log.warn("position_close_check_failed commandId={} failureType={}", command.id,
+                    exception.getClass().getSimpleName());
+            return PositionCloseLifecycleService.reconcile(command,
+                    ReconciliationCloseResult.RECONCILIATION_INCONCLUSIVE, Instant.now());
+        }
+        ReconciliationCloseResult result = mapReconciliationResult(response);
+        if (result == ReconciliationCloseResult.COMMAND_CONFIRMED_NOT_EXECUTED && response.settled()) {
+            return PositionCloseLifecycleService.endNotExecuted(command, Instant.now());
+        }
+        return PositionCloseLifecycleService.reconcile(command, result, response.remainingQuantity(), Instant.now());
+    }
+
+    /** The same request sent again. A key that belongs to another close is refused, without saying whose it is. */
+    private Optional<PositionCloseCommand> findRepeated(UUID accountId, String brokerPositionReference,
+                                                        java.math.BigDecimal closeQuantity, String idempotencyKey) {
+        Optional<PositionCloseCommand> existing = repository.findByIdempotencyKey(idempotencyKey);
+        existing.filter(command -> !command.accountId.equals(accountId)
+                        || !command.brokerPositionReference.equals(brokerPositionReference)
+                        || !sameQuantity(command.closeQuantity, closeQuantity))
+                .ifPresent(command -> {
+                    throw PositionCloseRefusedException.keyAlreadyUsed();
+                });
+        return existing;
+    }
+
+    private static boolean sameQuantity(java.math.BigDecimal first, java.math.BigDecimal second) {
+        return first == null || second == null ? first == second : first.compareTo(second) == 0;
+    }
+
+    /** Broker Service knows the broker account, which has its own id. */
+    private UUID requireOwnedBrokerAccount(UUID userId, UUID accountId) {
+        return transactions.execute(status -> accounts.findById(accountId)
+                .filter(account -> account.getUser() != null && userId.equals(account.getUser().getUserId()))
+                .map(account -> account.getBrokerAccountId() == null ? accountId : account.getBrokerAccountId())
+                .orElseThrow(PositionCloseRefusedException::notOwned));
     }
 
     private PositionCloseCommand mapBrokerResult(PositionCloseCommand command, BrokerPositionClosePort.BrokerCloseResponse response, Instant now) {
@@ -103,16 +160,11 @@ public class PositionCloseService {
     }
 
     private ReconciliationCloseResult mapReconciliationResult(BrokerPositionClosePort.BrokerReconcileResponse response) {
-        return switch (response.reconciliationResult()) {
+        return switch (response.reconciliationResult() == null ? "" : response.reconciliationResult()) {
             case "EXPOSURE_CONFIRMED_ABSENT" -> ReconciliationCloseResult.EXPOSURE_CONFIRMED_ABSENT;
             case "EXPOSURE_CONFIRMED_PARTIAL" -> ReconciliationCloseResult.EXPOSURE_CONFIRMED_PARTIAL;
             case "COMMAND_CONFIRMED_NOT_EXECUTED" -> ReconciliationCloseResult.COMMAND_CONFIRMED_NOT_EXECUTED;
             default -> ReconciliationCloseResult.RECONCILIATION_INCONCLUSIVE;
         };
     }
-
-    public record ResolveTargetResponse(UUID brokerAccountId, String resolvedMutationScope) {}
 }
-
-class PositionCloseCommandNotFoundException extends RuntimeException { public PositionCloseCommandNotFoundException(String m){super(m);} }
-class PositionCloseAuthorizationException extends RuntimeException { public PositionCloseAuthorizationException(String m){super(m);} }

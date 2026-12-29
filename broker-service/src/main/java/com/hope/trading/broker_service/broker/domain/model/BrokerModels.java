@@ -425,7 +425,15 @@ public final class BrokerModels {
     public record CloseUnknown(String reasonCode) implements CloseResult {
         public CloseUnknown { reasonCode = required(reasonCode, "reasonCode"); }
     }
-    public record ReconcileCloseRequest(UUID brokerAccountId, String resolvedMutationScope, String idempotencyKey) {
+    /**
+     * {@code attemptedAt} is when the caller last knew the close was being sent, or null when it does not know.
+     * A provider that lists its orders late needs it before it can say that a close was not executed.
+     */
+    public record ReconcileCloseRequest(UUID brokerAccountId, String resolvedMutationScope, String idempotencyKey,
+                                        Instant attemptedAt) {
+        public ReconcileCloseRequest(UUID brokerAccountId, String resolvedMutationScope, String idempotencyKey) {
+            this(brokerAccountId, resolvedMutationScope, idempotencyKey, null);
+        }
         public ReconcileCloseRequest {
             Objects.requireNonNull(brokerAccountId);
             resolvedMutationScope = required(resolvedMutationScope, "resolvedMutationScope");
@@ -442,7 +450,10 @@ public final class BrokerModels {
             }
         }
     }
-    public record CommandConfirmedNotExecuted() implements ReconciliationCloseResult {}
+    /** {@code settled} is true when the provider proves that the close can no longer be executed. */
+    public record CommandConfirmedNotExecuted(boolean settled) implements ReconciliationCloseResult {
+        public CommandConfirmedNotExecuted() { this(false); }
+    }
     public record Inconclusive(String reasonCode) implements ReconciliationCloseResult { public Inconclusive { reasonCode = required(reasonCode, "reasonCode"); } }
 
     public record FillSnapshot(String fillId, BigDecimal quantity, BigDecimal price, BigDecimal fee, Instant executedAt) {}

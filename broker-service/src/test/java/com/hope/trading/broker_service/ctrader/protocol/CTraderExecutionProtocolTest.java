@@ -142,7 +142,24 @@ class CTraderExecutionProtocolTest {
 
     @Test
     void accountDisconnectAfterSendingIsUnknown() {
-        server.reply(NEW_ORDER, 2142, "{\"reason\":\"maintenance\"}");
+        server.reply(NEW_ORDER, 2164, "{\"reason\":\"maintenance\"}");
+
+        assertThat(submit()).isInstanceOf(BrokerModels.Unknown.class);
+    }
+
+    @Test
+    void generalErrorWithACodeIsRejectedAndWithoutACodeIsUnknown() {
+        server.reply(NEW_ORDER, 2142, "{\"errorCode\":\"MARKET_CLOSED\"}");
+        assertThat(submit()).isEqualTo(new BrokerModels.Rejected(null, "CTRADER_REFUSED_MARKET_CLOSED"));
+
+        server.reply(NEW_ORDER, 2142, "{\"description\":\"no code\"}");
+        assertThat(submit()).isInstanceOf(BrokerModels.Unknown.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"TIMEOUT_ERROR", "UNKNOWN_ERROR"})
+    void ambiguousGeneralErrorIsUnknown(String code) {
+        server.reply(NEW_ORDER, 2142, "{\"errorCode\":\"" + code + "\"}");
 
         assertThat(submit()).isInstanceOf(BrokerModels.Unknown.class);
     }
@@ -224,7 +241,7 @@ class CTraderExecutionProtocolTest {
 
     @Test
     void absenceIsConfirmedOnlyAfterTheSettlingDelay() {
-        server.reply(NEW_ORDER, 2142, "{}");
+        server.reply(NEW_ORDER, 2164, "{}");
         submit();
         server.reply(ORDER_LIST, 2176, history("another-order", 2, false));
 
@@ -241,7 +258,7 @@ class CTraderExecutionProtocolTest {
 
     @Test
     void absenceIsNotConfirmedOutsideTheHistoryWindow() {
-        server.reply(NEW_ORDER, 2142, "{}");
+        server.reply(NEW_ORDER, 2164, "{}");
         submit();
 
         clock.advance(Duration.ofDays(8));
@@ -252,7 +269,7 @@ class CTraderExecutionProtocolTest {
     @ValueSource(strings = {"{\"hasMore\":true,\"order\":[]}", "{\"hasMore\":false}",
             "{\"hasMore\":false,\"order\":{}}"})
     void incompleteHistoryNeverConfirmsAbsence(String orders) {
-        server.reply(NEW_ORDER, 2142, "{}");
+        server.reply(NEW_ORDER, 2164, "{}");
         submit();
         clock.advance(Duration.ofMinutes(2));
         server.reply(ORDER_LIST, 2176, orders);
@@ -264,13 +281,16 @@ class CTraderExecutionProtocolTest {
     void closeWithLostAnswerIsUnknownAndRefusalIsRejected() {
         server.reply(2187, 2188, """
                 {"moneyDigits":2,"positionUnrealizedPnL":[{"positionId":10,"grossUnrealizedPnL":1,"netUnrealizedPnL":1}]}""");
-        server.reply(CLOSE_POSITION, 2142, "{}");
+        server.reply(CLOSE_POSITION, 2164, "{}");
         server.reply(RECONCILE, 2125, """
                 {"position":[{"positionId":10,"price":1.1,"usedMargin":100,"tradeData":{"symbolId":7,"volume":1000,"tradeSide":1}}]}""");
         assertThat(close()).isInstanceOf(BrokerModels.CloseUnknown.class);
 
         server.reply(CLOSE_POSITION, EXECUTION_EVENT, "{\"executionType\":7,\"order\":{\"orderId\":12}}");
         assertThat(close()).isInstanceOf(BrokerModels.CloseRejected.class);
+
+        server.reply(CLOSE_POSITION, 2142, "{\"errorCode\":\"MARKET_CLOSED\"}");
+        assertThat(close()).isEqualTo(new BrokerModels.CloseRejected(null, "CTRADER_REFUSED_MARKET_CLOSED"));
 
         server.reply(CLOSE_POSITION, EXECUTION_EVENT, "{\"executionType\":2,\"order\":{\"orderId\":12}}");
         assertThat(close()).isInstanceOf(BrokerModels.CloseAcknowledged.class);

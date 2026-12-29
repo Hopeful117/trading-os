@@ -40,7 +40,8 @@ class PositionCloseLifecycleServiceTest {
                 ID, ACCOUNT_ID, BROKER_ACCOUNT_ID, "ref", "scope", "key-1", NOW);
         PositionCloseCommand submitted = PositionCloseLifecycleService.transitionToSubmitted(created, NOW.plusSeconds(1));
         assertEquals(PositionCloseStatus.SUBMITTED, submitted.status);
-        assertEquals(1, submitted.version);
+        assertEquals(0, submitted.version);
+        assertEquals(NOW.plusSeconds(1), submitted.attemptedAt);
         assertEquals(NOW.plusSeconds(1), submitted.updatedAt);
     }
 
@@ -60,7 +61,7 @@ class PositionCloseLifecycleServiceTest {
         PositionCloseCommand ack = PositionCloseLifecycleService.transitionToAcknowledged(submitted, "ext-123", NOW);
         assertEquals(PositionCloseStatus.ACKNOWLEDGED, ack.status);
         assertEquals("ext-123", ack.externalOrderId);
-        assertEquals(2, ack.version);
+        assertEquals(0, ack.version);
     }
 
     @Test
@@ -107,6 +108,33 @@ class PositionCloseLifecycleServiceTest {
         PositionCloseCommand result = PositionCloseLifecycleService.reconcile(unknown, ReconciliationCloseResult.COMMAND_CONFIRMED_NOT_EXECUTED, NOW);
         assertEquals(PositionCloseStatus.UNKNOWN, result.status);
         assertEquals(ReconciliationCloseResult.COMMAND_CONFIRMED_NOT_EXECUTED, result.reconciliationResult);
+    }
+
+    @Test
+    void endNotExecutedIsFinal() {
+        PositionCloseCommand unknown = PositionCloseLifecycleService.transitionToUnknown(submitted(), "TIMEOUT", NOW);
+        PositionCloseCommand ended = PositionCloseLifecycleService.endNotExecuted(unknown, NOW);
+        assertEquals(PositionCloseStatus.NOT_EXECUTED, ended.status);
+        assertTrue(ended.isTerminal());
+    }
+
+    @Test
+    void checksDoNotMoveTheTimeOfTheAttempt() {
+        PositionCloseCommand unknown = PositionCloseLifecycleService.transitionToUnknown(submitted(), "TIMEOUT", NOW);
+        PositionCloseCommand checked = PositionCloseLifecycleService.reconcile(unknown,
+                ReconciliationCloseResult.RECONCILIATION_INCONCLUSIVE, NOW.plusSeconds(30));
+        assertEquals(NOW, checked.attemptedAt);
+    }
+
+    @Test
+    void anInterruptedSubmissionCanBeCheckedOnlyAfterTheCallMustHaveEnded() {
+        assertFalse(submitted().isReconcilable(NOW.plusSeconds(119)));
+        assertTrue(submitted().isReconcilable(NOW.plusSeconds(120)));
+    }
+
+    private static PositionCloseCommand submitted() {
+        return PositionCloseLifecycleService.transitionToSubmitted(PositionCloseLifecycleService.create(
+                ID, ACCOUNT_ID, BROKER_ACCOUNT_ID, "ref", "scope", "key-1", NOW), NOW);
     }
 
     @Test

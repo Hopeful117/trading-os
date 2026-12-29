@@ -35,8 +35,18 @@ public class JpaPositionCloseCommandRepositoryAdapter implements PositionCloseCo
     }
 
     @Override
-    public List<PositionCloseCommand> findActiveByBrokerAccountAndScope(UUID brokerAccountId, String resolvedMutationScope) {
-        return repository.findActiveByBrokerAccountAndScope(brokerAccountId, resolvedMutationScope).stream()
+    public List<PositionCloseCommand> findActiveByAccountId(UUID accountId) {
+        return repository.findByAccountIdAndStatusInOrderByCreatedAtDesc(accountId,
+                        JpaPositionCloseCommandRepository.ACTIVE).stream()
+                .map(PositionCloseCommandMapper::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<PositionCloseCommand> findActiveForPosition(UUID brokerAccountId, String brokerPositionReference,
+                                                            String resolvedMutationScope) {
+        return repository.findForPosition(brokerAccountId, brokerPositionReference, resolvedMutationScope,
+                        JpaPositionCloseCommandRepository.ACTIVE).stream()
                 .map(PositionCloseCommandMapper::toDomain)
                 .toList();
     }
@@ -44,7 +54,7 @@ public class JpaPositionCloseCommandRepositoryAdapter implements PositionCloseCo
     @Override
     public PositionCloseCommand save(PositionCloseCommand command) {
         PositionCloseCommandEntity entity = PositionCloseCommandMapper.toEntity(command);
-        PositionCloseCommandEntity saved = repository.save(entity);
+        PositionCloseCommandEntity saved = repository.saveAndFlush(entity);
         return PositionCloseCommandMapper.toDomain(saved);
     }
 

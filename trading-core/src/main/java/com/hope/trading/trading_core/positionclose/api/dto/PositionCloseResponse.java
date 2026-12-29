@@ -1,6 +1,7 @@
 package com.hope.trading.trading_core.positionclose.api.dto;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 
 public record PositionCloseResponse(
     String commandId,
@@ -11,5 +12,8 @@ public record PositionCloseResponse(
     String failureDetail,
     String resolvedMutationScope,
     String reconciliationResult,
-    BigDecimal remainingQuantity
+    BigDecimal remainingQuantity,
+    /** The position to close, as the broker names it. */
+    String brokerPositionReference,
+    Instant requestedAt
 ) {}

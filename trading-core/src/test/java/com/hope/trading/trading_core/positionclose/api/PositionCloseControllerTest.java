@@ -97,6 +97,33 @@ class PositionCloseControllerTest {
     }
 
     @Test
+    void unfinishedClosesNameThePositionAndTheTimeOfTheRequest() {
+        when(service.findUnfinished(USER_ID, ACCOUNT_ID)).thenReturn(java.util.List.of(new PositionCloseCommand(
+                COMMAND_ID, ACCOUNT_ID, UUID.randomUUID(), "42", "scope", "idemp-1", PositionCloseStatus.UNKNOWN,
+                null, null, "TIMEOUT", NOW, NOW, 0)));
+
+        var response = controller.unfinished(ACCOUNT_ID, authentication());
+
+        assertThat(response.getBody()).singleElement().satisfies(close -> {
+            assertThat(close.brokerPositionReference()).isEqualTo("42");
+            assertThat(close.requestedAt()).isEqualTo(NOW);
+            assertThat(close.status()).isEqualTo("UNKNOWN");
+        });
+    }
+
+    @Test
+    void aCloseRefusedBecauseExecutionIsDisabledSaysWhereToClose() {
+        when(service.close(USER_ID, ACCOUNT_ID, "42", null, "idemp-1")).thenReturn(new PositionCloseCommand(
+                COMMAND_ID, ACCOUNT_ID, UUID.randomUUID(), "42", "scope", "idemp-1", PositionCloseStatus.REJECTED,
+                null, null, "CTRADER_EXECUTION_IS_DISABLED_BY_SAFETY_POLICY", NOW, NOW, 0));
+
+        var response = controller.close(ACCOUNT_ID, "idemp-1", new PositionCloseRequest("42"), authentication());
+
+        assertThat(response.getBody().failureDetail())
+                .contains("Aucun ordre n’a été envoyé.").endsWith("Fermez la position dans cTrader.");
+    }
+
+    @Test
     void toResponse_throwsIllegalStateExceptionForMalformedObject() {
         Object malformedObject = new Object();
 

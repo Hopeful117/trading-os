@@ -33,6 +33,9 @@ import java.util.UUID;
 public final class CTraderPositionManagementCapability implements PositionManagementCapability {
     private static final String SCOPE_PREFIX = "CTRADER|";
     private static final Duration MAX_OBSERVATION_AGE = Duration.ofSeconds(30);
+    private static final Duration DEAL_HISTORY_WINDOW = Duration.ofDays(7);
+    /** cTrader does not document how fast a close reaches the position list and the deal list. */
+    private static final Duration ABSENCE_SETTLING_DELAY = Duration.ofSeconds(60);
 
     private final BrokerConnectionRepository connections;
     private final SecretReader secrets;
@@ -117,23 +120,26 @@ public final class CTraderPositionManagementCapability implements PositionManage
             }
             try (PlainSecret secret = secrets.read(new CredentialReference(connection.activeCredentialReference()))) {
                 CTraderToken token = validToken(secret);
+                Instant readFrom = clock.instant();
                 CTraderReadOnlyObservation observation = readObservation(token, connection);
                 if (!observation.complete() || observation.completedAt().isBefore(clock.instant().minus(MAX_OBSERVATION_AGE))) {
                     return new Inconclusive("CTRADER_OBSERVATION_NOT_AUTHORITATIVE");
                 }
+                BigDecimal closedByDeals = closedSinceRequest(observation, scope);
                 CTraderReadOnlyObservation.Position position = findPosition(observation, scope.positionId());
                 if (position != null) {
                     BigDecimal remaining = absolute(position.signedQuantity());
                     BigDecimal closedQuantity = scope.originalQuantity().subtract(remaining);
                     if (remaining.compareTo(scope.originalQuantity()) < 0) {
-                        return hasCorrelatedClosingDeal(observation, scope, closedQuantity)
+                        return closedByDeals.compareTo(closedQuantity) >= 0
                                 ? new ExposureConfirmedPartial(remaining)
                                 : new Inconclusive("CTRADER_PARTIAL_CLOSE_NOT_CONFIRMED");
                     }
-                    return new CommandConfirmedNotExecuted();
+                    if (closedByDeals.signum() != 0) return new Inconclusive("CTRADER_POSITION_CONTRADICTS_DEALS");
+                    return isSettled(request.attemptedAt(), readFrom) ? new CommandConfirmedNotExecuted(true)
+                            : new Inconclusive("CTRADER_CLOSE_ABSENCE_NOT_SETTLED");
                 }
-                boolean closingDeal = hasCorrelatedClosingDeal(observation, scope, scope.originalQuantity());
-                return closingDeal ? new ExposureConfirmedAbsent()
+                return closedByDeals.compareTo(scope.originalQuantity()) >= 0 ? new ExposureConfirmedAbsent()
                         : new Inconclusive("CTRADER_CLOSE_DEAL_NOT_CONFIRMED");
             }
         } catch (RuntimeException exception) {
@@ -175,7 +181,7 @@ public final class CTraderPositionManagementCapability implements PositionManage
     private CTraderReadOnlyObservation readObservation(CTraderToken token, BrokerConnection connection) {
         Instant now = clock.instant();
         CTraderReadOnlyObservation observation = client.readOnlyObservation(token,
-                connection.externalAccountId(), now.minus(Duration.ofDays(7)), now);
+                connection.externalAccountId(), now.minus(DEAL_HISTORY_WINDOW), now);
         if (!connection.externalAccountId().equals(observation.externalAccountId())) {
             throw new CTraderAuthenticationException("cTrader external account identity mismatch");
         }
@@ -199,13 +205,21 @@ public final class CTraderPositionManagementCapability implements PositionManage
                 }).orElse(null);
     }
 
-    private boolean hasCorrelatedClosingDeal(CTraderReadOnlyObservation observation, Scope scope,
-                                             BigDecimal minimumQuantity) {
+    /** cTrader can fill one close with several deals. */
+    private BigDecimal closedSinceRequest(CTraderReadOnlyObservation observation, Scope scope) {
         return observation.deals().stream()
-                .anyMatch(deal -> scope.positionId().equals(deal.providerPositionReference())
+                .filter(deal -> scope.positionId().equals(deal.providerPositionReference())
                         && deal.closingPosition()
-                        && deal.executedAt().isAfter(scope.observationCompletedAt())
-                        && absolute(deal.quantity()).compareTo(minimumQuantity) >= 0);
+                        && deal.executedAt().isAfter(scope.observationCompletedAt()))
+                .map(deal -> absolute(deal.quantity()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    /** The request is old enough to be visible, and recent enough for the deals that were read. */
+    private boolean isSettled(Instant attemptedAt, Instant readFrom) {
+        return attemptedAt != null
+                && !attemptedAt.isAfter(readFrom.minus(ABSENCE_SETTLING_DELAY))
+                && attemptedAt.isAfter(readFrom.minus(DEAL_HISTORY_WINDOW));
     }
 
     private boolean effectiveDemoEnvironment(BrokerConnection connection) {

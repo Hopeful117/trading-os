@@ -51,7 +51,7 @@ class PostgresFreshInstallMigrationTest {
         flyway.migrate();
 
         assertSchemaContract();
-        assertMigrationHistory(77);
+        assertMigrationHistory(79);
         assertCfdProjectionSchema();
         assertDailyDrawdownBoundarySchema();
         assertTradeExecutionProvenanceConstraints();
@@ -59,7 +59,7 @@ class PostgresFreshInstallMigrationTest {
         assertMarginPolicySchema();
         assertThat(jdbc.queryForObject(
                 "select version from flyway_schema_history where success = true order by installed_rank desc limit 1",
-                 String.class)).isEqualTo("77");
+                 String.class)).isEqualTo("79");
         assertThat(tableExists("users")).isTrue();
         assertThat(tableExists("accounts")).isTrue();
         assertThat(tableExists("execution_attempt")).isTrue();
@@ -172,7 +172,7 @@ class PostgresFreshInstallMigrationTest {
                 .isEqualTo("public");
         assertThat(productionJdbc.queryForObject(
                 "select count(*) from public.flyway_schema_history where success = true",
-                 Integer.class)).isEqualTo(77);
+                 Integer.class)).isEqualTo(79);
         assertThat(productionJdbc.queryForObject(
                 "select to_regclass('public.risk_evaluation_t1')::text", String.class))
                 .isEqualTo("risk_evaluation_t1");
@@ -189,6 +189,32 @@ class PostgresFreshInstallMigrationTest {
                         + "product_type, quote_currency) values (?, 'EURUSD', 'BUY', 1.1, 1, 'OPEN', 'CFD', 'USD')",
                 tradeId))
                 .hasMessageContaining("trades_financial_contract_complete");
+    }
+
+    @Test
+    void keepsOneUnfinishedClosePerPositionWhenTheRuleIsAdded() {
+        flyway(jdbcUrlSchema(), "78").migrate();
+        UUID brokerAccountId = UUID.randomUUID();
+        insertClose(brokerAccountId, "42", "older", "UNKNOWN", "2026-12-01T10:00:00Z");
+        insertClose(brokerAccountId, "42", "newer", "ACKNOWLEDGED", "2026-12-01T11:00:00Z");
+        insertClose(brokerAccountId, "42", "done", "CLOSED", "2026-12-01T12:00:00Z");
+        insertClose(brokerAccountId, "43", "other", "UNKNOWN", "2026-12-01T09:00:00Z");
+
+        flyway(jdbcUrlSchema()).migrate();
+
+        assertThat(jdbc.queryForList("select idempotency_key || ' ' || status from position_close_command "
+                + "order by idempotency_key", String.class))
+                .containsExactly("done CLOSED", "newer ACKNOWLEDGED", "older SUPERSEDED", "other UNKNOWN");
+        assertThatThrownBy(() -> insertClose(brokerAccountId, "42", "again", "SUBMITTED", "2026-12-02T10:00:00Z"))
+                .hasMessageContaining("uq_active_close_per_position");
+    }
+
+    private void insertClose(UUID brokerAccountId, String position, String key, String status, String createdAt) {
+        jdbc.update("insert into position_close_command(id, account_id, broker_account_id, "
+                        + "broker_position_reference, resolved_mutation_scope, idempotency_key, status, created_at, "
+                        + "updated_at) values (?, ?, ?, ?, ?, ?, ?, ?::timestamptz, ?::timestamptz)",
+                UUID.randomUUID(), UUID.randomUUID(), brokerAccountId, position, "scope-" + key, key, status,
+                createdAt, createdAt);
     }
 
     @Test
@@ -221,7 +247,7 @@ class PostgresFreshInstallMigrationTest {
         current.migrate();
         current.migrate();
 
-             assertMigrationHistory(77);
+             assertMigrationHistory(79);
         assertDailyDrawdownBoundarySchema();
         assertBrokerPositionReconciliationSchema();
         assertMarginPolicySchema();
