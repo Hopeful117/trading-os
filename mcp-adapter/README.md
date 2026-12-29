@@ -74,8 +74,8 @@ as well, with the usual daily range.
 
 `read_market_watch` says which of these situations appeared since a chosen time, 24 hours by
 default (Story 0280, ADR-110). Market Intelligence makes the comparison every 15 minutes for the
-markets of `MARKET_WATCH_MARKETS`, for example `EUR/USD,XAU/USD`. It is off by default. The answer
-also names the periods without a reading. The tool cannot start, stop or change the watch.
+markets of `MARKET_WATCH_MARKETS`, for example `EUR/USD,XAU/USD`. It is off by default. When a
+name exists as a CFD and as a spot market, the CFD is watched. The answer also names the periods without a reading. The tool cannot start, stop or change the watch.
 
 `read_market_links` ranks the currencies from the strongest to the weakest over the current day,
 5 days and 20 days, and says which of two to ten markets moved together over the last 60 days

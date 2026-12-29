@@ -122,6 +122,7 @@ awake. If it was asleep, the answer names the period without a reading, and noth
 **Settings of Market Intelligence**
 
 - `MARKET_WATCH_MARKETS=EUR/USD,XAU/USD` gives the names of Trading OS. Empty means off. Ten at most.
+  When the provider has the same name as a CFD and as a spot market, the CFD is watched, because plans use CFDs.
 - `MARKET_WATCH_INTERVAL=PT15M` is the time between two readings. A value under 5 minutes stops the start.
 - `MARKET_WATCH_PROVIDER=CTRADER` is the source of the markets.
 
