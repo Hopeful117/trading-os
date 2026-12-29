@@ -1,6 +1,6 @@
 # Story 0271: Show That a Strategy Is Not Validated
 
-**Status:** Approved by the human engineer on 2026-12-29. Developed, waiting for the review
+**Status:** Approved by the human engineer on 2026-12-29. Merged the same day
 **Primary modules:** `market-intelligence`, `trading-os-web`
 **Baseline:** `main` at `ab143d89`
 

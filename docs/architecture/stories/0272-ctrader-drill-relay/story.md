@@ -1,6 +1,6 @@
 # Story 0272: Relay for the Two Remaining cTrader Drills
 
-**Status:** Approved by the human engineer on 2026-12-29. Developed, waiting for the review
+**Status:** Approved by the human engineer on 2026-12-29. Merged the same day
 **Primary module:** new tool in `scripts/ctrader-drill-relay`
 **Baseline:** `main` at `ab143d89`
 
@@ -22,7 +22,7 @@ except one.
 | Mode | What the relay does | Expected in Trading OS | Risk |
 |---|---|---|---|
 | Refusal | Lowers the volume of the next order below the minimum of the market, then passes on the answer of cTrader | Order refused, with the reason given by cTrader. No position. No second sending | No position expected |
-| Lost answer | Passes on the next order unchanged, waits for the answer of cTrader, does not pass it on and cuts the connection | Result unknown, never refused. After five minutes, the check finds the executed order | One real position of 1,000 EUR/USD on the simulated account, with its stop loss |
+| Lost answer | Passes on the next order unchanged, waits for the answer of cTrader, does not pass it on and cuts the connection | Result unknown, never refused. The check then finds the executed order | One real position of 1,000 EUR/USD on the simulated account, with its stop loss |
 
 The refusal is a real answer from cTrader, but to a request changed by the relay. The report must say so.
 

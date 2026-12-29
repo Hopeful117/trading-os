@@ -108,6 +108,12 @@ export type PlanView =
   | { status: 'executed'; plan: TradePlanResponse }
   | { status: 'expired'; plan: TradePlanResponse };
 
+/** An execution, with the plan version it was created from. */
+interface RecordedExecution {
+  plan: TradePlanResponse;
+  execution: ExecutionDto;
+}
+
 const ORDER_NOT_SENT = 'Aucun nouvel ordre envoyé';
 const OUTCOME_UNKNOWN = 'Résultat de l’ordre inconnu';
 
@@ -791,40 +797,28 @@ export class PlanPage implements OnDestroy {
       retryAction: 'CHECK',
       execution,
     });
-    const id$ = execution
-      ? of<string | undefined>(execution.id)
-      : this.executionService
-          .list()
-          .pipe(
-            map(
-              (executions) =>
-                executions.find(
-                  (item) => item.tradePlanId === plan.id && item.tradePlanVersion === plan.version,
-                )?.id,
+    const recorded$: Observable<RecordedExecution | null> = execution
+      ? this.executionService
+          .getExecution(execution.id)
+          .pipe(map((current) => ({ plan, execution: current })))
+      : this.findExecution(plan);
+    return recorded$.pipe(
+      switchMap((recorded) => {
+        if (!recorded) {
+          return of(
+            unknown(
+              'Aucune exécution n’a été trouvée pour ce plan. Vérifiez vos ordres et positions chez le broker.',
             ),
           );
-    return id$.pipe(
-      switchMap((id) =>
-        id
-          ? this.executionService
-              .getExecution(id)
-              .pipe(
-                switchMap((current) =>
-                  current.status === 'CREATED' || current.status === 'VALIDATED'
-                    ? of(
-                        unknown(
-                          'Trading OS n’a pas encore enregistré d’envoi. L’ordre peut être en cours d’envoi ou déjà chez le broker. Vérifiez vos ordres et positions chez le broker.',
-                        ),
-                      )
-                    : this.pollOrResult(plan, current),
-                ),
-              )
-          : of(
+        }
+        return this.isNotSubmitted(recorded.execution)
+          ? of(
               unknown(
-                'Aucune exécution n’a été trouvée pour ce plan. Vérifiez vos ordres et positions chez le broker.',
+                'Trading OS n’a pas encore enregistré d’envoi. L’ordre peut être en cours d’envoi ou déjà chez le broker. Vérifiez vos ordres et positions chez le broker.',
               ),
-            ),
-      ),
+            )
+          : this.pollOrResult(recorded.plan, recorded.execution);
+      }),
       catchError(() =>
         of(
           unknown(
@@ -833,6 +827,38 @@ export class PlanPage implements OnDestroy {
         ),
       ),
     );
+  }
+
+  /**
+   * Finds the latest execution of this plan. A plan gets a new version at each step, so its
+   * execution can carry a later version than the page, but never an earlier one.
+   */
+  private findExecution(plan: TradePlanResponse): Observable<RecordedExecution | null> {
+    return this.executionService.list().pipe(
+      switchMap((executions) => {
+        const [latest] = executions
+          .filter(
+            (item) =>
+              item.tradePlanId === plan.id &&
+              item.tradePlanVersion !== null &&
+              item.tradePlanVersion >= plan.version,
+          )
+          .sort((a, b) => b.tradePlanVersion! - a.tradePlanVersion!);
+        if (!latest) return of(null);
+        return forkJoin({
+          // The page then describes the exact version that was sent.
+          plan:
+            latest.tradePlanVersion === plan.version
+              ? of(plan)
+              : this.tradePlanService.getPlan(plan.id, latest.tradePlanVersion!),
+          execution: this.executionService.getExecution(latest.id),
+        });
+      }),
+    );
+  }
+
+  private isNotSubmitted(execution: ExecutionDto): boolean {
+    return execution.status === 'CREATED' || execution.status === 'VALIDATED';
   }
 
   private pollOrResult(plan: TradePlanResponse, execution: ExecutionDto): Observable<PlanView> {
@@ -947,7 +973,27 @@ export class PlanPage implements OnDestroy {
     plan: TradePlanResponse,
     marketId: string | null = null,
   ): Observable<PlanView> {
-    if (plan.status === 'EXECUTED') return this.loadExecutedPlanView(plan);
+    // These versions are final: no order can follow them.
+    if (plan.status === 'REJECTED' || plan.status === 'EXPIRED') {
+      return of(this.toViewForPlan(plan));
+    }
+    return this.findExecution(plan).pipe(
+      map((recorded) => ({ recorded })),
+      catchError((error: unknown) => of({ failure: this.executionUnreadable(plan, error) })),
+      switchMap((search): Observable<PlanView> => {
+        if ('failure' in search) return of(search.failure);
+        if (!search.recorded) return this.loadPlanWithoutExecution(plan, marketId);
+        return this.isNotSubmitted(search.recorded.execution)
+          ? of<PlanView>({ status: 'authorizedExecution', ...search.recorded })
+          : this.pollOrResult(search.recorded.plan, search.recorded.execution);
+      }),
+    );
+  }
+
+  private loadPlanWithoutExecution(
+    plan: TradePlanResponse,
+    marketId: string | null,
+  ): Observable<PlanView> {
     if (plan.status === 'PROPOSED' || plan.status === 'DRAFT') {
       return this.loadProposalView(plan, marketId);
     }
@@ -958,32 +1004,7 @@ export class PlanPage implements OnDestroy {
         catchError(() => of<PlanView>({ status: 'accepted', plan, storedRiskUnavailable: true })),
       );
     }
-    if (plan.status !== 'READY_TO_EXECUTE') return of(this.toViewForPlan(plan));
-
-    return this.executionService.list().pipe(
-      switchMap((summaries) => {
-        const existing = summaries.find(
-          (execution) =>
-            execution.tradePlanId === plan.id &&
-            execution.tradePlanVersion === plan.version &&
-            execution.status !== 'CANCELLED',
-        );
-        return existing
-          ? this.executionService
-              .getExecution(existing.id)
-              .pipe(
-                map((execution) =>
-                  !shouldPoll(execution.status) ||
-                  execution.status === 'SUBMISSION_OUTCOME_UNKNOWN' ||
-                  execution.status === 'RECOVERY_BLOCKED'
-                    ? { status: 'executionResult' as const, plan, execution }
-                    : { status: 'authorizedExecution' as const, plan, execution },
-                ),
-              )
-          : of<PlanView>(this.toViewForPlan(plan));
-      }),
-      catchError((error: unknown) => of(this.executionUnreadable(plan, error))),
-    );
+    return of(this.toViewForPlan(plan));
   }
 
   private loadProposalView(plan: TradePlanResponse, marketId: string | null): Observable<PlanView> {
@@ -1033,23 +1054,6 @@ export class PlanPage implements OnDestroy {
       (!plan.instrumentProvider ||
         market.provider.toUpperCase() === plan.instrumentProvider.toUpperCase()) &&
       (!plan.instrumentProductType || market.productType === plan.instrumentProductType)
-    );
-  }
-
-  private loadExecutedPlanView(plan: TradePlanResponse): Observable<PlanView> {
-    return this.executionService.list().pipe(
-      switchMap((executions) => {
-        const matching = executions.find(
-          (execution) =>
-            execution.tradePlanId === plan.id && execution.tradePlanVersion === plan.version,
-        );
-        return matching
-          ? this.executionService
-              .getExecution(matching.id)
-              .pipe(map((execution) => ({ status: 'executionResult' as const, plan, execution })))
-          : of<PlanView>(this.toViewForPlan(plan));
-      }),
-      catchError((error: unknown) => of(this.executionUnreadable(plan, error))),
     );
   }
 }

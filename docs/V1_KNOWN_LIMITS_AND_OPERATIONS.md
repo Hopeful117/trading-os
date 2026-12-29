@@ -12,6 +12,8 @@ Checked by reading the code at `6ffe8fdc` on 2026-12-29. Lines marked "seen" wer
 1. Do not prepare another order for the same idea.
 2. On the plan page, click "Vérifier auprès du broker". Trading OS then looks for the order in the pending orders
    and in the history of cTrader.
+   A reload of the page shows the order again. It is also reached through Trade History, its details, then
+   "View Trade Plan".
 3. If the order is found, its status is recorded.
 4. If cTrader confirms that the order does not exist, the execution can be started again. This needs a complete
    history and at least 60 seconds since the attempt.
@@ -60,6 +62,8 @@ Run one instance of each service. These parts are not designed for several:
 
 - **Strategies.** No strategy is empirically validated. The one that produces opportunities reacts to any price
   change. An opportunity is not evidence that a trade is good.
+- **Economic calendar.** It covers American announcements only. For EUR/USD, the trader must check the euro area
+  announcements, such as those of the ECB. A pair without the dollar gets no plan from an opportunity.
 - **Order types.** cTrader accepts `MARKET` orders only through Trading OS. `LIMIT` and `STOP` are refused before
   sending.
 - **Take profit.** It is sent to cTrader but not read back. Check it in cTrader.

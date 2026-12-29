@@ -636,6 +636,7 @@ describe('PlanPage', () => {
         {
           provide: ExecutionService,
           useValue: {
+            list: () => of([]),
             validate: () => of({ id: 'exec-1', status: 'VALIDATED' }),
             execute: () => of({ id: 'exec-1', status: 'COMPLETED' }),
           },
@@ -677,7 +678,7 @@ describe('PlanPage', () => {
             evaluateRisk,
           },
         },
-        { provide: ExecutionService, useValue: {} },
+        { provide: ExecutionService, useValue: { list: () => of([]) } },
         { provide: MarketService, useValue: marketServiceMock },
       ],
     });
@@ -922,7 +923,7 @@ describe('PlanPage', () => {
     ).toBeFalsy();
   });
 
-  it.each(['READY_TO_EXECUTE', 'EXECUTED'] as const)(
+  it.each(['PROPOSED', 'ACCEPTED', 'RISK_VALIDATED', 'READY_TO_EXECUTE', 'EXECUTED'] as const)(
     'says that an order may exist when the execution of a %s plan cannot be read',
     (status) => {
       configureMocks(of(fakePlan(status)));
@@ -937,8 +938,121 @@ describe('PlanPage', () => {
         'Un ordre existe peut-être déjà pour ce plan.',
       );
       expect(page.querySelector('[data-testid="retry-load-button"]')).toBeTruthy();
+      expect(page.querySelector('.btn-accept')).toBeFalsy();
     },
   );
+
+  describe('when the address keeps an earlier version than the execution', () => {
+    function open(
+      status: string,
+      executionStatus: string,
+      executions = [{ id: 'exec-1', tradePlanId: 'tp-1', tradePlanVersion: 4 }],
+    ) {
+      configureMocks(of(fakePlan(status, 2)));
+      const plans = TestBed.inject(TradePlanService);
+      const getPlan = vi
+        .spyOn(plans, 'getPlan')
+        .mockImplementation((_, version) =>
+          of(
+            version === 4
+              ? { ...fakePlan('READY_TO_EXECUTE', 4), quantity: 7 }
+              : fakePlan(status, 2),
+          ),
+        );
+      const service = TestBed.inject(ExecutionService);
+      const calls = {
+        getPlan,
+        list: vi.fn(() => of(executions)),
+        getExecution: vi.fn((id: string) => of({ id, status: executionStatus })),
+        validate: vi.fn(),
+        execute: vi.fn(),
+        retry: vi.fn(),
+        retryT1: vi.fn(),
+        reconcile: vi.fn(),
+      };
+      const { getPlan: _, ...executionCalls } = calls;
+      Object.assign(service, executionCalls);
+      fixture = TestBed.createComponent(PlanPage);
+      fixture.detectChanges();
+      return calls;
+    }
+
+    function element(testId: string): HTMLElement | null {
+      return fixture.nativeElement.querySelector(`[data-testid="${testId}"]`);
+    }
+
+    function expectNothingSent(calls: ReturnType<typeof open>): void {
+      for (const call of [
+        calls.validate,
+        calls.execute,
+        calls.retry,
+        calls.retryT1,
+        calls.reconcile,
+      ]) {
+        expect(call).not.toHaveBeenCalled();
+      }
+    }
+
+    it.each(['PROPOSED', 'ACCEPTED', 'RISK_VALIDATED'])(
+      'shows the unknown order of a %s version and offers the check with the broker',
+      (status) => {
+        const calls = open(status, 'SUBMISSION_OUTCOME_UNKNOWN');
+
+        expect(element('execution-result-state')).toBeTruthy();
+        expect(element('execution-result-state')?.textContent).toContain('7.0000');
+        expect(element('reconcile-button')).toBeTruthy();
+        expect(element('accept-and-evaluate-risk-button')).toBeFalsy();
+        expectNothingSent(calls);
+      },
+    );
+
+    it.each(['SUBMISSION_IN_PROGRESS', 'RECONCILIATION_IN_PROGRESS'])(
+      'follows an order in the state %s without offering to send it',
+      (status) => {
+        vi.useFakeTimers();
+        try {
+          const calls = open('PROPOSED', status);
+          expect(element('execution-polling-state')).toBeTruthy();
+          expect(element('resume-authorized-execution-button')).toBeFalsy();
+
+          calls.getExecution.mockReturnValue(of({ id: 'exec-1', status: 'COMPLETED' }));
+          vi.advanceTimersByTime(2000);
+          fixture.detectChanges();
+          expect(element('execution-result-state')).toBeTruthy();
+          expectNothingSent(calls);
+        } finally {
+          vi.useRealTimers();
+        }
+      },
+    );
+
+    it('shows the latest execution', () => {
+      const calls = open('PROPOSED', 'COMPLETED', [
+        { id: 'older', tradePlanId: 'tp-1', tradePlanVersion: 3 },
+        { id: 'latest', tradePlanId: 'tp-1', tradePlanVersion: 4 },
+      ]);
+      expect(calls.getExecution).toHaveBeenCalledWith('latest');
+    });
+
+    it('ignores an earlier version and another plan', () => {
+      const calls = open('ACCEPTED', 'COMPLETED', [
+        { id: 'earlier', tradePlanId: 'tp-1', tradePlanVersion: 1 },
+        { id: 'other', tradePlanId: 'tp-2', tradePlanVersion: 4 },
+      ]);
+      expect(calls.getExecution).not.toHaveBeenCalled();
+      expect(element('accepted-state')).toBeTruthy();
+    });
+
+    it('finds the order after the service said that an execution exists', () => {
+      const calls = open('ACCEPTED', 'COMPLETED', []);
+      calls.list.mockReturnValue(of([{ id: 'exec-1', tradePlanId: 'tp-1', tradePlanVersion: 4 }]));
+      fixture.componentInstance.view$.subscribe().unsubscribe();
+      fixture.componentInstance.check(fakePlan('ACCEPTED', 2));
+      fixture.detectChanges();
+      expect(element('execution-result-state')).toBeTruthy();
+      expectNothingSent(calls);
+    });
+  });
 
   it('says when the last risk evaluation and the agent decision cannot be read', () => {
     configureMocks(of(fakePlan('ACCEPTED')));
@@ -1083,6 +1197,7 @@ describe('PlanPage', () => {
         {
           provide: ExecutionService,
           useValue: {
+            list: () => of([]),
             validate: () => of({ id: 'exec-1', status: 'COMPLETED' }),
             execute: () => of({}),
           },

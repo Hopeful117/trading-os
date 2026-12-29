@@ -11,7 +11,8 @@ trader-user perspective.
 Updated the same day for Stories 0249 and 0250.
 Updated 2026-12-29 at `6ffe8fd` with the two orders executed on 2026-12-28
 ([report](validation/ctrader-demo-execution-2026-12-28.md)) and the
-[known limits](V1_KNOWN_LIMITS_AND_OPERATIONS.md).
+[known limits](V1_KNOWN_LIMITS_AND_OPERATIONS.md). Updated again the same day at
+`5a960afc`, after Stories 0269 to 0272.
 
 Sections 3 to 5 keep the August baseline as history. Where they differ from
 §7, §8 or §17, the re-audited sections apply. The re-audit read code and stored
@@ -230,10 +231,11 @@ Proof on a cTrader demo or FTMO account:
       Automated tests only.
 - [ ] Unknown-outcome handling exercised (timeout → reconciliation path).
       Automated tests only.
-- [ ] Reconciliation reachable automatically or via an explicit operational
+- [x] Reconciliation reachable automatically or via an explicit operational
       procedure documented as acceptable for V1. The manual
       [procedure](V1_KNOWN_LIMITS_AND_OPERATIONS.md#an-order-without-a-clear-result)
-      is written; the human engineer must accept it. No automatic job exists.
+      is written and was accepted by the human engineer on 2026-12-29. No automatic
+      job exists.
 - [x] Execution enabled deliberately for the run. `docker-compose.yml` sets
       `CTRADER_SAFETY_EXECUTION_ENABLED` to `"false"`.
 
@@ -258,25 +260,30 @@ Mocks and unit tests do NOT satisfy this section.
       surfaced, not swallowed). Scan failure states exist in the UI; to
       confirm in the closing walk-through. Story 0267 made refusals and failures
       readable on the site and in Claude.
-- [ ] Post-restart behavior acceptable and documented (catch-up semantics).
-      [Documented](V1_KNOWN_LIMITS_AND_OPERATIONS.md#after-a-restart); the human
-      engineer must accept it.
+- [x] Post-restart behavior acceptable and documented (catch-up semantics).
+      [Documented](V1_KNOWN_LIMITS_AND_OPERATIONS.md#after-a-restart) and
+      accepted by the human engineer on 2026-12-29.
 - [x] Mono-instance limitations documented as known V1 constraints
       ([list](V1_KNOWN_LIMITS_AND_OPERATIONS.md#one-instance-only)).
 
 ## 8. Closure blockers (journey order)
 
+The [closing walkthrough](validation/v1-closing-walkthrough.md) gives the steps
+for each point. All of them need the installed version.
+
 1. **Display of the unvalidated strategy** (§C). The decision is made and the
    display is developed (Story 0271). It remains to be seen once installed.
 2. **Three broker drills** (§E): repeated request, refusal by cTrader, lost
-   answer. The [report](validation/ctrader-demo-execution-2026-12-28.md) says how
-   to run the first. The [relay](../scripts/ctrader-drill-relay/README.md) of
+   answer. The first uses a
+   [script](../scripts/repeat-last-order-request.js) in the browser. The [relay](../scripts/ctrader-drill-relay/README.md) of
    Story 0272 is ready for the other two.
-3. **One cTrader opportunity that becomes a plan** (§B). It needs Story 0270,
-   then a favourable market. Manual plans already work.
-4. **Closing walk-through** (§A, §B, §G): evidence view, strategy status, failure
-   states, and acceptance of the restart behavior and of the manual
-   reconciliation.
+3. **One cTrader opportunity that becomes a plan** (§B). Story 0270 is
+   developed; it needs a favourable market. Manual plans already work.
+4. **Closing walk-through** (§A, §B, §G): evidence view, strategy status and
+   failure states.
+5. **Finding an order again on the plan page.** Developed in
+   [Story 0273](architecture/stories/0273-find-order-again-on-plan-page/story.md);
+   to be seen once installed.
 
 ## 9. Important but non-blocking gaps
 
@@ -376,7 +383,7 @@ A journey is usable only when ALL of the following hold:
       proven success/failure/idempotency/unknown-outcome behavior.
 - [x] Trader observes the resulting state (positions/trade records). PAPER,
       then cTrader on 2026-12-28.
-- [ ] Strategy-legitimacy human decision recorded (§C).
+- [x] Strategy-legitimacy human decision recorded (§C) on 2026-12-29.
 - [x] Known limitations documented (mono-instance, legacy exception if kept,
       reconciliation procedure if manual).
 
