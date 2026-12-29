@@ -41,6 +41,7 @@ public class CTraderMarketData implements MarketDataProvider {
     private final MarketStateBuilder marketStateBuilder;
     private final CTraderMarketStateResolver marketStateResolver;
     private final Clock clock;
+    private volatile List<String> lastReport = List.of();
 
     public CTraderMarketData(CTraderOpenApiClient client, CTraderMarketDataProperties properties,
                              MarketStateBuilder marketStateBuilder, Clock clock) {
@@ -53,8 +54,10 @@ public class CTraderMarketData implements MarketDataProvider {
 
     @Override
     public List<Market> getMarkets() {
-        List<Market> markets = client.symbols().stream().map(this::toMarket)
+        List<CTraderOpenApiClient.CTraderSymbol> symbols = client.symbols();
+        List<Market> markets = symbols.stream().map(this::toMarket)
                 .filter(Optional::isPresent).map(Optional::get).toList();
+        reportConfiguration(symbols, markets);
         Map<String, String> providerSymbolsByIdentity = new HashMap<>();
         for (Market market : markets) {
             String identity = market.getSymbol() + ":" + market.getProductType();
@@ -142,11 +145,23 @@ public class CTraderMarketData implements MarketDataProvider {
                 .toList();
     }
 
+    /** Says once, then after each change, which configured markets are missing, off or without a contract. */
+    private void reportConfiguration(List<CTraderOpenApiClient.CTraderSymbol> symbols, List<Market> markets) {
+        List<String> report = CTraderConfigurationReport.of(properties.symbolMappings(), symbols, markets);
+        if (report.equals(lastReport)) return;
+        lastReport = report;
+        report.forEach(line -> log.info("CTRADER_MARKET_CONFIGURATION {}", line));
+    }
+
     private Optional<Market> toMarket(CTraderOpenApiClient.CTraderSymbol symbol) {
         String canonical = properties.symbolMappings().get(symbol.name());
         if (canonical == null || canonical.isBlank()) return Optional.empty();
         String[] assets = canonical.split("/", 2);
         if (assets.length != 2 || assets[0].isBlank() || assets[1].isBlank()) return Optional.empty();
+        if (symbol.minVolume() <= 0 || symbol.maxVolume() <= 0 || symbol.stepVolume() <= 0) {
+            log.warn("CTRADER_MARKET_REJECTED_CONSTRAINTS providerSymbol={} reason=missing_volume_limits", symbol.name());
+            return Optional.empty();
+        }
         var reference = contractReference(symbol.name());
         if (reference.isPresent() && !canonical.equals(reference.get().canonicalInstrument())) {
             log.warn("CTRADER_MARKET_REJECTED_CONTRACT_REFERENCE providerSymbol={} reason=canonical_mapping_mismatch",
@@ -183,7 +198,6 @@ public class CTraderMarketData implements MarketDataProvider {
     }
 
     private BigDecimal canonicalQuantity(long providerVolume) {
-        if (providerVolume <= 0) throw new IllegalStateException("Invalid cTrader volume constraint");
         return BigDecimal.valueOf(providerVolume).movePointLeft(2);
     }
 
@@ -207,16 +221,8 @@ public class CTraderMarketData implements MarketDataProvider {
             }
         }
         String configured = properties.symbolProductTypes().get(providerSymbol);
-        if (configured == null) {
-            log.warn("CTRADER_MARKET_REJECTED_UNCLASSIFIED providerSymbol={} reason=missing_product_type_mapping",
-                    providerSymbol);
-            return Optional.empty();
-        }
-        if (configured.isBlank()) {
-            log.warn("CTRADER_MARKET_REJECTED_UNCLASSIFIED providerSymbol={} reason=blank_product_type_mapping",
-                    providerSymbol);
-            return Optional.empty();
-        }
+        // The configuration report names the markets without a product type.
+        if (configured == null || configured.isBlank()) return Optional.empty();
         try {
             return Optional.of(InstrumentProductType.valueOf(configured.trim().toUpperCase()));
         } catch (IllegalArgumentException exception) {
