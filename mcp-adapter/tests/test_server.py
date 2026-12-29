@@ -65,6 +65,7 @@ async def test_server_exposes_bounded_tools(fake_client):
         "get_authorized_account_status",
         "get_authorized_account_reconciliation",
         "get_authorized_positions",
+        "check_idea_overlap",
         "get_authorized_trade_plan",
         "evaluate_authorized_trade_plan_risk",
         "request_trade_plan_approval",
@@ -638,6 +639,7 @@ async def test_server_starts_over_stdio():
         "get_authorized_account_status",
         "get_authorized_account_reconciliation",
             "get_authorized_positions",
+        "check_idea_overlap",
         "get_authorized_trade_plan",
         "evaluate_authorized_trade_plan_risk",
             "request_trade_plan_approval",
@@ -682,3 +684,22 @@ def test_a_clear_order_refusal_keeps_its_reason(fake_client):
 
     assert error["message"] == "Le marché est fermé."
     assert error["nextStep"] == "RETRY_LATER"
+
+
+@pytest.mark.asyncio
+async def test_check_idea_overlap_only_reads_one_account_and_never_decides(fake_client):
+    account = "00000000-0000-0000-0000-000000000001"
+    market = "00000000-0000-0000-0000-000000000002"
+    idea = {"broker_account_id": account, "market_id": market}
+    async with Client(server.mcp, raise_exceptions=True) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        result = await client.call_tool("check_idea_overlap", {**idea, "direction": "SHORT"})
+        assert (await client.call_tool("check_idea_overlap", {**idea, "direction": "BUY"})).is_error is True
+
+    description = " ".join(tools["check_idea_overlap"].description.split())
+    assert "never present it as a refusal, a risk evaluation, or an advice" in description
+    assert "UNKNOWN is not an absence of link" in description
+    assert result.content[0].text == fake_client.response
+    assert fake_client.calls == [(f"/api/v1/agent/broker-accounts/{account}/idea-overlap",
+                                  {"marketId": market, "direction": "SHORT"})]
+    assert fake_client.post_calls == []

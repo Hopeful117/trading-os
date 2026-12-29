@@ -141,6 +141,19 @@ class MiSecurityIntegrationTest {
     }
 
     @Test
+    void onlyTradingCoreCanReadInternalMarketLinks() throws Exception {
+        String path = "/internal/v1/market-links/" + UUID.randomUUID();
+        mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, bearer(UUID.randomUUID())))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get(path).header("X-Service-Authorization",
+                        serviceBearer(null, "market-intelligence", "other-service")))
+                .andExpect(status().isForbidden());
+        // The call passes the security and only misses its parameter.
+        mvc.perform(get(path).header("X-Service-Authorization", serviceBearer(null)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void ordinaryUserCannotAccessLegacyTradePlanEndpoint() throws Exception {
         mvc.perform(get("/trade-plans/" + UUID.randomUUID())
                         .header(HttpHeaders.AUTHORIZATION, bearer(UUID.randomUUID())))

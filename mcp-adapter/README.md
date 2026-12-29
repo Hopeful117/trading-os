@@ -16,6 +16,7 @@ Direct application tools:
 - `compare_markets`
 - `read_market_watch`
 - `read_market_links`
+- `check_idea_overlap`
 - `read_market`
 - `check_trade_idea`
 - `get_market_thesis`
@@ -73,6 +74,11 @@ also names the periods without a reading. The tool cannot start, stop or change 
 5 days and 20 days, and says which of two to ten markets moved together over the last 60 days
 (Story 0281). The ranking uses the pairs with the dollar and needs three currencies. It stores
 nothing and does not read the positions of the account.
+
+`check_idea_overlap` compares an idea, a market and a direction, with the open positions of one
+account (Story 0282). It says which positions are on the same market or gain on the same move, and
+what the idea and the positions buy and sell. It needs the `positions:read` grant on the account.
+It informs only: it refuses no plan and changes no risk rule.
 
 `read_economic_calendar` lists the announcements of the last 24 hours and of the next one to
 seven days for one to ten markets (Story 0278). The American ones come from XOOMAR, those of the

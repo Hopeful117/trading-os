@@ -13,14 +13,18 @@ import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountRead
 import com.hope.trading.trading_core.broker.service.BrokerSynchronizationService;
 import com.hope.trading.trading_core.broker.service.LiveCfdReconciliationService;
 import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountRepository;
+import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountService;
 import com.hope.trading.trading_core.brokeraccount.domain.BrokerAccount;
 import com.hope.trading.trading_core.brokeraccount.domain.ExecutionMode;
 import com.hope.trading.trading_core.dashboard.integration.BrokerAccountFact;
 import com.hope.trading.trading_core.dashboard.integration.BrokerDashboardMapper;
 import com.hope.trading.trading_core.dashboard.model.OpenPositionDashboardView;
+import com.hope.trading.trading_core.dashboard.service.CompletePositionSnapshot;
 import com.hope.trading.trading_core.dashboard.service.PositionQueryService;
 import com.hope.trading.trading_core.dto.AccountDto;
 import com.hope.trading.trading_core.helper.AccountMapper;
+import com.hope.trading.trading_core.ideaoverlap.IdeaOverlap;
+import com.hope.trading.trading_core.ideaoverlap.IdeaOverlapService;
 import com.hope.trading.trading_core.model.Account;
 import com.hope.trading.trading_core.repository.AccountRepository;
 import com.hope.trading.trading_core.security.AgentPrincipal;
@@ -33,10 +37,12 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import feign.FeignException;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -55,6 +61,7 @@ public class AgentBusinessController {
     private final ChallengeReadinessService challengeReadiness;
     private final BrokerCapabilityQueryService brokerCapabilityQueryService;
     private final BrokerSynchronizationService synchronization;
+    private final IdeaOverlapService ideaOverlaps;
 
     @Autowired
     public AgentBusinessController(BrokerAccountRepository brokerAccounts, AccountRepository accounts,
@@ -66,7 +73,8 @@ public class AgentBusinessController {
                                    AccountMapper accountMapper,
                                    ChallengeReadinessService challengeReadiness,
                                    BrokerCapabilityQueryService brokerCapabilityQueryService,
-                                   BrokerSynchronizationService synchronization) {
+                                   BrokerSynchronizationService synchronization,
+                                   IdeaOverlapService ideaOverlaps) {
         this.brokerAccounts = brokerAccounts;
         this.accounts = accounts;
         this.authorization = authorization;
@@ -78,6 +86,7 @@ public class AgentBusinessController {
         this.challengeReadiness = challengeReadiness;
         this.brokerCapabilityQueryService = brokerCapabilityQueryService;
         this.synchronization = synchronization;
+        this.ideaOverlaps = ideaOverlaps;
     }
 
     public AgentBusinessController(BrokerAccountRepository brokerAccounts, AccountRepository accounts,
@@ -87,7 +96,7 @@ public class AgentBusinessController {
                                    BrokerAccountSnapshotV2Client broker,
                                    BrokerDashboardMapper brokerMapper) {
         this(brokerAccounts, accounts, authorization, readOnlyStatus, positions, broker, brokerMapper,
-                null, null, null, null);
+                null, null, null, null, null);
     }
 
     @GetMapping
@@ -183,18 +192,39 @@ public class AgentBusinessController {
             @PathVariable UUID brokerAccountId,
             Authentication authentication,
             @RequestHeader(value = "X-Correlation-ID", required = false) String correlationId) {
+        return ResponseEntity.ok(openPositions(brokerAccountId, authentication, correlationId).positions());
+    }
+
+    /** Says what an idea adds to the open positions. It informs only: it refuses and stores nothing (Story 0282). */
+    @GetMapping("/{brokerAccountId}/idea-overlap")
+    public ResponseEntity<IdeaOverlap> ideaOverlap(
+            @PathVariable UUID brokerAccountId,
+            @RequestParam UUID marketId,
+            @RequestParam IdeaOverlap.Direction direction,
+            Authentication authentication,
+            @RequestHeader(value = "X-Correlation-ID", required = false) String correlationId) {
+        OpenPositions open = openPositions(brokerAccountId, authentication, correlationId);
+        try {
+            return ResponseEntity.ok(ideaOverlaps.check(marketId, direction, open.positions(), open.observedAt()));
+        } catch (FeignException unavailable) {
+            throw new AgentBusinessDataUnavailableException();
+        }
+    }
+
+    private record OpenPositions(List<OpenPositionDashboardView> positions, Instant observedAt) { }
+
+    private OpenPositions openPositions(UUID brokerAccountId, Authentication authentication, String correlationId) {
         AgentPrincipal agent = requireAgent(authentication);
         requireGrant(agent, AgentPermission.POSITIONS_READ, brokerAccountId, correlationId);
         BrokerAccount brokerAccount = ownedAccount(agent.ownerUserId(), brokerAccountId);
-        Account account = accounts.findByBrokerAccountId(brokerAccountId)
-                .filter(value -> value.getUser() != null && agent.ownerUserId().equals(value.getUser().getUserId()))
-                .orElseThrow(AgentBusinessAuthorizationException::new);
+        Account account = ownedTradingAccount(agent.ownerUserId(), brokerAccountId);
 
+        Instant now = Instant.now();
         if (brokerAccount.executionMode() == ExecutionMode.PAPER) {
-            return ResponseEntity.ok(positions.findPaperPositions(account, Instant.now()));
+            return new OpenPositions(positions.findPaperPositions(account, now), now);
         }
         if (brokerAccount.executionMode() != ExecutionMode.LIVE) {
-            return ResponseEntity.ok(List.of());
+            throw new AgentBusinessDataUnavailableException();
         }
 
         try {
@@ -202,10 +232,18 @@ public class AgentBusinessController {
             if (snapshot == null) {
                 throw new AgentBusinessDataUnavailableException();
             }
+            if (BrokerAccountService.CTRADER_PROVIDER.equals(brokerAccount.providerRegistrationReference())) {
+                CompletePositionSnapshot.require(snapshot, brokerAccountId, Duration.ZERO);
+                BigDecimal equity = snapshot.account() == null ? null : snapshot.account().equity();
+                return new OpenPositions(positions.findCTraderPositions(account.getAccountId(),
+                        brokerMapper.toPositionFacts(snapshot), equity, now, account.getBaseCurrency()),
+                        snapshot.observedAt());
+            }
             BrokerAccountFact facts = brokerMapper.toFact(snapshot,
                     brokerAccount.providerRegistrationReference().toString(), account.getBaseCurrency());
             BigDecimal balance = facts.balances().getOrDefault(account.getBaseCurrency(), BigDecimal.ZERO);
-            return ResponseEntity.ok(positions.findPositions(account.getAccountId(), facts.positions(), balance, Instant.now()));
+            return new OpenPositions(positions.findPositions(account.getAccountId(), facts.positions(), balance, now),
+                    snapshot.observedAt());
         } catch (RuntimeException unavailable) {
             if (unavailable instanceof AgentBusinessDataUnavailableException) {
                 throw unavailable;

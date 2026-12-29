@@ -5,12 +5,12 @@ import com.hope.trading.trading_core.api.NextStep;
 import com.hope.trading.trading_core.broker.apiClient.BrokerAccountSnapshotV2Client;
 import com.hope.trading.trading_core.broker.apiClient.BrokerApiClient;
 import com.hope.trading.trading_core.broker.dto.BrokerAccountSnapshotV2Dto;
-import com.hope.trading.trading_core.broker.dto.SnapshotCollectionAvailability;
 import com.hope.trading.trading_core.dashboard.integration.BrokerAccountFact;
 import com.hope.trading.trading_core.dashboard.integration.BrokerDashboardMapper;
 import com.hope.trading.trading_core.dashboard.model.OpenPositionDashboardView;
 import com.hope.trading.trading_core.dashboard.model.PositionIntelligenceView;
 import com.hope.trading.trading_core.dashboard.service.AccountNotLinkedException;
+import com.hope.trading.trading_core.dashboard.service.CompletePositionSnapshot;
 import com.hope.trading.trading_core.dashboard.service.EmptyPositionSnapshotTooOldException;
 import com.hope.trading.trading_core.dashboard.service.PositionQueryService;
 import com.hope.trading.trading_core.dashboard.service.PositionDataIntegrityException;
@@ -49,10 +49,6 @@ import java.util.UUID;
 @Slf4j
 public class PositionController {
     private static final String POSITIONS_UNAVAILABLE = "Authoritative position data unavailable";
-    /** An old empty snapshot does not prove that no position is open now. */
-    private static final Duration EMPTY_SNAPSHOT_MAX_AGE = Duration.ofMinutes(5);
-    private static final List<String> OMITTED_POSITION_REASONS = List.of(
-            "SYMBOL_MAPPING_UNAVAILABLE", "POSITION_VOLUME_UNAVAILABLE", "POSITION_ENTRY_PRICE_UNAVAILABLE");
 
     private final AccountService accountService;
     private final BrokerApiClient brokerApiClient;
@@ -164,26 +160,7 @@ public class PositionController {
             log.warn("Stored cTrader snapshot unavailable brokerAccountId={}", brokerAccount.id());
             throw new PositionDataUnavailableException(POSITIONS_UNAVAILABLE, exception);
         }
-        if (snapshot == null || !brokerAccount.id().equals(snapshot.brokerAccountId())
-                || snapshot.observedAt() == null || snapshot.positions() == null
-                || snapshot.positionAvailability() == SnapshotCollectionAvailability.UNAVAILABLE_OR_ABSENT
-                || snapshot.positionAvailability() == SnapshotCollectionAvailability.TRUNCATED
-                || omitsPositions(snapshot)) {
-            log.warn("Stored cTrader snapshot has no complete position list brokerAccountId={}", brokerAccount.id());
-            throw new PositionDataUnavailableException(POSITIONS_UNAVAILABLE);
-        }
-        Instant tooOld = Instant.now().minus(EMPTY_SNAPSHOT_MAX_AGE);
-        if (snapshot.positions().isEmpty() && snapshot.observedAt().isBefore(tooOld)) {
-            throw new EmptyPositionSnapshotTooOldException(snapshot.observedAt(),
-                    snapshot.observedAt().isBefore(tooOld.minus(synchronizationInterval)));
-        }
-        return snapshot;
-    }
-
-    /** Broker Service leaves out a position it cannot map and records why. */
-    private boolean omitsPositions(BrokerAccountSnapshotV2Dto snapshot) {
-        return snapshot.unavailabilityReasons() != null && snapshot.unavailabilityReasons().stream()
-                .anyMatch(reason -> reason != null && OMITTED_POSITION_REASONS.stream().anyMatch(reason::startsWith));
+        return CompletePositionSnapshot.require(snapshot, brokerAccount.id(), synchronizationInterval);
     }
 
     private List<OpenPositionDashboardView> cTraderPositions(Account account, BrokerAccountSnapshotV2Dto snapshot) {

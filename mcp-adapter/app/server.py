@@ -19,6 +19,8 @@ mcp = MCPServer("trading-os-research")
 MARKET_READING_TIMEOUT = 30.0
 # Trading OS answers after 25 seconds at most, with the markets it could read.
 MARKET_COMPARISON_TIMEOUT = 40.0
+# The positions are read first, then the links, which can take as long as a comparison.
+IDEA_OVERLAP_TIMEOUT = 60.0
 
 
 def _safe_get(path: str, params: dict[str, object] | None = None, **options: float) -> str:
@@ -135,7 +137,7 @@ def read_market_links(
     buys on linked markets, or a buy and a sell on opposite ones, repeat one risk. A link can change at any time.
     These are facts calculated from past prices, and nobody measured whether they come before a gain: never present
     them as a signal, or as advice to buy the strong currency and sell the weak one. It does not read the positions of
-    the account. For the markets not read because of TIME_LIMIT, call again with the same list."""
+    the account: check_idea_overlap does. For the markets not read because of TIME_LIMIT, call again with the same list."""
     return _safe_get("/api/v1/intelligence/market-links",
                      {"marketIds": [str(market_id) for market_id in market_ids]},
                      timeout_seconds=MARKET_COMPARISON_TIMEOUT)
@@ -325,6 +327,28 @@ def get_authorized_positions(
     return _safe_get(
         f"/api/v1/agent/broker-accounts/{broker_account_id}/positions"
     )
+
+
+@mcp.tool()
+def check_idea_overlap(
+    broker_account_id: Annotated[UUID, Field(description="Authorized broker-account UUID.")],
+    market_id: Annotated[UUID, Field(description="Trading OS market UUID of the idea, from list_markets.")],
+    direction: Annotated[Literal["LONG", "SHORT"], Field(description="LONG to buy, SHORT to sell.")],
+) -> str:
+    """Say whether an idea repeats a position that is already open on the account. Use it before preparing a plan.
+    It needs the permission to read the positions of the account. It creates, changes and refuses nothing.
+
+    For each position: the same market, SAME_WAY when both gain on the same move, OPPOSITE_WAY when one gains while the
+    other loses, or NO_STRONG_LINK. Trading OS already combined the directions: never do it again from the link.
+    UNKNOWN is not an absence of link: give its reason. For TIME_LIMIT or LINKS_UNAVAILABLE, call again.
+    assets says what the idea and the positions buy and sell; a position with MARKET_NOT_FOUND is not counted there,
+    and the quote currency of an index is left out. Tell the trader the time positionsObservedAt in their time zone:
+    a position opened or closed since is not seen. Plans that are not open are not read either. A link comes from the
+    last 60 days and can change at any time. This is information for the trader, who decides: never present it as a
+    refusal, a risk evaluation, or an advice to open or close a position."""
+    return _safe_get(f"/api/v1/agent/broker-accounts/{broker_account_id}/idea-overlap",
+                     {"marketId": str(market_id), "direction": direction},
+                     timeout_seconds=IDEA_OVERLAP_TIMEOUT)
 
 
 @mcp.tool()
