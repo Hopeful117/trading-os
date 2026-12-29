@@ -66,6 +66,7 @@ async def test_server_exposes_bounded_tools(fake_client):
         "get_authorized_account_reconciliation",
         "get_authorized_positions",
         "check_idea_overlap",
+        "follow_positions",
         "get_authorized_trade_plan",
         "evaluate_authorized_trade_plan_risk",
         "request_trade_plan_approval",
@@ -640,6 +641,7 @@ async def test_server_starts_over_stdio():
         "get_authorized_account_reconciliation",
             "get_authorized_positions",
         "check_idea_overlap",
+        "follow_positions",
         "get_authorized_trade_plan",
         "evaluate_authorized_trade_plan_risk",
             "request_trade_plan_approval",
@@ -702,4 +704,19 @@ async def test_check_idea_overlap_only_reads_one_account_and_never_decides(fake_
     assert result.content[0].text == fake_client.response
     assert fake_client.calls == [(f"/api/v1/agent/broker-accounts/{account}/idea-overlap",
                                   {"marketId": market, "direction": "SHORT"})]
+    assert fake_client.post_calls == []
+
+
+@pytest.mark.asyncio
+async def test_follow_positions_only_reads_one_account_and_gives_no_advice(fake_client):
+    account = "00000000-0000-0000-0000-000000000001"
+    async with Client(server.mcp, raise_exceptions=True) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        result = await client.call_tool("follow_positions", {"broker_account_id": account})
+
+    description = " ".join(tools["follow_positions"].description.split())
+    assert "never turn them into an advice to close, to hold or to move a stop loss" in description
+    assert "never say that nothing is due" in description
+    assert result.content[0].text == fake_client.response
+    assert fake_client.calls == [(f"/api/v1/agent/broker-accounts/{account}/position-follow-up", None)]
     assert fake_client.post_calls == []

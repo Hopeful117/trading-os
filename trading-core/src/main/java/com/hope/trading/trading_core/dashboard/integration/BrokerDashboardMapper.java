@@ -59,8 +59,8 @@ public class BrokerDashboardMapper {
     }
 
     /**
-     * Positions of a stored snapshot. The snapshot carries neither the opening time nor the take profit,
-     * so both stay unknown.
+     * Positions of a snapshot. The take profit and the opening time stay unknown when the broker, or an older
+     * snapshot, does not give them.
      */
     public List<PositionFact> toPositionFacts(BrokerAccountSnapshotV2Dto snapshot) {
         return snapshot.positions().stream().map(position -> {
@@ -71,8 +71,8 @@ public class BrokerDashboardMapper {
                     .filter(Objects::nonNull)
                     .findFirst().orElse(null);
             return new PositionFact(fact.positionId(), fact.symbol(), fact.side(), fact.quantity(),
-                    fact.entryPrice(), fact.stopLoss(), null, netPnl, fact.margin(), null,
-                    null, snapshot.observedAt());
+                    fact.entryPrice(), fact.stopLoss(), fact.takeProfit(), netPnl, fact.margin(), null,
+                    position.openedAt(), snapshot.observedAt());
         }).toList();
     }
 
@@ -83,7 +83,7 @@ public class BrokerDashboardMapper {
         BigDecimal quantity = signedQuantity == null ? null : signedQuantity.abs();
         return new PositionFact(
                 position.brokerPositionReference(), position.instrument(), side, quantity,
-                position.entryPrice(), position.stopLoss(), null, null, position.margin(), null,
+                position.entryPrice(), position.stopLoss(), position.takeProfit(), null, position.margin(), null,
                 position.observedAt(), position.observedAt()
         );
     }

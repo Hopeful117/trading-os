@@ -26,6 +26,8 @@ import com.hope.trading.trading_core.helper.AccountMapper;
 import com.hope.trading.trading_core.ideaoverlap.IdeaOverlap;
 import com.hope.trading.trading_core.ideaoverlap.IdeaOverlapService;
 import com.hope.trading.trading_core.model.Account;
+import com.hope.trading.trading_core.positionfollowup.PositionFollowUp;
+import com.hope.trading.trading_core.positionfollowup.PositionFollowUpService;
 import com.hope.trading.trading_core.repository.AccountRepository;
 import com.hope.trading.trading_core.security.AgentPrincipal;
 import org.springframework.http.ResponseEntity;
@@ -62,6 +64,7 @@ public class AgentBusinessController {
     private final BrokerCapabilityQueryService brokerCapabilityQueryService;
     private final BrokerSynchronizationService synchronization;
     private final IdeaOverlapService ideaOverlaps;
+    private final PositionFollowUpService followUps;
 
     @Autowired
     public AgentBusinessController(BrokerAccountRepository brokerAccounts, AccountRepository accounts,
@@ -74,7 +77,8 @@ public class AgentBusinessController {
                                    ChallengeReadinessService challengeReadiness,
                                    BrokerCapabilityQueryService brokerCapabilityQueryService,
                                    BrokerSynchronizationService synchronization,
-                                   IdeaOverlapService ideaOverlaps) {
+                                   IdeaOverlapService ideaOverlaps,
+                                   PositionFollowUpService followUps) {
         this.brokerAccounts = brokerAccounts;
         this.accounts = accounts;
         this.authorization = authorization;
@@ -87,6 +91,7 @@ public class AgentBusinessController {
         this.brokerCapabilityQueryService = brokerCapabilityQueryService;
         this.synchronization = synchronization;
         this.ideaOverlaps = ideaOverlaps;
+        this.followUps = followUps;
     }
 
     public AgentBusinessController(BrokerAccountRepository brokerAccounts, AccountRepository accounts,
@@ -96,7 +101,7 @@ public class AgentBusinessController {
                                    BrokerAccountSnapshotV2Client broker,
                                    BrokerDashboardMapper brokerMapper) {
         this(brokerAccounts, accounts, authorization, readOnlyStatus, positions, broker, brokerMapper,
-                null, null, null, null, null);
+                null, null, null, null, null, null);
     }
 
     @GetMapping
@@ -209,6 +214,16 @@ public class AgentBusinessController {
         } catch (FeignException unavailable) {
             throw new AgentBusinessDataUnavailableException();
         }
+    }
+
+    /** Compares the open positions with their markets. It advises and changes nothing (Story 0283). */
+    @GetMapping("/{brokerAccountId}/position-follow-up")
+    public ResponseEntity<PositionFollowUp> positionFollowUp(
+            @PathVariable UUID brokerAccountId,
+            Authentication authentication,
+            @RequestHeader(value = "X-Correlation-ID", required = false) String correlationId) {
+        OpenPositions open = openPositions(brokerAccountId, authentication, correlationId);
+        return ResponseEntity.ok(followUps.follow(open.positions(), open.observedAt()));
     }
 
     private record OpenPositions(List<OpenPositionDashboardView> positions, Instant observedAt) { }

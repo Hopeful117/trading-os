@@ -41,6 +41,20 @@ class MarketComparisonServiceTest {
         when(readings.prices(any(), any())).thenReturn(Map.of());
     }
 
+    @Test
+    void givesTheFullReadingsAndTheMarketsNotRead() {
+        reads(first, frame(BIAS), frame(SETUP));
+        when(readings.readAllLevels(eq(second), any())).thenThrow(new MarketReadingException("MARKET_NOT_FOUND", "x", 404));
+        when(readings.readAllLevels(eq(third), any())).thenThrow(new IllegalStateException("down"));
+
+        var answer = comparisons.readAll(List.of(first, second, third, first));
+
+        assertThat(answer.readings()).singleElement().satisfies(reading -> assertThat(reading.timeframes()).hasSize(2));
+        assertThat(answer.notRead()).containsExactly(new NotRead(second, NotReadReason.UNKNOWN_MARKET),
+                new NotRead(third, NotReadReason.CANDLES_UNAVAILABLE));
+        assertThatThrownBy(() -> comparisons.readAll(List.of())).isInstanceOf(IllegalArgumentException.class);
+    }
+
     @ParameterizedTest
     @EnumSource(value = TrendDirection.class, names = {"UP", "DOWN"})
     void findsAPullbackInATrend(TrendDirection trend) {

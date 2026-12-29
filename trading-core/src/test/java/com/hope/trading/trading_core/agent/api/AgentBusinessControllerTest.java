@@ -206,7 +206,7 @@ class AgentBusinessControllerTest {
 
     private AgentBusinessController controllerWithSynchronization() {
         return new AgentBusinessController(brokerAccounts, accounts, authorization, readOnlyStatus,
-                positions, broker, brokerMapper, null, null, null, synchronization, null);
+                positions, broker, brokerMapper, null, null, null, synchronization, null, null);
     }
 
     private UsernamePasswordAuthenticationToken authentication(UUID agentId, UUID ownerId) {

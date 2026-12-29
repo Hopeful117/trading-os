@@ -21,6 +21,8 @@ import com.hope.trading.trading_core.market_data.dto.MarketResponse;
 import com.hope.trading.trading_core.market_data.helper.MarketProvider;
 import com.hope.trading.trading_core.model.Account;
 import com.hope.trading.trading_core.model.User;
+import com.hope.trading.trading_core.positionfollowup.OpenMarketsClient;
+import com.hope.trading.trading_core.positionfollowup.PositionFollowUpService;
 import com.hope.trading.trading_core.repository.AccountRepository;
 import com.hope.trading.trading_core.security.AgentPrincipal;
 import com.hope.trading.trading_core.service.TradingCalculatorService;
@@ -34,6 +36,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -55,10 +58,12 @@ class AgentIdeaOverlapTest {
     private final BrokerAccountSnapshotV2Client broker = mock(BrokerAccountSnapshotV2Client.class);
     private final MarketDataClient marketData = mock(MarketDataClient.class);
     private final MarketLinksClient marketLinks = mock(MarketLinksClient.class);
+    private final OpenMarketsClient openMarkets = mock(OpenMarketsClient.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new AgentBusinessController(brokerAccounts, accounts,
                     authorization, null, new PositionQueryService(marketData, new MarketDataDashboardMapper(),
                     new PositionValuationService(mock(TradingCalculatorService.class))), broker, new BrokerDashboardMapper(), null, null, null, null,
-                    new IdeaOverlapService(marketData, marketLinks)))
+                    new IdeaOverlapService(marketData, marketLinks), new PositionFollowUpService(openMarkets,
+                    Clock.systemUTC())))
             .setControllerAdvice(new AgentBusinessExceptionHandler()).build();
 
     private final UUID owner = UUID.randomUUID();
@@ -129,11 +134,13 @@ class AgentIdeaOverlapTest {
     void refusesAnAgentWithoutThePermissionAndTheAccountOfAnotherOwner() throws Exception {
         grant(false);
         overlap(pound).andExpect(status().isForbidden());
+        followUp().andExpect(status().isForbidden());
 
         grant(true);
         when(brokerAccounts.findByIdAndOwnerId(brokerAccountId, owner)).thenReturn(Optional.empty());
         overlap(pound).andExpect(status().isForbidden());
-        verifyNoInteractions(broker, marketData, marketLinks);
+        followUp().andExpect(status().isForbidden());
+        verifyNoInteractions(broker, marketData, marketLinks, openMarkets);
     }
 
     @Test
@@ -155,6 +162,29 @@ class AgentIdeaOverlapTest {
 
         overlap(pound).andExpect(status().isOk()).andExpect(jsonPath("$.positions").isEmpty());
         verifyNoInteractions(broker);
+    }
+
+    @Test
+    void followsAPositionWithTheTargetAndTheOpeningTimeOfTheBroker() throws Exception {
+        Instant openedAt = Instant.parse("2026-12-29T08:00:00Z");
+        snapshot(NOW, List.of(new BrokerPositionSnapshotV2Dto("EUR/USD", new BigDecimal("1000"), new BigDecimal("1.17"),
+                NOW, "900", null, new BigDecimal("1.16"), new BigDecimal("1.20"), openedAt)), List.of());
+        when(openMarkets.readings(List.of(euro))).thenReturn(new OpenMarketsClient.Readings(List.of(), List.of(
+                new OpenMarketsClient.NotRead(euro, "CANDLES_UNAVAILABLE"))));
+
+        followUp().andExpect(status().isOk())
+                .andExpect(jsonPath("$.positions[0].reason").value("CANDLES_UNAVAILABLE"))
+                .andExpect(jsonPath("$.positions[0].target.price").value(1.20))
+                .andExpect(jsonPath("$.positions[0].openedAt").value(openedAt.toString()))
+                .andExpect(jsonPath("$.announcements.problem").value("ECONOMIC_CALENDAR_UNAVAILABLE"));
+
+        snapshot(NOW, List.of(), List.of("SYMBOL_MAPPING_UNAVAILABLE:42"));
+        followUp().andExpect(status().isServiceUnavailable());
+    }
+
+    private ResultActions followUp() throws Exception {
+        return mvc.perform(get("/api/v1/agent/broker-accounts/{id}/position-follow-up", brokerAccountId)
+                .principal(agent()));
     }
 
     private ResultActions overlap(UUID marketId) throws Exception {

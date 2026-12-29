@@ -142,7 +142,16 @@ class MiSecurityIntegrationTest {
 
     @Test
     void onlyTradingCoreCanReadInternalMarketLinks() throws Exception {
-        String path = "/internal/v1/market-links/" + UUID.randomUUID();
+        onlyTradingCoreCanRead("/internal/v1/market-links/" + UUID.randomUUID());
+    }
+
+    @Test
+    void onlyTradingCoreCanReadTheMarketsOfOpenPositions() throws Exception {
+        onlyTradingCoreCanRead("/internal/v1/market-readings");
+        onlyTradingCoreCanRead("/internal/v1/economic-calendar");
+    }
+
+    private void onlyTradingCoreCanRead(String path) throws Exception {
         mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, bearer(UUID.randomUUID())))
                 .andExpect(status().isUnauthorized());
         mvc.perform(get(path).header("X-Service-Authorization",

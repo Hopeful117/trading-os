@@ -789,6 +789,10 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
                 }
                 stopLoss = null;
             }
+            // Zero means that the position has no target.
+            BigDecimal takeProfit = position.path("takeProfit").isNumber()
+                    && position.path("takeProfit").decimalValue().signum() > 0
+                    ? position.path("takeProfit").decimalValue() : null;
             int positionMoneyDigits = position.path("moneyDigits").asInt(moneyDigits);
             positions.add(new CTraderReadOnlyObservation.Position(instrument, quantity,
                     entryPrice, observedAt, position.path("positionId").asText(), positionMargin, stopLoss,
@@ -796,7 +800,8 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
                     providerField(position, "moneyDigits", JsonNode::asInt),
                     providerMoneyField(position, "swap", positionMoneyDigits),
                     providerMoneyField(position, "commission", positionMoneyDigits),
-                    providerMoneyField(position, "mirroringCommission", positionMoneyDigits)));
+                    providerMoneyField(position, "mirroringCommission", positionMoneyDigits),
+                    takeProfit, instant(tradeData.path("openTimestamp"), null)));
         }
 
         List<CTraderReadOnlyObservation.Order> orders = new java.util.ArrayList<>();
