@@ -1,3 +1,5 @@
+import { providerText } from '../utils/reading-text';
+
 export type MarketProductType = 'SPOT' | 'LINEAR_PERPETUAL' | 'CFD';
 
 export interface MarketResponse {
@@ -31,6 +33,14 @@ export interface MarketResponse {
     quantityPrecision: number;
     pricePrecision: number;
   };
+}
+
+/** Two markets can have the same symbol and the same provider: the product separates them. */
+export function marketOriginText(market: MarketResponse): string {
+  const provider = providerText(market.provider);
+  return market.productType
+    ? `${provider}, ${marketProductTypeLabel(market.productType)}`
+    : provider;
 }
 
 export function marketProductTypeLabel(productType: MarketProductType | null | undefined): string {

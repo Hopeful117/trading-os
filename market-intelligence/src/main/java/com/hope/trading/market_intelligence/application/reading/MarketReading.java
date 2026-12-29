@@ -66,6 +66,7 @@ public record MarketReading(
 
     public record Atr(int period, BigDecimal value, BigDecimal ratioToUsual, boolean abnormal) { }
 
+    /** Reclaimed when a later finished candle closed back on the other side of the level, or on it. */
     public record StructureBreak(BreakStatus status, BigDecimal level, Instant at, boolean reclaimed) { }
 
     /** Distances are positive when the level is above the reference price. */

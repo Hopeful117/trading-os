@@ -13,6 +13,8 @@ import com.hope.trading.market_intelligence.domain.tradeplan.EntryType;
 import com.hope.trading.market_intelligence.domain.tradeplan.TradeDirection;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -287,6 +289,35 @@ class MarketReadingServiceTest {
         verify(marketData, times(40)).findOhlc(any(), any(), anyInt());
         String json = new ObjectMapper().registerModule(new JavaTimeModule()).writeValueAsString(comparison);
         assertThat(json.length()).isLessThan(18_000);
+    }
+
+    /** The first real trial showed a break of six days before, with a price far on the other side (PR 365). */
+    @ParameterizedTest
+    @CsvSource({"CONFIRMED_BULLISH_BREAK,1.1001,1.0999", "CONFIRMED_BEARISH_BREAK,1.0999,1.1001"})
+    void aBreakIsTakenBackByAnyLaterCloseOnTheOtherSide(BreakStatus status, String beyond, String back) {
+        assertThat(takenBack(status, back, beyond, beyond, beyond, beyond)).as("before the break").isFalse();
+        assertThat(takenBack(status, back, beyond, beyond, beyond, beyond, back)).as("long after").isTrue();
+        assertThat(takenBack(status, back, beyond, beyond, beyond, beyond, back, beyond)).isTrue();
+        assertThat(takenBack(status, back, beyond, "1.1000")).as("on the level").isTrue();
+    }
+
+    @Test
+    void anUnconfirmedBreakIsNotTakenBack() {
+        assertThat(takenBack(BreakStatus.UNCONFIRMED_BULLISH_BREAK, "1.0999", "1.0999", "1.0999")).isFalse();
+        assertThat(MarketReadingService.structureBreak(StructuralBreak.none(), List.of())).isNull();
+    }
+
+    /** The second close is the one of the break. */
+    private static boolean takenBack(BreakStatus status, String... closes) {
+        List<TrendContextCandle> candles = new ArrayList<>();
+        for (String close : closes) {
+            Instant open = NOW.plus(Duration.ofHours(4L * candles.size()));
+            BigDecimal price = new BigDecimal(close);
+            candles.add(new TrendContextCandle("CTRADER", "XAU/USD", "FOUR_HOURS", open, open.plus(Duration.ofHours(4)),
+                    price, price, price, price, null, true, false, "candle" + candles.size(), open, open));
+        }
+        return MarketReadingService.structureBreak(new StructuralBreak(status, new BigDecimal("1.1000"),
+                candles.get(1), null, 2, null, null), candles).reclaimed();
     }
 
     @Test

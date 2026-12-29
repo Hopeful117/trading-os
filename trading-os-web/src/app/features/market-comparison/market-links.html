@@ -69,7 +69,7 @@
   }
   @for (market of links().notRead; track market.marketId) {
     <p class="facts-warning">
-      {{ market.symbol ?? names().get(market.marketId) ?? 'Marché inconnu' }} : liens non calculés,
+      {{ names().get(market.marketId) ?? market.symbol ?? 'Marché inconnu' }} : liens non calculés,
       {{ notReadText(market.reason) }}
     </p>
   }

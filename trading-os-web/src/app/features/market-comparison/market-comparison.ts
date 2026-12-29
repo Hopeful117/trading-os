@@ -14,11 +14,10 @@ import {
 } from 'rxjs';
 
 import { MarketComparison, MarketLinks } from '../../core/models/market-comparison.model';
-import { MarketResponse } from '../../core/models/market-response';
+import { marketOriginText, MarketResponse } from '../../core/models/market-response';
 import { MarketReadingService } from '../../core/services/market-reading.service';
 import { MarketService } from '../../core/services/market.service';
 import { readAgain, readOnce, ReadingState } from '../../core/utils/reading-state';
-import { providerText } from '../../core/utils/reading-text';
 import { MarketLinksPanel } from './market-links';
 import { MarketSituations } from './market-situations';
 
@@ -83,7 +82,7 @@ export class MarketComparisonPage {
         names: new Map(
           readable.map((market) => [
             market.marketId,
-            `${market.symbol} (${providerText(market.provider)})`,
+            `${market.symbol} (${marketOriginText(market)})`,
           ]),
         ),
       };
@@ -92,7 +91,7 @@ export class MarketComparisonPage {
   );
 
   readonly maximum = MAX_MARKETS;
-  readonly providerText = providerText;
+  readonly marketOriginText = marketOriginText;
 
   search(text: string): void {
     this.search$.next(text);
