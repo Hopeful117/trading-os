@@ -23,6 +23,8 @@ import com.hope.trading.trading_core.brokeraccount.domain.ExecutionMode;
 import com.hope.trading.trading_core.dto.UserDto;
 import com.hope.trading.trading_core.exception.EntityNotFoundException;
 import com.hope.trading.trading_core.model.Account;
+import com.hope.trading.trading_core.positionfollowup.PositionFollowUp;
+import com.hope.trading.trading_core.positionfollowup.PositionFollowUpService;
 import com.hope.trading.trading_core.service.AccountService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -57,6 +59,7 @@ public class PositionController {
     private final PositionIntelligenceQueryService positionIntelligenceQueryService;
     private final BrokerAccountRepository brokerAccountRepository;
     private final BrokerAccountSnapshotV2Client brokerAccountSnapshots;
+    private final PositionFollowUpService positionFollowUpService;
     @Value("${trading.automatic-synchronization.interval:PT30M}")
     private Duration synchronizationInterval = Duration.ofMinutes(30);
 
@@ -70,8 +73,29 @@ public class PositionController {
 
         BrokerAccount linkedBrokerAccount = requireLinkedBrokerAccount(account);
 
+        return ResponseEntity.ok(openPositions(account, linkedBrokerAccount).positions());
+    }
+
+    /** Compares one position with its market, like the read of Story 0283 for agents (Story 0284). */
+    @GetMapping("/{accountId}/positions/{positionId}/follow-up")
+    public ResponseEntity<PositionFollowUp> findPositionFollowUp(
+            @PathVariable UUID accountId,
+            @PathVariable String positionId,
+            Authentication authentication
+    ) {
+        UserDto user = (UserDto) authentication.getPrincipal();
+        Account account = accountService.getAccountById(accountId, user.getUsername());
+        OpenPositions open = openPositions(account, requireLinkedBrokerAccount(account));
+        return ResponseEntity.ok(positionFollowUpService.follow(
+                List.of(requirePosition(open.positions(), positionId)), open.observedAt()));
+    }
+
+    private record OpenPositions(List<OpenPositionDashboardView> positions, Instant observedAt) { }
+
+    private OpenPositions openPositions(Account account, BrokerAccount linkedBrokerAccount) {
+        Instant now = Instant.now();
         if (linkedBrokerAccount.executionMode() == ExecutionMode.PAPER) {
-            return ResponseEntity.ok(positionQueryService.findPaperPositions(account, Instant.now()));
+            return new OpenPositions(positionQueryService.findPaperPositions(account, now), now);
         }
         if (linkedBrokerAccount.executionMode() != ExecutionMode.LIVE) {
             throw new IllegalStateException("Execution mode is unavailable");
@@ -79,25 +103,29 @@ public class PositionController {
 
         if (isCTrader(linkedBrokerAccount)) {
             BrokerAccountSnapshotV2Dto snapshot = latestCTraderSnapshot(linkedBrokerAccount);
-            return ResponseEntity.ok(cTraderPositions(account, snapshot));
+            return new OpenPositions(cTraderPositions(account, snapshot), snapshot.observedAt());
         }
 
         BrokerAccountFact broker;
         try {
             broker = brokerMapper.toFact(brokerApiClient.getAccount());
         } catch (RuntimeException exception) {
-            log.warn("Position query broker data unavailable accountId={}", accountId);
+            log.warn("Position query broker data unavailable accountId={}", account.getAccountId());
             throw new PositionDataUnavailableException(POSITIONS_UNAVAILABLE, exception);
         }
 
         BigDecimal balance = broker.balances()
                 .getOrDefault(account.getBaseCurrency(), BigDecimal.ZERO);
+        return new OpenPositions(positionQueryService.findPositions(
+                account.getAccountId(), broker.positions(), balance, now), now);
+    }
 
-        List<OpenPositionDashboardView> positions = positionQueryService.findPositions(
-                accountId, broker.positions(), balance, Instant.now()
-        );
-
-        return ResponseEntity.ok(positions);
+    private static OpenPositionDashboardView requirePosition(List<OpenPositionDashboardView> positions,
+                                                             String positionId) {
+        return positions.stream()
+                .filter(candidate -> candidate.positionId().equals(positionId))
+                .findFirst()
+                .orElseThrow(() -> new EntityNotFoundException("Open position not found"));
     }
 
     @GetMapping("/{accountId}/positions/{positionId}/intelligence")
@@ -139,10 +167,7 @@ public class PositionController {
             throw new IllegalStateException("Execution mode is unavailable");
         }
 
-        OpenPositionDashboardView position = positions.stream()
-                .filter(candidate -> candidate.positionId().equals(positionId))
-                .findFirst()
-                .orElseThrow(() -> new EntityNotFoundException("Open position not found"));
+        OpenPositionDashboardView position = requirePosition(positions, positionId);
         return ResponseEntity.ok(positionIntelligenceQueryService.query(user.getUserId(), account, position,
                 balance, equity));
     }

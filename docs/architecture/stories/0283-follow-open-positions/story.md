@@ -1,6 +1,6 @@
 # Story 0283: Follow the Open Positions in Claude
 
-**Status:** Approved on 2026-12-29, developed, waiting for the review and the real trial
+**Status:** Approved and merged on 2026-12-29 (PR 362), waiting for the installation and the real trial
 **Primary modules:** `trading-core`, `market-intelligence`, `broker-service`, `mcp-adapter`
 **Baseline:** `main` at `7d883b62`, the merge of PR 360 (Story 0282)
 

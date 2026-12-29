@@ -23,6 +23,7 @@ import { MarketStreamRequest } from '../../../core/models/market-stream-request'
 import { MarketStreamType } from '../../../core/models/market-stream-type';
 import { MarketChartComponent } from '../market-chart-component/market-chart-component';
 import { OhlcInterval } from '../../../core/models/ohlc-interval';
+import { MarketReadingPanel } from '../market-reading/market-reading';
 import { OrderBookComponent } from '../order-book-component/order-book-component';
 import { RecentTradesComponent } from '../recent-trades-component/recent-trades-component';
 import { marketProductTypeLabel } from '../../../core/models/market-response';
@@ -40,6 +41,7 @@ import { errorMessage } from '../../../core/utils/service-refusal';
     RouterLink,
     DatePipe,
     MarketChartComponent,
+    MarketReadingPanel,
     OrderBookComponent,
     RecentTradesComponent,
   ],
