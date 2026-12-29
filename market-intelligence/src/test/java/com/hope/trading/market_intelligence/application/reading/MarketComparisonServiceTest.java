@@ -252,6 +252,37 @@ class MarketComparisonServiceTest {
         verifyNoInteractions(readings);
     }
 
+    @Test
+    void readsOneMarketForTheWatchWithTheSameSituations() {
+        reads(first, frame(BIAS).trend(TrendDirection.UP), frame(SETUP).trend(TrendDirection.UP).levels("0.0005"));
+
+        MarketComparisonService.WatchedMarket watched = comparisons.readForWatch(first);
+
+        assertThat(watched.market()).isEqualTo(comparisons.compare(List.of(first)).withSituation().getFirst());
+        assertThat(watched.unusableIntervals()).isEmpty();
+        assertThat(watched.neededIntervals(SituationType.NEAR_LEVEL, List.of(BIAS))).containsExactlyInAnyOrder(BIAS, SETUP);
+        assertThat(watched.neededIntervals(SituationType.NEAR_DAY_OR_WEEK_LEVEL, List.of("ONE_WEEK")))
+                .containsExactlyInAnyOrder("ONE_DAY", SETUP);
+        assertThat(watched.neededIntervals(SituationType.STRUCTURE_BREAK, List.of(BIAS))).containsExactly(BIAS);
+    }
+
+    @Test
+    void namesTheTimeframesThatTheWatchCannotUse() {
+        dayAndWeek = DayAndWeek.without(TimeframeStatus.MISSING);
+        reads(first, frame(BIAS).status(TimeframeStatus.STALE), frame(SETUP));
+        assertThat(comparisons.readForWatch(first)).satisfies(watched -> {
+            assertThat(watched.unusableIntervals()).containsExactlyInAnyOrder(BIAS, "ONE_DAY");
+            assertThat(watched.trendTimeframesUnusable()).isFalse();
+        });
+
+        reads(first, frame(BIAS).status(TimeframeStatus.STALE), frame(SETUP).atr(null));
+        assertThat(comparisons.readForWatch(first).trendTimeframesUnusable()).isTrue();
+
+        when(readings.readAllLevels(eq(first), any())).thenThrow(
+                new MarketReadingException("MARKET_NOT_FOUND", "Unknown", 404));
+        assertThat(comparisons.readForWatch(first).failure()).isEqualTo(NotReadReason.UNKNOWN_MARKET);
+    }
+
     private MarketComparisonService service(Duration limit) {
         return new MarketComparisonService(readings, MarketReadingServiceTest.profile(),
                 Clock.fixed(NOW, ZoneOffset.UTC), limit);

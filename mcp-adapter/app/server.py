@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from mcp.server import MCPServer
-from pydantic import Field
+from pydantic import AwareDatetime, Field
 
 from app.client import GatewayClientError, client_from_environment, web_url
 from app.plan_decision import decide_trade_plan
@@ -118,6 +118,25 @@ def compare_markets(
     return _safe_get("/api/v1/intelligence/market-comparison",
                      {"marketIds": [str(market_id) for market_id in market_ids]},
                      timeout_seconds=MARKET_COMPARISON_TIMEOUT)
+
+
+@mcp.tool()
+def read_market_watch(
+    since: Annotated[AwareDatetime | None, Field(description="Start of the period, with its time zone. The last 24 "
+                                                             "hours by default, 30 days at most.")] = None,
+) -> str:
+    """Read what appeared on the watched markets while the trader was away. Trading OS makes the comparison of
+    compare_markets at regular times and keeps the new situations. This tool starts no reading and changes nothing.
+
+    When on is false, no market is watched: the trader chooses them in the setting MARKET_WATCH_MARKETS. Otherwise tell
+    the newSituations, then the notWatched periods of each market: in these periods a situation may have come and gone
+    unseen, so never say that nothing happened. OLD_OR_MISSING_DATA is normal when the market is closed. Without a
+    reason, Trading OS was not running. A situation with endedAt is over. alreadyPresent was there before the period.
+    Nobody measured whether these situations come before a gain: never present them as a signal, a ranking or a
+    probability. Prices may have moved since: use read_market before any idea. Give times in the trader's time zone.
+    For the next question without repetition, use until as since."""
+    params = {"since": since.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")} if since else None
+    return _safe_get("/api/v1/intelligence/market-watch", params)
 
 
 @mcp.tool()

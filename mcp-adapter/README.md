@@ -14,6 +14,7 @@ Direct application tools:
 - `get_active_scan`
 - `start_market_scan`
 - `compare_markets`
+- `read_market_watch`
 - `read_market`
 - `check_trade_idea`
 - `get_market_thesis`
@@ -61,6 +62,11 @@ It needs no scan, account or grant, and it stores nothing.
 The highs and lows of the previous day and week count as levels too (Story 0277). They come
 from the daily candles of the provider, and `read_market` and `check_trade_idea` use them
 as well, with the usual daily range.
+
+`read_market_watch` says which of these situations appeared since a chosen time, 24 hours by
+default (Story 0280, ADR-110). Market Intelligence makes the comparison every 15 minutes for the
+markets of `MARKET_WATCH_MARKETS`, for example `EUR/USD,XAU/USD`. It is off by default. The answer
+also names the periods without a reading. The tool cannot start, stop or change the watch.
 
 `read_economic_calendar` lists the announcements of the last 24 hours and of the next one to
 seven days for one to ten markets (Story 0278). The American ones come from XOOMAR, those of the
