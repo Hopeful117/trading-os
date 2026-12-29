@@ -68,12 +68,13 @@ def prepare_trade_plan(
         "marketId": str(market_id),
         "direction": direction,
         "entryType": entry_type,
-        "entryPrice": None if entry_price is None else _number(entry_price),
-        "quantity": None if quantity is None else _number(quantity),
-        "riskAmount": None if risk_amount is None else _number(risk_amount),
-        "stopLoss": _number(stop_loss),
+        "entryPrice": None if entry_price is None else plain_number(entry_price),
+        "quantity": None if quantity is None else plain_number(quantity),
+        "riskAmount": None if risk_amount is None else plain_number(risk_amount),
+        "stopLoss": plain_number(stop_loss),
         "stopRationale": stop_rationale,
-        "takeProfits": [{"price": _number(target.price), "allocationPercent": _number(target.allocation_percent)}
+        "takeProfits": [{"price": plain_number(target.price),
+                         "allocationPercent": plain_number(target.allocation_percent)}
                         for target in take_profits],
         "thesis": thesis,
         "confirmationConditions": confirmation_conditions,
@@ -90,5 +91,5 @@ def prepare_trade_plan(
                                           f"/versions/{plan['tradePlanVersion']}"})
 
 
-def _number(value: Decimal) -> str:
+def plain_number(value: Decimal) -> str:
     return format(value, "f")

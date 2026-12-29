@@ -10,7 +10,7 @@ from pydantic import Field
 
 from app.client import GatewayClientError, client_from_environment, web_url
 from app.plan_decision import decide_trade_plan
-from app.plan_preparation import prepare_trade_plan
+from app.plan_preparation import Price, plain_number, prepare_trade_plan
 
 
 mcp = MCPServer("trading-os-research")
@@ -109,6 +109,32 @@ def read_market(
     trade is good. Check each timeframe's status and the source and age of the reference price, and tell the trader
     what is old or missing. A level's distance is positive above the reference price."""
     return _safe_get(f"/api/v1/intelligence/market-readings/{market_id}", timeout_seconds=MARKET_READING_TIMEOUT)
+
+
+@mcp.tool()
+def check_trade_idea(
+    market_id: Annotated[UUID, Field(description="Trading OS market UUID, from list_markets.")],
+    direction: Annotated[Literal["LONG", "SHORT"], Field(description="Direction of the idea.")],
+    entry_type: Annotated[Literal["MARKET", "LIMIT"], Field(description="Order type.")],
+    stop_loss: Annotated[Price, Field(description="Stop-loss price.")],
+    targets: Annotated[list[Price], Field(min_length=1, max_length=5, description="Target prices.")],
+    entry_price: Annotated[Price | None, Field(description="Required for LIMIT, forbidden for MARKET.")] = None,
+) -> str:
+    """Compare a stop loss and targets with the market before prepare_trade_plan. It creates and stores nothing.
+
+    It returns the distances in price and in ATR, the price levels before the stop and before each target, the
+    reward against the risk, the spread and the trend. Present them as facts calculated from past prices: they give
+    no verdict and no probability, so never say that a trade is good because of them. Tell the trader the source and
+    the age of the current price, what is old or missing, and that commissions and overnight fees are not included.
+    No level in the way means none in the few candles of that timeframe; older levels are not known. The Trade Plan
+    shows the ratio of its first target only."""
+    params: dict[str, object] = {"direction": direction, "entryType": entry_type,
+                                 "stopLoss": plain_number(stop_loss),
+                                 "targets": [plain_number(target) for target in targets]}
+    if entry_price is not None:
+        params["entryPrice"] = plain_number(entry_price)
+    return _safe_get(f"/api/v1/intelligence/market-readings/{market_id}/trade-idea", params,
+                     timeout_seconds=MARKET_READING_TIMEOUT)
 
 
 @mcp.tool()

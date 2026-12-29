@@ -4,10 +4,13 @@ import com.hope.trading.market_intelligence.adapter.ai.DisabledAiTradePlanningAd
 import com.hope.trading.market_intelligence.domain.opportunity.OpportunityStatus;
 import com.hope.trading.market_intelligence.domain.opportunity.OpportunityVersion;
 import com.hope.trading.market_intelligence.domain.tradeplan.*;
+import com.hope.trading.market_intelligence.application.reading.*;
 import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.assertj.core.api.Assertions.*;
 
 class TradePlanningEngineTest {
@@ -99,6 +102,35 @@ class TradePlanningEngineTest {
                     .extracting(TradePlan::origin, TradePlan::authorId)
                     .containsExactly(TradePlanOrigin.MANUAL, plan.authorId());
         });
+    }
+
+    @Test
+    void aCheckedIdeaGivesTheRatioOfItsManualPlan() {
+        var environment = TradePlanTestFixtures.environment();
+        BigDecimal entry = new BigDecimal("1.10013");
+        BigDecimal stop = new BigDecimal("1.09791");
+        BigDecimal target = new BigDecimal("1.10510");
+        ManualTradePlanningRequest request = new ManualTradePlanningRequest(
+                environment.context().id(), environment.context().version(), environment.owner(),
+                environment.context().tradingAccountId(), "EUR/USD", TradeDirection.LONG,
+                new EntryStrategy(EntryType.LIMIT, entry, Set.of()), new StopLoss(stop, "Below the last low"),
+                List.of(new TakeProfit(target, BigDecimal.valueOf(100))),
+                new PositionSizing(BigDecimal.ONE, entry, BigDecimal.ONE, "EUR"),
+                entry, TradePlanTestFixtures.NOW.plusSeconds(3600), "MANUAL_VALIDITY",
+                "Discussed idea", Set.of("Price confirms"), Set.of("Stop is reached"), Set.of(), "CTRADER", "CFD");
+        UUID market = UUID.randomUUID();
+        MarketReadingService readings = mock(MarketReadingService.class);
+        when(readings.readAllLevels(market)).thenReturn(new MarketReading(market, "CTRADER", "EUR/USD",
+                TradePlanTestFixtures.NOW, new MarketReading.ReferencePrice(entry,
+                MarketReading.PriceSource.LAST_CLOSED_CANDLE, null, null, TradePlanTestFixtures.NOW, 0),
+                null, List.of(), List.of()));
+
+        BigDecimal checked = new TradeIdeaService(readings).check(new TradeIdea(market, TradeDirection.LONG,
+                EntryType.LIMIT, entry, stop, List.of(target))).targets().getFirst().riskReward();
+
+        assertThat(environment.service().createManual(request))
+                .isInstanceOfSatisfying(TradePlanningResult.Success.class, success ->
+                        assertThat(success.plan().execution().riskReward().ratio()).isEqualTo(checked));
     }
 
     @Test

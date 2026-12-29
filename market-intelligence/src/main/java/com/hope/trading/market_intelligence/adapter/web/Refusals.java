@@ -141,6 +141,11 @@ public final class Refusals {
         // Markets
         add("MARKET_READING_UNAVAILABLE", RETRY_LATER,
                 "Les prix passés de ce marché ne peuvent pas être lus pour le moment. Aucune lecture n’a été faite.");
+        add("ENTRY_PRICE_REQUIRED", CORRECT_REQUEST, "Une entrée à cours limité demande un prix d’entrée.");
+        add("MARKET_ENTRY_PRICE_FORBIDDEN", CORRECT_REQUEST,
+                "Une entrée au marché ne doit pas avoir de prix d’entrée.");
+        add("STOP_LOSS_ON_WRONG_SIDE", CORRECT_REQUEST, "Le stop loss est du mauvais côté du prix d’entrée.");
+        add("TAKE_PROFIT_ON_WRONG_SIDE", CORRECT_REQUEST, "Un take profit est du mauvais côté du prix d’entrée.");
         add("MARKET_NOT_FOUND", CORRECT_REQUEST, "Ce marché est introuvable.");
         add("MARKET_IDENTITY_AMBIGUOUS", ACT_FIRST, "Plusieurs marchés correspondent à cet instrument.");
         add("MARKET_PRICE_UNAVAILABLE", RETRY_LATER, "Aucun prix fiable n’est disponible pour ce marché.");

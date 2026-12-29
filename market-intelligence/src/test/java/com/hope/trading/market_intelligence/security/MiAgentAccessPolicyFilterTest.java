@@ -78,10 +78,13 @@ class MiAgentAccessPolicyFilterTest {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(agent(), "token"));
         assertThat(statusOf("GET", "/api/v1/intelligence/market-readings/" + scopeId)).isEqualTo(200);
+        assertThat(statusOf("GET", "/api/v1/intelligence/market-readings/" + scopeId + "/trade-idea")).isEqualTo(200);
         for (String methodAndPath : new String[]{
                 "POST /api/v1/intelligence/market-readings/" + scopeId,
                 "GET /api/v1/intelligence/market-readings",
                 "GET /api/v1/intelligence/market-readings/" + scopeId + "/anything",
+                "POST /api/v1/intelligence/market-readings/" + scopeId + "/trade-idea",
+                "GET /api/v1/intelligence/market-readings/" + scopeId + "/trade-idea/anything",
                 "GET /api/v1/intelligence/trend-context/" + scopeId,
                 "GET /api/v1/intelligence/decision-context/" + scopeId,
                 "POST /api/v1/intelligence/analyses"}) {

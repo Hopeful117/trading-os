@@ -3,6 +3,10 @@ package com.hope.trading.market_intelligence.adapter.web;
 import com.hope.trading.market_intelligence.application.reading.MarketReading;
 import com.hope.trading.market_intelligence.application.reading.MarketReadingException;
 import com.hope.trading.market_intelligence.application.reading.MarketReadingService;
+import com.hope.trading.market_intelligence.application.reading.TradeIdea;
+import com.hope.trading.market_intelligence.application.reading.TradeIdeaService;
+import com.hope.trading.market_intelligence.domain.tradeplan.EntryType;
+import com.hope.trading.market_intelligence.domain.tradeplan.TradeDirection;
 import com.hope.trading.market_intelligence.domain.trendcontext.TrendTimeframeAlignment;
 import com.hope.trading.market_intelligence.security.MiAgentPrincipal;
 import com.hope.trading.market_intelligence.security.MiUserPrincipal;
@@ -11,6 +15,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -24,7 +29,8 @@ class MarketReadingControllerTest {
     private static final String PATH = "/api/v1/intelligence/market-readings/{marketId}";
     private final UUID marketId = UUID.randomUUID();
     private final MarketReadingService readings = mock(MarketReadingService.class);
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new MarketReadingController(readings))
+    private final TradeIdeaService ideas = mock(TradeIdeaService.class);
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new MarketReadingController(readings, ideas))
             .setControllerAdvice(new MarketIntelligenceExceptionHandler()).build();
 
     @Test
@@ -46,6 +52,25 @@ class MarketReadingControllerTest {
                     .andExpect(jsonPath("$.symbol").value("EUR/USD"))
                     .andExpect(jsonPath("$.alignment").value("CONFLICTING"));
         }
+    }
+
+    @Test
+    void readsThePricesOfAnIdeaAndExplainsARefusal() throws Exception {
+        TradeIdea idea = new TradeIdea(marketId, TradeDirection.LONG, EntryType.LIMIT, new BigDecimal("1.10"),
+                new BigDecimal("1.12"), List.of(new BigDecimal("1.13"), new BigDecimal("1.14")));
+        when(ideas.check(idea)).thenThrow(new MarketReadingException("STOP_LOSS_ON_WRONG_SIDE", "Wrong side", 422));
+        var request = get(PATH + "/trade-idea", marketId).param("direction", "LONG").param("entryType", "LIMIT")
+                .param("entryPrice", "1.10").param("stopLoss", "1.12").param("targets", "1.13", "1.14");
+
+        mvc.perform(request).andExpect(status().isUnauthorized());
+        verifyNoInteractions(ideas);
+        mvc.perform(request.principal(new UsernamePasswordAuthenticationToken(
+                        new MiAgentPrincipal(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1, "token"),
+                        null, List.of())))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("STOP_LOSS_ON_WRONG_SIDE"))
+                .andExpect(jsonPath("$.detail").value("Le stop loss est du mauvais côté du prix d’entrée."))
+                .andExpect(jsonPath("$.nextStep").value("CORRECT_REQUEST"));
     }
 
     @Test

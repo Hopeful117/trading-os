@@ -1,6 +1,6 @@
 # Story 0274: Read a Market in Claude Before Preparing a Plan
 
-**Status:** Approved on 2026-12-29, developed, waiting for the review and the real trial
+**Status:** Approved and merged on 2026-12-29 (PR 352), waiting for the installation and the real trial
 **Primary modules:** `market-intelligence`, `mcp-adapter`
 **Baseline:** `main` at `f0db7d50`
 
