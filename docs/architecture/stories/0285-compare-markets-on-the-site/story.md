@@ -1,6 +1,6 @@
 # Story 0285: Compare the Markets on the Site
 
-**Status:** Approved on 2026-12-29, developed, waiting for the review of the pull request and the real trial
+**Status:** Approved and merged on 2026-12-29 (PR 364), waiting for the installation and the real trial
 **Primary module:** `trading-os-web`
 **Baseline:** `main` at `e35ef5af`, the merge of PR 363 (Story 0284)
 

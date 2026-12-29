@@ -6,8 +6,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -23,7 +25,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class AgentPlanPreparationControllerTest {
     private final AgentPlanPreparationService service = mock(AgentPlanPreparationService.class);
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new AgentPlanPreparationController(service))
+    private final PlanSizesService sizes = mock(PlanSizesService.class);
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new AgentPlanPreparationController(service, sizes))
             .setControllerAdvice(new AgentOperationExceptionHandler(), new AgentPlanPreparationRequestHandler()).build();
     private final AgentPrincipal agent =
             new AgentPrincipal(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1, "token");
@@ -46,6 +49,40 @@ class AgentPlanPreparationControllerTest {
                 .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.endsWith(": stopRationale.")));
         send(body("\"abc\"", "\"x\"")).andExpect(status().isBadRequest());
         verifyNoInteractions(service);
+    }
+
+    @Test
+    void readsTheStopsAndTheTargetsOfAComparison() throws Exception {
+        UUID account = UUID.randomUUID();
+        UUID market = UUID.randomUUID();
+        mvc.perform(comparison(account, market).param("stopLosses", "1.0725", "1.0755").param("targets", "1.0625")
+                .param("riskAmount", "200")).andExpect(status().isOk());
+
+        verify(sizes).compare(eq(agent), eq(account), eq(new PlanSizes.Query(market,
+                AgentPlanPreparationDtos.Direction.SHORT, AgentPlanPreparationDtos.EntryType.MARKET, null,
+                List.of(new BigDecimal("1.0725"), new BigDecimal("1.0755")), List.of(new BigDecimal("1.0625")),
+                new BigDecimal("200"))), any());
+    }
+
+    @Test
+    void refusesAComparisonWithoutAStopOrWithAWrongValue() throws Exception {
+        UUID id = UUID.randomUUID();
+        mvc.perform(comparison(id, id)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PLAN_REQUEST"))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.endsWith(": stopLosses.")));
+        mvc.perform(comparison(id, id).param("stopLosses", "-1")).andExpect(status().isBadRequest());
+        mvc.perform(comparison(id, id).param("stopLosses", "abc")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PLAN_REQUEST"));
+        mvc.perform(comparison(id, id).param("stopLosses", "1", "2", "3", "4", "5", "6"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(comparison(id, id).param("stopLosses", "1").principal(
+                new UsernamePasswordAuthenticationToken("user", null, List.of()))).andExpect(status().isForbidden());
+        verifyNoInteractions(sizes);
+    }
+
+    private MockHttpServletRequestBuilder comparison(UUID account, UUID market) {
+        return get("/api/v1/agent/broker-accounts/" + account + "/plan-sizes").principal(authentication)
+                .param("marketId", market.toString()).param("direction", "SHORT").param("entryType", "MARKET");
     }
 
     @Test
