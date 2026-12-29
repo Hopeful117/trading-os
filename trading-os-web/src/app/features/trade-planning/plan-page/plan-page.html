@@ -505,6 +505,10 @@
                 <span class="value">{{ view.decision.evaluatedAt | date: 'MMM d, HH:mm:ss' }}</span>
               </div>
             </div>
+            <p data-testid="risk-checked-again">
+              Trading OS contrôle à nouveau le risque avec les données actuelles juste avant
+              d’envoyer l’ordre.
+            </p>
           </section>
 
           @if (view.decision.reasons.length > 0) {

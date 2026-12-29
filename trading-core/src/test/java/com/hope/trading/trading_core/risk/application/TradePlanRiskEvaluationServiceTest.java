@@ -562,6 +562,23 @@ class TradePlanRiskEvaluationServiceTest {
     }
 
     @Test
+    void anApprovedPlanVersionKeepsItsApprovalWhenItIsEvaluatedAgain() {
+        Response approval = new Response(UUID.randomUUID(), planId, 3, accountId, "COMPLETED",
+                "APPROVED", true, List.of(), List.of(), Map.of(), now,
+                new RiskEvaluationModels.Trace(UUID.randomUUID(), "v", Map.of(), Map.of(), Map.of()));
+        when(persistence.linkedApproval(actorId, planId, 3)).thenReturn(Optional.of(
+                new RiskPersistence.StoredEvaluation(approval.evaluationId(), planId, 3, accountId,
+                        "COMPLETED", "APPROVED", approval)));
+
+        assertThat(service.evaluate(command("another-key", 3))).isSameAs(approval);
+        assertThat(service.latest(actorId, planId, 3)).containsSame(approval);
+
+        verify(acknowledgmentDelivery).deliver(approval.evaluationId());
+        verify(persistence, never()).acknowledgment(any(), any(), anyLong(), any(), any(), any());
+        verify(plans, never()).load(any(), anyLong());
+    }
+
+    @Test
     void failedOfficialPersistenceNeverAttemptsRemoteAcknowledgment() {
         availableContext(List.of());
         doThrow(new IllegalStateException("database commit failed")).when(persistence)

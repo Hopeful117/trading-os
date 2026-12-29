@@ -41,9 +41,13 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         if (sessionEnded) {
           tokenService.removeToken();
         }
+        // Several requests can fail together: the first one keeps the page to come back to.
+        const returnUrl = sessionEnded && !router.url.startsWith('/error') ? router.url : null;
+        if (sessionEnded && !returnUrl) return throwError(() => error);
         router.navigate(['/error'], {
           queryParams: {
             status: error.status,
+            ...(returnUrl ? { returnUrl } : {}),
           },
         });
       }

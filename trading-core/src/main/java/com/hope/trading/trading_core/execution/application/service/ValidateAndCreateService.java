@@ -14,6 +14,7 @@ import com.hope.trading.trading_core.execution.domain.service.ExecutionLifecycle
 import com.hope.trading.trading_core.execution.domain.exception.ExecutionValidationException;
 import com.hope.trading.trading_core.execution.domain.repository.ExecutionIntentRepositoryPort;
 import com.hope.trading.trading_core.execution.domain.valueobject.IdempotencyKey;
+import com.hope.trading.trading_core.risk.application.RiskEvaluationException;
 import com.hope.trading.trading_core.risk.application.port.TradePlanRiskPort;
 import com.hope.trading.trading_core.risk.infrastructure.persistence.RiskPersistence;
 import java.math.BigDecimal;
@@ -169,8 +170,7 @@ public class ValidateAndCreateService {
                 .orElseThrow(() -> new ExecutionValidationException("BROKER_ACCOUNT_FORBIDDEN",
                         "Broker Account does not belong to the authenticated user", 403));
 
-        TradePlanRiskPort.Snapshot readyPlan = tradePlans.prepareForExecution(
-                command.tradePlanId(), command.tradePlanVersion(), command.evaluationId());
+        TradePlanRiskPort.Snapshot readyPlan = prepareForExecution(command);
 
         if (challengeCompatibility != null) {
             try {
@@ -208,6 +208,19 @@ public class ValidateAndCreateService {
         events.publish(intent.pullEvents());
 
         return intent;
+    }
+
+    private TradePlanRiskPort.Snapshot prepareForExecution(ValidateAndCreateCommand command) {
+        try {
+            return tradePlans.prepareForExecution(
+                    command.tradePlanId(), command.tradePlanVersion(), command.evaluationId());
+        } catch (RiskEvaluationException refused) {
+            if (refused.status() == 404) {
+                throw new ExecutionValidationException("RISK_EVALUATION_NOT_LINKED",
+                        "Risk Evaluation is not the one linked to the Trade Plan", 409);
+            }
+            throw new ExecutionValidationException(refused.code(), refused.getMessage(), refused.status());
+        }
     }
 
     /**

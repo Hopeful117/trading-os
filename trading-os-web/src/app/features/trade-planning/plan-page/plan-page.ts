@@ -18,6 +18,7 @@ import {
   timer,
   takeWhile,
   take,
+  tap,
 } from 'rxjs';
 
 import {
@@ -282,6 +283,7 @@ export class PlanPage implements OnDestroy {
     const accept$ = this.acceptSubject.pipe(
       switchMap((plan) =>
         this.tradePlanService.decide(plan.id, plan.version, 'ACCEPT').pipe(
+          tap((accepted) => this.keepAcceptedVersionInAddress(accepted)),
           map((updated) => this.toViewForPlan(updated)),
           catchError((error: unknown) =>
             of<PlanView>({
@@ -320,6 +322,7 @@ export class PlanPage implements OnDestroy {
     const acceptAndEvaluateRisk$ = this.acceptAndEvaluateRiskSubject.pipe(
       switchMap((plan) =>
         this.tradePlanService.decide(plan.id, plan.version, 'ACCEPT').pipe(
+          tap((accepted) => this.keepAcceptedVersionInAddress(accepted)),
           switchMap((accepted) => {
             const accountId = accepted.tradingAccountId;
             if (!accountId) {
@@ -990,6 +993,14 @@ export class PlanPage implements OnDestroy {
     );
   }
 
+  /** Accepting creates a new version: a reload must open that one, not the decided proposal. */
+  private keepAcceptedVersionInAddress(plan: TradePlanResponse): void {
+    void this.router.navigate(['/trade-planning/plans', plan.id, 'versions', plan.version], {
+      replaceUrl: true,
+      queryParamsHandling: 'preserve',
+    });
+  }
+
   private loadPlanWithoutExecution(
     plan: TradePlanResponse,
     marketId: string | null,
@@ -998,9 +1009,13 @@ export class PlanPage implements OnDestroy {
       return this.loadProposalView(plan, marketId);
     }
     if (plan.status === 'ACCEPTED') {
-      // Only informs the trader: a new evaluation is still needed before an order.
+      // A plan version keeps its approval. The current risk is checked again when the order is sent.
       return this.tradePlanService.getLatestRiskEvaluation(plan.id, plan.version).pipe(
-        map((storedRisk): PlanView => ({ status: 'accepted', plan, storedRisk })),
+        map((storedRisk): PlanView =>
+          storedRisk?.approved
+            ? { status: 'executionReady', plan, decision: storedRisk }
+            : { status: 'accepted', plan, storedRisk },
+        ),
         catchError(() => of<PlanView>({ status: 'accepted', plan, storedRiskUnavailable: true })),
       );
     }

@@ -113,6 +113,33 @@ class RiskPersistenceTest {
         assertThat(persistence.latestEvaluation(UUID.randomUUID(), plan, 2)).isEmpty();
     }
 
+    @Test
+    void linkedApprovalIsTheDeliveredOneEvenWhenANewerApprovalIsWaiting() {
+        UUID user = UUID.randomUUID();
+        UUID account = UUID.randomUUID();
+        UUID plan = UUID.randomUUID();
+        jdbc.update("insert into users(user_id,username,password,email,role) values(?,?,?,?,?)",
+                user, "linked-risk", "x", "linked-risk@test.local", "ROLE_USER");
+        jdbc.update("insert into accounts(account_id,name,base_currency,peak_equity,equity,user_id) values(?,?,?,?,?,?)",
+                account, "linked", "USD", 0, 0, user);
+        Instant first = Instant.parse("2026-12-29T20:00:00Z");
+        evaluated(user, account, plan, 2, first, "PRE_TRADE");
+        assertThat(persistence.linkedApproval(user, plan, 2)).isEmpty();
+
+        UUID waiting = evaluated(user, account, plan, 2, first.plusSeconds(60), "PRE_TRADE");
+        persistence.acknowledgment(waiting, plan, 2, "APPROVED", first, first);
+        UUID linked = evaluated(user, account, plan, 2, first.plusSeconds(120), "PRE_TRADE");
+        persistence.acknowledgment(linked, plan, 2, "APPROVED", first, first);
+        assertThat(persistence.linkedApproval(user, plan, 2)).get()
+                .extracting(RiskPersistence.StoredEvaluation::id).isEqualTo(waiting);
+
+        jdbc.update("update risk_acknowledgment_outbox set status='DELIVERED' where evaluation_id=?", linked);
+        assertThat(persistence.linkedApproval(user, plan, 2)).get()
+                .extracting(RiskPersistence.StoredEvaluation::id).isEqualTo(linked);
+        assertThat(persistence.linkedApproval(UUID.randomUUID(), plan, 2)).isEmpty();
+        assertThat(persistence.linkedApproval(user, plan, 3)).isEmpty();
+    }
+
     private UUID evaluated(UUID user, UUID account, UUID plan, long version, Instant at, String mode) {
         UUID id = UUID.randomUUID();
         persistence.evaluation(id, user, id.toString(), plan, version, account, at, "COMPLETED", "APPROVED", null,

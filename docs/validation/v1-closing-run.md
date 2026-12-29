@@ -8,6 +8,7 @@ public.
 |---|---|---|
 | Comparer des stops (Story 0287) | 29 décembre 2026 | Quantités justes. Reste à vérifier sur le site |
 | Comparer les marchés sur le site (Story 0285) | 29 décembre 2026 | Deux défauts trouvés, puis corrigés par la PR 367. Le reste est à comparer avec les graphiques |
+| Préparer un ordre pour les exercices cTrader | 29 décembre 2026 | Deux défauts trouvés avant l'envoi. Aucun ordre envoyé. Corrections à installer |
 
 ## Comparer des stops (`compare_plan_sizes`)
 
@@ -71,3 +72,21 @@ pas été redémarré.
 - [ ] Comparer deux situations, l'ordre des devises et trois liens avec les graphiques cTrader.
 - [ ] Vérifier que le site et Claude donnent les mêmes situations.
 - [ ] Noter la durée pour les dix marchés.
+
+## Préparer un ordre pour les exercices cTrader
+
+Première séance réelle, le 29 décembre 2026, avec l'exécution des ordres activée. L'ordre de l'exercice « Refus » n'est pas
+parti : deux défauts ont empêché de le créer. L'exercice recommence avec un nouveau plan.
+
+| Défaut | Cause | Correction |
+|---|---|---|
+| Un plan dont le risque a été approuvé deux fois ne pouvait plus être exécuté. La page affichait à tort « Les services de trading sont temporairement indisponibles » | Un plan accepté n'est lié qu'à une seule approbation, la première. Après un rechargement, la page en demandait une seconde, qui ne pouvait pas servir | La page reprend l'approbation existante, et une nouvelle demande la renvoie. Un refus de ce type a maintenant sa propre explication |
+| La session du site s'est terminée entre le contrôle du risque et l'ordre. Il a fallu retrouver le plan après la reconnexion | La session a une durée fixe, et la page de connexion renvoyait toujours à l'accueil | La reconnexion ramène à la page ouverte. La durée de la session n'a pas changé, et rien n'avertit encore avant la fin |
+
+Le contrôle du risque n'est pas affaibli : Trading OS le refait avec les données du moment juste avant d'envoyer un ordre
+d'entrée, et bloque l'ordre s'il n'est plus approuvé.
+
+**Reste à faire, après l'installation :**
+
+- [ ] Recharger la page d'un plan approuvé : le bouton « Execute Trade » est toujours là, sans nouvelle évaluation.
+- [ ] Se reconnecter après la fin d'une session : la page du plan s'ouvre de nouveau.
