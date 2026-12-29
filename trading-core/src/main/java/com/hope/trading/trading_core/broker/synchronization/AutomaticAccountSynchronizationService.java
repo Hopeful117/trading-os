@@ -65,17 +65,63 @@ public class AutomaticAccountSynchronizationService {
         Instant last = lastActivity(account, attempt);
         if (!now.isBefore(last.plus(properties.interval()))) return true;
 
-        Instant acceptedAt = Stream.of(orders.findLatestAcknowledgement(account.id()),
-                        closes.findLatestAcceptance(account.id()))
-                .flatMap(Optional::stream).max(Comparator.naturalOrder()).orElse(null);
-        if (acceptedAt == null || isCovered(acceptedAt, account, attempt)) return false;
-        return !now.isBefore(acceptedAt.plus(properties.orderDelay()))
-                && !now.isBefore(last.plus(properties.minimumDelay()));
+        Acceptance accepted = lastAcceptance(account);
+        if (accepted == null || isCovered(accepted.at(), account, attempt)) return false;
+        return !now.isBefore(dueAfter(accepted, last));
+    }
+
+    private record Acceptance(AutomaticSynchronizationStatus.Cause cause, Instant at) { }
+
+    private Acceptance lastAcceptance(BrokerAccount account) {
+        return Stream.of(
+                        orders.findLatestAcknowledgement(account.id())
+                                .map(at -> new Acceptance(AutomaticSynchronizationStatus.Cause.ORDER, at)),
+                        closes.findLatestAcceptance(account.id())
+                                .map(at -> new Acceptance(AutomaticSynchronizationStatus.Cause.CLOSE, at)))
+                .flatMap(Optional::stream).max(Comparator.comparing(Acceptance::at)).orElse(null);
+    }
+
+    private Instant dueAfter(Acceptance accepted, Instant last) {
+        Instant filled = accepted.at().plus(properties.orderDelay());
+        Instant allowed = last.plus(properties.minimumDelay());
+        return filled.isAfter(allowed) ? filled : allowed;
+    }
+
+    /** What the account facts do not show yet, also when the reading after it failed. */
+    private AutomaticSynchronizationStatus.PendingReading pendingReading(BrokerAccount account,
+                                                                         AutomaticSynchronizationAttempt attempt,
+                                                                         boolean active) {
+        if (account.lastSynchronizedAt() == null) return null;
+        Acceptance accepted = lastAcceptance(account);
+        if (accepted == null || isShown(accepted.at(), account, attempt)) return null;
+        Instant expectedAt = null;
+        if (active) {
+            Instant last = lastActivity(account, attempt);
+            if (!isCovered(accepted.at(), account, attempt)) {
+                expectedAt = dueAfter(accepted, last);
+            } else if (attempt.lastOutcome() == AutomaticSynchronizationOutcome.STARTED
+                    && clock.instant().isBefore(attempt.lastAttemptAt().plus(properties.minimumDelay()))) {
+                expectedAt = attempt.lastAttemptAt();
+            } else {
+                expectedAt = last.plus(properties.interval());
+            }
+        }
+        return new AutomaticSynchronizationStatus.PendingReading(accepted.cause(), accepted.at(), expectedAt);
+    }
+
+    private boolean isShown(Instant acceptedAt, BrokerAccount account, AutomaticSynchronizationAttempt attempt) {
+        return isReadAfter(acceptedAt, account)
+                || attempt != null && attempt.lastOutcome() == AutomaticSynchronizationOutcome.SUCCEEDED
+                && !acceptedAt.isAfter(attempt.lastAttemptAt());
+    }
+
+    private boolean isReadAfter(Instant acceptedAt, BrokerAccount account) {
+        return !acceptedAt.isAfter(account.lastSynchronizedAt().minus(SNAPSHOT_DURATION_MARGIN));
     }
 
     private boolean isCovered(Instant acceptedAt, BrokerAccount account, AutomaticSynchronizationAttempt attempt) {
         return attempt != null && !acceptedAt.isAfter(attempt.lastAttemptAt())
-                || !acceptedAt.isAfter(account.lastSynchronizedAt().minus(SNAPSHOT_DURATION_MARGIN));
+                || isReadAfter(acceptedAt, account);
     }
 
     private void synchronize(BrokerAccount account) {
@@ -125,31 +171,33 @@ public class AutomaticAccountSynchronizationService {
     }
 
     private AutomaticSynchronizationStatus status(BrokerAccount account, AutomaticSynchronizationAttempt attempt) {
-        if (!properties.enabled()) return stopped(account, "DISABLED", null);
+        if (!properties.enabled()) return stopped(account, attempt, "DISABLED", null);
         if (account.connectionStatus() == BrokerConnectionStatus.TEMPORARILY_UNAVAILABLE) {
-            return stopped(account, "PAUSED", "CONNECTION_UNAVAILABLE");
+            return stopped(account, attempt, "PAUSED", "CONNECTION_UNAVAILABLE");
         }
         if (account.connectionStatus() != BrokerConnectionStatus.CONNECTED
                 || account.lastSynchronizedAt() != null && needsNewAuthorization(account, attempt)) {
-            return stopped(account, "PAUSED", "AUTHORIZATION_REQUIRED");
+            return stopped(account, attempt, "PAUSED", "AUTHORIZATION_REQUIRED");
         }
         if (account.lastSynchronizedAt() == null) {
-            return stopped(account, "PAUSED", "FIRST_SYNCHRONIZATION_REQUIRED");
+            return stopped(account, attempt, "PAUSED", "FIRST_SYNCHRONIZATION_REQUIRED");
         }
         Instant next = lastActivity(account, attempt).plus(properties.interval());
         boolean attemptIsLatest = attempt != null && isLatest(attempt, account.lastSynchronizedAt());
         if (attemptIsLatest && attempt.lastOutcome() == AutomaticSynchronizationOutcome.DAILY_LIMIT_REACHED) {
             return new AutomaticSynchronizationStatus(account.id(), "PAUSED", "DAILY_LIMIT_REACHED",
-                    account.lastSynchronizedAt(), next);
+                    account.lastSynchronizedAt(), next, pendingReading(account, attempt, true));
         }
         boolean failed = attemptIsLatest
                 && (attempt.lastOutcome() == AutomaticSynchronizationOutcome.FAILED
                 || attempt.lastOutcome() == AutomaticSynchronizationOutcome.DEFERRED);
         return new AutomaticSynchronizationStatus(account.id(), "ACTIVE", failed ? "LAST_ATTEMPT_FAILED" : null,
-                account.lastSynchronizedAt(), next);
+                account.lastSynchronizedAt(), next, pendingReading(account, attempt, true));
     }
 
-    private AutomaticSynchronizationStatus stopped(BrokerAccount account, String state, String reason) {
-        return new AutomaticSynchronizationStatus(account.id(), state, reason, account.lastSynchronizedAt(), null);
+    private AutomaticSynchronizationStatus stopped(BrokerAccount account, AutomaticSynchronizationAttempt attempt,
+                                                   String state, String reason) {
+        return new AutomaticSynchronizationStatus(account.id(), state, reason, account.lastSynchronizedAt(), null,
+                pendingReading(account, attempt, false));
     }
 }

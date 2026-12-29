@@ -10,7 +10,8 @@ public.
 | Comparer les marchés sur le site (Story 0285) | 29 décembre 2026 | Deux défauts trouvés, puis corrigés par la PR 367. Le reste est à comparer avec les graphiques |
 | Exercice « Refus » | 29 décembre 2026 | Réussi |
 | Exercice « Réponse perdue » | 29 décembre 2026 | Réussi. Un défaut trouvé ensuite sur la page Positions |
-| Fermer une position cTrader depuis Trading OS | 29 décembre 2026 | **Échec.** La position est restée ouverte. Corrigé par la PR 371, essai à refaire |
+| Fermer une position cTrader depuis Trading OS | 29 décembre 2026 | Échec au premier essai, puis réussi avec la PR 371 |
+| Demande répétée | 29 décembre 2026 | Réussi |
 | Messages cTrader comparés à la source officielle | 29 décembre 2026 | Un seul numéro faux : celui de la fermeture, corrigé par la PR 371 |
 | Préparer un ordre pour les exercices cTrader | 29 décembre 2026 | Deux défauts trouvés avant l'envoi. Aucun ordre envoyé. Corrections à installer |
 
@@ -104,6 +105,7 @@ Faits par le trader sur le compte de démonstration le 29 décembre 2026, avec l
 |---|---|---|---|
 | Refus | Ordre refusé avec le code `CTRADER_REFUSED_TRADING_BAD_VOLUME` et la phrase « La quantité ne respecte pas les règles du broker pour ce marché. » | Aucune position | Réussi |
 | Réponse perdue | Résultat inconnu, encore affiché après un rechargement. « Vérifier auprès du broker », environ une minute plus tard, retrouve l'ordre exécuté. Un seul ordre est enregistré | Une seule position | Réussi |
+| Demande répétée | La demande du dernier ordre, refaite trois fois par le script, est refusée trois fois. Le nombre d'exécutions n'a pas changé | Non précisé | Réussi |
 
 Le relais a été retiré après les exercices.
 
@@ -124,12 +126,12 @@ La lecture automatique a bien eu lieu ensuite. Ce délai est normal : seule l'ab
 
 **Reste à faire :**
 
-- [ ] Avec la correction de la PR 371, fermer une position depuis Trading OS, puis vérifier dans cTrader.
-- [ ] Répéter la demande d'un ordre déjà exécuté.
+- [x] Avec la correction de la PR 371, fermer une position depuis Trading OS, puis vérifier dans cTrader.
+- [x] Répéter la demande d'un ordre déjà exécuté.
 - [ ] Après l'installation, juste après un ordre, la page Positions donne l'heure de lecture et demande de vérifier dans cTrader.
 - [ ] Après l'installation, vérifier que l'ordre retrouvé affiche son prix et ses frais après une lecture du compte.
 
-### Fermeture depuis Trading OS : échec
+### Fermeture depuis Trading OS : échec, puis réussite
 
 La fermeture demandée depuis la page Positions (Story 0269) n'a pas fermé la position. Trading OS a répondu
 `CTRADER_CLOSE_OUTCOME_UNKNOWN`. Le trader a ensuite fermé la position dans cTrader.
@@ -140,8 +142,26 @@ a peut-être retiré ceux de la position. Cela n'a pas été vérifié.
 
 **Pourquoi les tests ne l'ont pas vu :** le faux serveur cTrader des tests attendait lui aussi le numéro 2110.
 
-**État :** le numéro est corrigé par la PR 371. La fermeture depuis Trading OS n'est pas validée tant qu'un nouvel essai n'a
-pas réussi. D'ici là, vérifier chaque fermeture dans cTrader.
+**Second essai, le même soir :** avec la PR 371 installée (`main` au commit `8c69fd9f`), le trader a ouvert une position de
+1 000 unités avec un stop et un objectif, puis l'a fermée depuis Trading OS. cTrader a accepté la fermeture en une seconde
+environ. Le trader avait cTrader ouvert et a validé l'essai. À la lecture suivante du compte, moins de deux minutes plus
+tard, la position n'existait plus. Seule la fermeture complète a été essayée.
+
+### Attente après un ordre ou une fermeture
+
+| Défaut | Correction |
+|---|---|
+| Après un ordre, la page Positions ne disait pas qu'une lecture du compte était attendue. Le trader a cru à une erreur | La page dit qu'un ordre a été accepté, que sa position n'apparaît pas encore et vers quelle heure le compte sera relu |
+| Après une fermeture acceptée, la position et le bouton de fermeture restaient affichés jusqu'à la lecture suivante | La page dit que la fermeture est acceptée, et ce message remplace le bouton |
+| La demande de fermeture restait « Reconnue » (nommée maintenant « Acceptée ») après la disparition de la position, sauf en cliquant sur « Réconcilier » | La lecture du compte termine la demande quand la position a disparu et que ses transactions prouvent la fermeture |
+
+La limite de deux minutes entre deux lectures ne change pas. L'évaluation du risque peut lire le compte juste avant l'ordre,
+ce qui repousse d'autant la lecture suivante.
+
+**Reste à faire, après l'installation :**
+
+- [ ] Après un ordre, la page Positions annonce la prochaine lecture, puis affiche la position.
+- [ ] Après une fermeture, la demande se termine sans cliquer sur « Réconcilier ».
 
 ## Messages cTrader comparés à la source officielle
 

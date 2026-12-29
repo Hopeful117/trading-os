@@ -54,13 +54,13 @@ Un plan manuel suffit : EUR/USD, 1 000 unités, avec un stop loss et un objectif
 [mode d'emploi du relais](../../scripts/ctrader-drill-relay/README.md) pour les essais 1 et 2.
 
 1. **Refus par cTrader.** Relais en mode `refus`.
-   - [ ] Trading OS affiche un ordre refusé, avec la raison de cTrader.
-   - [ ] Aucune position dans cTrader.
+   - [x] Trading OS affiche un ordre refusé, avec la raison de cTrader.
+   - [x] Aucune position dans cTrader.
 2. **Réponse perdue.** Relais en mode `reponse-perdue`, avec un nouveau plan.
-   - [ ] Trading OS affiche un résultat inconnu, jamais un refus.
-   - [ ] Après un rechargement de la page du plan, l'ordre est toujours affiché.
-   - [ ] « Vérifier auprès du broker » retrouve l'ordre.
-   - [ ] Une seule position dans cTrader.
+   - [x] Trading OS affiche un résultat inconnu, jamais un refus.
+   - [x] Après un rechargement de la page du plan, l'ordre est toujours affiché.
+   - [x] « Vérifier auprès du broker » retrouve l'ordre.
+   - [x] Une seule position dans cTrader.
    - [ ] Avant de la fermer, demander à Claude si une idée répète cette position (`check_idea_overlap`), à l'achat puis
          à la vente, sur EUR/USD et sur GBP/USD. Les réponses sont cohérentes avec la position et les graphiques.
    - [ ] Avant de la fermer, demander à Claude de suivre les positions ouvertes (`follow_positions`, Story 0283, une
@@ -70,18 +70,17 @@ Un plan manuel suffit : EUR/USD, 1 000 unités, avec un stop loss et un objectif
          rapport et les mêmes obstacles que Claude.
    - [ ] En dernier, si les règles du compte le permettent, retirer le stop dans cTrader, puis relire la position. Claude
          et le site disent qu'il n'y a pas de stop. Fermer la position juste après.
-   - [ ] La position est fermée à la fin, dans cTrader. La fermeture depuis Trading OS a échoué le 29 décembre 2026 et
-         a son propre essai au point 5.
+   - [x] La position est fermée à la fin.
 3. **Retour à la normale.** Le relais est retiré et les réglages habituels sont de retour.
 4. **Demande répétée.** À faire peu après un ordre exécuté. L'exécution peut être active ou non.
    Sur une page de Trading OS où le trader est connecté, lancer
    [`repeat-last-order-request.js`](../../scripts/repeat-last-order-request.js) dans le navigateur.
-   - [ ] Le résultat contient `reussi: true` : trois refus et aucune nouvelle exécution.
+   - [x] Le résultat contient `reussi: true` : trois refus et aucune nouvelle exécution.
    - [ ] Aucun nouvel ordre dans cTrader.
 
 5. **Fermeture depuis Trading OS.** Avec la correction de la PR 371 et une petite position.
-   - [ ] Trading OS confirme la fermeture.
-   - [ ] La position n'existe plus dans cTrader.
+   - [x] Trading OS confirme la fermeture.
+   - [x] La position n'existe plus dans cTrader.
 
 Pour la demande répétée, un refus avec un autre code ne prouve rien. L'essai est alors à refaire après un autre ordre.
 

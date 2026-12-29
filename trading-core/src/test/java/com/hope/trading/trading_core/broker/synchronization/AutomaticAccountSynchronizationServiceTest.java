@@ -147,6 +147,46 @@ class AutomaticAccountSynchronizationServiceTest {
     }
 
     @Test
+    void saysThatTheAccountDoesNotShowTheOrderYet() {
+        succeed();
+        clock.advance(Duration.ofSeconds(7));
+        Instant acceptedAt = clock.instant();
+        when(orders.findLatestAcknowledgement(account.id())).thenReturn(Optional.of(acceptedAt));
+        assertThat(status().pendingReading()).isEqualTo(new AutomaticSynchronizationStatus.PendingReading(
+                AutomaticSynchronizationStatus.Cause.ORDER, acceptedAt, NOW.plus(Duration.ofSeconds(130))));
+
+        clock.advance(Duration.ofSeconds(123));
+        service(true).synchronizeDueAccounts();
+        assertThat(status().pendingReading()).isNull();
+
+        when(closes.findLatestAcceptance(account.id())).thenReturn(Optional.of(clock.instant().plusSeconds(1)));
+        assertThat(status().pendingReading().cause()).isEqualTo(AutomaticSynchronizationStatus.Cause.CLOSE);
+        assertThat(service(false).statuses(ownerId).getFirst().pendingReading().expectedAt()).isNull();
+    }
+
+    @Test
+    void stillSaysItWhenTheReadingAfterTheOrderFailed() {
+        fail(refusal("BROKER_SNAPSHOT_DEFERRED"));
+        clock.advance(Duration.ofMinutes(5));
+        when(orders.findLatestAcknowledgement(account.id())).thenReturn(Optional.of(clock.instant()));
+        clock.advance(Duration.ofSeconds(10));
+        service(true).synchronizeDueAccounts();
+
+        assertThat(status().pendingReading().expectedAt()).isEqualTo(clock.instant().plus(Duration.ofMinutes(30)));
+    }
+
+    @Test
+    void aShortReadingAfterTheOrderIsEnough() {
+        succeed();
+        clock.advance(Duration.ofMinutes(5));
+        when(orders.findLatestAcknowledgement(account.id())).thenReturn(Optional.of(clock.instant()));
+        clock.advance(Duration.ofSeconds(10));
+        service(true).synchronizeDueAccounts();
+
+        assertThat(status().pendingReading()).isNull();
+    }
+
+    @Test
     void doesNotRepeatARefusedReadingOfAnOrder() {
         fail(refusal("BROKER_SNAPSHOT_DEFERRED"));
         clock.advance(Duration.ofMinutes(5));

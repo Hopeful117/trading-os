@@ -230,17 +230,17 @@ Proof on a cTrader demo or FTMO account:
 - [x] Controlled E2E external execution PROVEN on a cTrader demo or FTMO
       account, clearly identified in the
       [run report](validation/ctrader-demo-execution-2026-12-28.md).
-- [ ] Success/failure behavior documented from that real run. Success and
-      refusals by Trading OS are documented. A refusal by cTrader itself has not
-      been seen.
-- [ ] Idempotency verified under retry (same idempotency key → same outcome).
-      Automated tests only.
+- [x] Success/failure behavior documented from real runs: success, refusals by
+      Trading OS, and a refusal by cTrader itself on 2026-12-29.
+- [x] Idempotency verified under retry: on 2026-12-29, the request of the last
+      order was sent again three times, refused three times, and no execution
+      was added.
 - [x] Unknown-outcome handling exercised (timeout → reconciliation path) on a
       demo account on 2026-12-29
       ([report](validation/v1-closing-run.md#exercices-ctrader)).
-- [ ] Closing a cTrader position from Trading OS (Story 0269). It failed on
-      2026-12-29: the position stayed open, because the message number was wrong.
-      PR 371 corrects it. To do again.
+- [x] Closing a whole cTrader position from Trading OS (Story 0269). It failed on
+      2026-12-29 because of a wrong message number, then succeeded the same day
+      with PR 371.
 - [x] Reconciliation reachable automatically or via an explicit operational
       procedure documented as acceptable for V1. The manual
       [procedure](V1_KNOWN_LIMITS_AND_OPERATIONS.md#an-order-without-a-clear-result)
@@ -326,10 +326,8 @@ for each point. All of them need the installed version.
 
 1. **Display of the unvalidated strategy** (§C). The decision is made and the
    display is developed (Story 0271). It remains to be seen once installed.
-2. **Three broker drills** (§E): repeated request, refusal by cTrader, lost
-   answer. The first uses a
-   [script](../scripts/repeat-last-order-request.js) in the browser. The [relay](../scripts/ctrader-drill-relay/README.md) of
-   Story 0272 is ready for the other two.
+2. **Three broker drills** (§E): done on 2026-12-29, as well as a close from
+   Trading OS ([report](validation/v1-closing-run.md#exercices-ctrader)).
 3. **One cTrader opportunity that becomes a plan** (§B). Story 0270 is
    developed; it needs a favourable market. Manual plans already work.
 4. **Closing walk-through** (§A, §B, §G): evidence view, strategy status and
@@ -474,7 +472,7 @@ A journey is usable only when ALL of the following hold:
 - [x] Trader builds/views a TradePlan from an opportunity in the product.
 - [x] Trader views the deterministic risk decision with its reason.
 - [x] Trader approves or rejects explicitly.
-- [ ] Approved orders execute on a cTrader demo or FTMO account with
+- [x] Approved orders execute on a cTrader demo or FTMO account with
       proven success/failure/idempotency/unknown-outcome behavior.
 - [x] Trader observes the resulting state (positions/trade records). PAPER,
       then cTrader on 2026-12-28.
