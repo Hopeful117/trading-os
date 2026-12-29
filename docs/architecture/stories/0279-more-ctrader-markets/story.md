@@ -1,6 +1,6 @@
 # Story 0279: Read Ten cTrader Markets
 
-**Status:** Approved on 2026-12-29, Part A developed, waiting for the review
+**Status:** Approved on 2026-12-29, Part A merged (PR 357), Part B waits for the real account
 **Primary modules:** `market-data`, configuration
 **Baseline:** `main` at `786b4804`, the merge of PR 356 (Story 0278)
 

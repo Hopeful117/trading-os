@@ -79,6 +79,48 @@ public class MarketComparisonService {
     }
 
     /**
+     * One market for the regular watch (Story 0280), with the same rules and without a time limit, because nobody
+     * waits. The intervals are those whose candles are old or missing: nothing can be concluded from them.
+     */
+    public record WatchedMarket(Market market, Set<String> unusableIntervals, String biasInterval,
+                                String setupInterval, NotReadReason failure) {
+        public boolean trendTimeframesUnusable() {
+            return unusableIntervals.contains(biasInterval) && unusableIntervals.contains(setupInterval);
+        }
+
+        /** The distance to a level is measured with the ATR of the setup timeframe. */
+        public Set<String> neededIntervals(SituationType type, List<String> intervals) {
+            Set<String> needed = new HashSet<>();
+            intervals.forEach(interval -> needed.add(WEEK.equals(interval) ? DAY : interval));
+            if (type == SituationType.NEAR_LEVEL || type == SituationType.NEAR_DAY_OR_WEEK_LEVEL) {
+                needed.add(setupInterval);
+            }
+            return needed;
+        }
+    }
+
+    public WatchedMarket readForWatch(UUID marketId) {
+        String bias = interval(TrendContextRole.BIAS);
+        String setup = interval(TrendContextRole.SETUP);
+        Outcome outcome = read(marketId, prices(List.of(marketId)).get(marketId));
+        if (outcome.failure() != null) return new WatchedMarket(null, Set.of(), bias, setup, outcome.failure());
+        MarketReading reading = outcome.reading();
+        Set<String> unusable = new HashSet<>();
+        for (TrendContextRole role : List.of(TrendContextRole.BIAS, TrendContextRole.SETUP)) {
+            Timeframe timeframe = timeframe(reading, role);
+            if (timeframe == null || timeframe.status() != TimeframeStatus.AVAILABLE) unusable.add(interval(role));
+            // Without the ATR, a near level cannot be recognised.
+            else if (role == TrendContextRole.SETUP && timeframe.atr() == null) unusable.add(interval(role));
+        }
+        if (reading.dayAndWeek().status() != TimeframeStatus.AVAILABLE) unusable.add(DAY);
+        return new WatchedMarket(market(reading), Set.copyOf(unusable), bias, setup, null);
+    }
+
+    private String interval(TrendContextRole role) {
+        return profile.roles().get(role).interval();
+    }
+
+    /**
      * One market after the other, to respect the request limit of the provider. After the time limit, the market
      * being read is finished in the background: its candles are kept, so the next call does not ask for them again.
      */

@@ -51,6 +51,7 @@ async def test_server_exposes_bounded_tools(fake_client):
         "get_active_scan",
         "start_market_scan",
         "compare_markets",
+        "read_market_watch",
         "read_market",
         "check_trade_idea",
         "read_economic_calendar",
@@ -354,6 +355,24 @@ async def test_compare_markets_only_reads_the_requested_markets(fake_client):
 
 
 @pytest.mark.asyncio
+async def test_read_market_watch_only_reads_the_requested_period(fake_client):
+    async with Client(server.mcp, raise_exceptions=True) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        result = await client.call_tool("read_market_watch", {})
+        await client.call_tool("read_market_watch", {"since": "2027-01-11T09:00:00.250+01:00"})
+        # Without a time zone, the period would be a guess.
+        assert (await client.call_tool("read_market_watch", {"since": "2027-01-11T09:00:00"})).is_error is True
+
+    description = " ".join(tools["read_market_watch"].description.split())
+    assert "never say that nothing happened" in description
+    assert "never present them as a signal" in description
+    assert result.content[0].text == fake_client.response
+    assert fake_client.calls == [("/api/v1/intelligence/market-watch", None),
+                                 ("/api/v1/intelligence/market-watch", {"since": "2027-01-11T08:00:00.250000Z"})]
+    assert fake_client.post_calls == []
+
+
+@pytest.mark.asyncio
 async def test_read_economic_calendar_names_its_limits(fake_client):
     market = "00000000-0000-0000-0000-000000000001"
     async with Client(server.mcp, raise_exceptions=True) as client:
@@ -587,6 +606,7 @@ async def test_server_starts_over_stdio():
         "get_active_scan",
         "start_market_scan",
             "compare_markets",
+            "read_market_watch",
             "read_market",
             "check_trade_idea",
         "read_economic_calendar",
