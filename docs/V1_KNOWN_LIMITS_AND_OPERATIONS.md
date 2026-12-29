@@ -27,7 +27,12 @@ cannot be sent again. Prepare a new plan after checking cTrader.
 
 ## A Close Without a Clear Result
 
-With Story 0269, the Positions page can close a whole cTrader position. No real close has been sent this way yet.
+**Close cTrader positions in cTrader, not in Trading OS, until this defect is corrected.** On 2026-12-29, the first real
+close sent from the Positions page (Story 0269) left the position open: Trading OS sends the message number that changes
+the stop loss and the take profit. If a close was sent from Trading OS, check at once in cTrader that the position is
+closed. If it is still open, check that its stop loss is still there.
+
+The rest of this section describes the intended behaviour. It is not validated.
 
 - An accepted or uncertain close stays on the page, also after a restart. A new close of this position is refused
   until the first one has a final result.

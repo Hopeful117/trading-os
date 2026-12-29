@@ -235,8 +235,13 @@ Proof on a cTrader demo or FTMO account:
       been seen.
 - [ ] Idempotency verified under retry (same idempotency key → same outcome).
       Automated tests only.
-- [ ] Unknown-outcome handling exercised (timeout → reconciliation path).
-      Automated tests only.
+- [x] Unknown-outcome handling exercised (timeout → reconciliation path) on a
+      demo account on 2026-12-29
+      ([report](validation/v1-closing-run.md#exercices-ctrader)).
+- [ ] Closing a cTrader position from Trading OS (Story 0269). It failed on
+      2026-12-29: the position stayed open, because the message number is wrong.
+      To do again after the correction. Until then, positions are closed in
+      cTrader.
 - [x] Reconciliation reachable automatically or via an explicit operational
       procedure documented as acceptable for V1. The manual
       [procedure](V1_KNOWN_LIMITS_AND_OPERATIONS.md#an-order-without-a-clear-result)

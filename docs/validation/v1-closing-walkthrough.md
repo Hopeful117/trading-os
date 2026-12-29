@@ -70,7 +70,8 @@ Un plan manuel suffit : EUR/USD, 1 000 unités, avec un stop loss et un objectif
          rapport et les mêmes obstacles que Claude.
    - [ ] En dernier, si les règles du compte le permettent, retirer le stop dans cTrader, puis relire la position. Claude
          et le site disent qu'il n'y a pas de stop. Fermer la position juste après.
-   - [ ] La position est fermée à la fin, depuis Trading OS ou cTrader.
+   - [ ] La position est fermée à la fin, dans cTrader. La fermeture depuis Trading OS a échoué le 29 décembre 2026 et
+         attend une correction.
 3. **Retour à la normale.** Le relais est retiré et les réglages habituels sont de retour.
 4. **Demande répétée.** À faire peu après un ordre exécuté. L'exécution peut être active ou non.
    Sur une page de Trading OS où le trader est connecté, lancer
@@ -78,7 +79,11 @@ Un plan manuel suffit : EUR/USD, 1 000 unités, avec un stop loss et un objectif
    - [ ] Le résultat contient `reussi: true` : trois refus et aucune nouvelle exécution.
    - [ ] Aucun nouvel ordre dans cTrader.
 
-Un refus avec un autre code ne prouve rien. L'essai est alors à refaire après un autre ordre.
+5. **Fermeture depuis Trading OS.** Seulement après la correction du numéro de message, avec une petite position.
+   - [ ] Trading OS confirme la fermeture.
+   - [ ] La position n'existe plus dans cTrader.
+
+Pour la demande répétée, un refus avec un autre code ne prouve rien. L'essai est alors à refaire après un autre ordre.
 
 ## D. Pannes et redémarrage
 
@@ -122,8 +127,7 @@ le résultat et la durée. Une différence qui reste inexpliquée bloque la clô
 7. **Devises et marchés liés** (`read_market_links`).
    - [ ] L'ordre des devises et trois liens correspondent aux graphiques.
 8. **Veille** (`read_market_watch`). Remplir `MARKET_WATCH_MARKETS`, puis laisser l'ordinateur allumé une journée.
-   Un nom présent deux fois chez cTrader, comme EUR/USD en CFD et en Spot, n'est pas surveillé : la veille répond
-   `AMBIGUOUS_MARKET`. Choisir d'autres marchés, ou éteindre un des deux.
+   Quand un nom est présent en CFD et en Spot chez cTrader, comme EUR/USD, la veille suit le CFD.
    - [ ] Le soir, Claude donne les nouvelles situations, et elles se voient sur les graphiques.
    - [ ] Les périodes sans lecture sont nommées.
 9. **Sur le site** (Stories 0284 et 0285, une fois installées). Ouvrir la page d'EUR/USD, partie « Lecture du marché ».

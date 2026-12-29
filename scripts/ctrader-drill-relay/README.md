@@ -57,7 +57,7 @@ Accepter le plan, puis cliquer **une seule fois** sur « Execute Trade ».
 4. **Ne pas redémarrer Broker Service**. Cliquer sur « Vérifier auprès du broker ». Si
    l'ordre n'est pas trouvé, attendre une minute et recommencer.
 5. L'ordre doit être retrouvé, sans second envoi.
-6. Fermer la position.
+6. Fermer la position dans cTrader.
 
 Si le relais affiche « ATTENTION » ou « a REFUSÉ », l'essai n'est pas valable. Vérifier d'abord cTrader. Si le relais
 affiche « NON transmis », aucun ordre n'est parti.

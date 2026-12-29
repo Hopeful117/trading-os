@@ -10,6 +10,8 @@ public.
 | Comparer les marchés sur le site (Story 0285) | 29 décembre 2026 | Deux défauts trouvés, puis corrigés par la PR 367. Le reste est à comparer avec les graphiques |
 | Exercice « Refus » | 29 décembre 2026 | Réussi |
 | Exercice « Réponse perdue » | 29 décembre 2026 | Réussi. Un défaut trouvé ensuite sur la page Positions |
+| Fermer une position cTrader depuis Trading OS | 29 décembre 2026 | **Échec.** La position est restée ouverte. Défaut non corrigé |
+| Messages cTrader comparés à la source officielle | 29 décembre 2026 | Un seul numéro faux : celui de la fermeture |
 | Préparer un ordre pour les exercices cTrader | 29 décembre 2026 | Deux défauts trouvés avant l'envoi. Aucun ordre envoyé. Corrections à installer |
 
 ## Comparer des stops (`compare_plan_sizes`)
@@ -119,6 +121,37 @@ compte. Pendant ce temps, l'avertissement de la page Positions reste utile.
 
 **Reste à faire :**
 
-- [ ] Fermer la position depuis Trading OS, puis vérifier dans cTrader.
+- [ ] Après la correction, fermer une position depuis Trading OS, puis vérifier dans cTrader.
 - [ ] Répéter la demande d'un ordre déjà exécuté.
 - [ ] Après l'installation, vérifier que l'ordre retrouvé affiche son prix et ses frais après une lecture du compte.
+
+### Fermeture depuis Trading OS : échec
+
+La fermeture demandée depuis la page Positions (Story 0269) n'a pas fermé la position. Trading OS a répondu
+`CTRADER_CLOSE_OUTCOME_UNKNOWN`. Le trader a ensuite fermé la position dans cTrader.
+
+**Cause :** Trading OS envoie le message numéro 2110. Dans la liste officielle de Spotware, ce numéro modifie le stop loss
+et l'objectif d'une position. La fermeture porte le numéro 2111. La demande ne contenait ni stop loss ni objectif, donc elle
+a peut-être retiré ceux de la position. Cela n'a pas été vérifié.
+
+**Pourquoi les tests ne l'ont pas vu :** le faux serveur cTrader des tests attend lui aussi le numéro 2110.
+
+**État :** non corrigé. La fermeture depuis Trading OS n'est pas validée. Jusqu'à la correction, fermer les positions cTrader
+dans cTrader.
+
+## Messages cTrader comparés à la source officielle
+
+Les numéros des messages cTrader étaient recopiés dans le code et dans les tests, sans lien avec une source officielle. Ils
+ont été comparés le 29 décembre 2026 aux définitions publiées par Spotware dans son paquet Python `ctrader_open_api` 0.9.2.
+C'est une lecture du code, pas un essai avec cTrader.
+
+| Élément | Résultat |
+|---|---|
+| Numéros des messages, dans Broker Service, Market Data et le relais d'essai | Tous justes, sauf la fermeture |
+| Champs de la demande d'ordre et de la demande de fermeture | Justes |
+| Types d'ordre, sens, états d'exécution, états des ordres et des transactions | Justes pour les valeurs utilisées |
+| Périodes des bougies et volumes en centièmes | Justes |
+
+**Reste à faire :**
+
+- [ ] Faire comparer les numéros à la source officielle par un test, pour qu'une erreur de ce type soit vue avant un essai réel.
