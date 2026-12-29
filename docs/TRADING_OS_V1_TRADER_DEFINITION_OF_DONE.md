@@ -12,7 +12,8 @@ Updated the same day for Stories 0249 and 0250.
 Updated 2026-12-29 at `6ffe8fd` with the two orders executed on 2026-12-28
 ([report](validation/ctrader-demo-execution-2026-12-28.md)) and the
 [known limits](V1_KNOWN_LIMITS_AND_OPERATIONS.md). Updated again the same day at
-`5a960afc`, after Stories 0269 to 0272.
+`5a960afc`, after Stories 0269 to 0272. Updated 2026-12-29 at `7d883b6d`: the
+human engineer put the analysis tools of Stories 0274 to 0282 in V1 (§7 H, §15).
 
 Sections 3 to 5 keep the August baseline as history. Where they differ from
 §7, §8 or §17, the re-audited sections apply. The re-audit read code and stored
@@ -64,7 +65,12 @@ Trading OS V2 = Quant Researcher (ResearchQuestion → Hypothesis → Experiment
 Developer OS   = Developer workflow (external tooling)
 ```
 
-V2 concepts must NOT leak into the V1 closure scope (see §16).
+V2 concepts must NOT leak into the V1 closure scope (see §15 and §16).
+
+The analysis tools support the first step, "Market → Intelligence". The trader
+uses them in a discussion with Claude, before a plan exists. Claude is a product
+surface for these tools only. The primary journey must still work on the site
+alone, without Claude.
 
 ## 3. Current usability baseline
 
@@ -266,6 +272,46 @@ Mocks and unit tests do NOT satisfy this section.
 - [x] Mono-instance limitations documented as known V1 constraints
       ([list](V1_KNOWN_LIMITS_AND_OPERATIONS.md#one-instance-only)).
 
+### H — Analysis tools
+
+They help the trader to choose a market, read it and check an idea. They give
+facts calculated by Trading OS, never a signal. Those of Stories 0274
+to 0282 are merged. None has been tried with real prices.
+
+A tool is finished when all these points are true:
+
+1. It is installed, and Claude uses it with real cTrader prices, market open. A
+   tool that reads positions uses a real demo position.
+2. The trader compares its facts with the cTrader chart, or with the official
+   source for an announcement. No difference stays unexplained.
+3. When something is old or missing, the answer says so.
+4. It creates no plan and no order, and changes no risk decision.
+5. The result is written in the closing report.
+
+A wrong fact blocks the closure. A slow answer or an unclear sentence does not:
+it is written down and corrected later.
+
+- [ ] `read_market`: trend, levels and size of a normal move (Story 0274).
+- [ ] `check_trade_idea`: stop loss and targets against the market (Story 0275).
+- [ ] `compare_markets`: markets worth a look, and why (Story 0276).
+- [ ] Day and week references in these three tools (Story 0277).
+- [ ] `read_economic_calendar`: American, euro area and British announcements
+      (Story 0278).
+- [ ] Ten cTrader markets (Story 0279). Each one is readable, or left off by a
+      written choice of the trader. Only EUR/USD must be able to receive a plan.
+- [ ] `read_market_watch`: new situations over one day of trading (Story 0280).
+- [ ] `read_market_links`: strong currencies and linked markets (Story 0281).
+- [ ] `check_idea_overlap`: idea against the open positions (Story 0282).
+- [ ] `follow_positions`: open positions against the market (Story 0283). Approved
+      on 2026-12-29.
+- [ ] The analysis on the site: "Lecture du marché" on a market page and "Suivi de
+      la position" on a position (Story 0284). Approved on 2026-12-29. The site,
+      Claude and the cTrader chart give the same facts.
+- [ ] "Comparer les marchés" on the site (Story 0285). Approved on 2026-12-29. The
+      situations, the currencies and the links are the same as in Claude.
+
+A tool added later under the rule of §15 gets its own line here.
+
 ## 8. Closure blockers (journey order)
 
 The [closing walkthrough](validation/v1-closing-walkthrough.md) gives the steps
@@ -284,15 +330,20 @@ for each point. All of them need the installed version.
 5. **Finding an order again on the plan page.** Developed in
    [Story 0273](architecture/stories/0273-find-order-again-on-plan-page/story.md);
    to be seen once installed.
+6. **Trial of the analysis tools** (§H) with real prices. The names and the types
+   of the six new markets must first be confirmed on the account. The watch needs
+   one day with the computer on.
 
 ## 9. Important but non-blocking gaps
 
-- Passive scanner (automatic periodic analysis).
+- Passive scanner (automatic periodic analysis that creates opportunities). The
+  watch of Story 0280 is different: it only keeps facts.
 - Configurable/versioned risk profiles.
 - Historical OHLC persistence (also a V2 dependency).
 - Accurate market-open determination ("open when executable").
 - Background broker reconciliation scheduler.
-- News / economic calendar.
+- Euro area announcements on the site and in the rules of the opportunities. In
+  Claude, the calendar tool already gives them.
 
 ## 10. Nice-to-have / post-V1
 
@@ -357,8 +408,45 @@ Developer OS:          developer workflow (external)
 Out of scope for V1 closure unless a direct dependency is proven: Quant
 Research Workspace, full backtesting engine, historical dataset platform,
 feature engineering, portfolio research, Quant Research Agent, full AI Engine,
-news service, advanced passive intelligence, multi-instance scheduling,
+financial news, advanced passive intelligence, multi-instance scheduling,
 large-scale observability.
+
+### Which new analysis tools enter V1
+
+The line with V2 is the question that the tool answers:
+
+- **V1:** "What is the market doing, and how does my idea fit in?"
+- **V2:** "Does this situation win?" Measured results, scores, rankings by past
+  gains, probabilities, backtests and new strategies belong here.
+
+A new tool enters V1 only when the five answers are yes:
+
+1. **Normal use.** Does it answer a question that the trader asks before or during
+   a trade?
+2. **Facts only.** Does it describe the market or the account, without a score, a
+   probability or advice?
+3. **Read only.** Does it leave orders, risk rules, refusals and financial
+   contracts unchanged?
+4. **Nothing new to accept.** Does it work without a new paid service, and without
+   sending account data to an outside service?
+5. **Short trial.** Can the trader check it on the cTrader chart in one session?
+
+**No end date for now.** On 2026-12-29, the human engineer decided to keep the list
+open. Each new tool that follows the rule adds a line to §7 H and a trial to the
+closing walkthrough. V1 cannot close while a line is open, so its end is not known.
+The human engineer can close the list at any time. A tool that fails its trial is
+corrected, or taken out of V1 by a written decision of the trader.
+
+The rule applied to the ideas already written in the Stories:
+
+| Idea | Place | Reason |
+|---|---|---|
+| Show the tools on the site | V1 (Stories 0284 and 0285) | Five yes |
+| Euro announcements that block an opportunity | After V1 | Changes which plans are refused |
+| Plans on indices | After V1 | Needs a new financial contract |
+| Message on the phone | After V1 | Uses a new outside service, to be accepted first |
+| Limit on linked positions | After V1 | Changes a risk decision |
+| Measure if a situation wins | V2 | Quantitative research |
 
 ## 16. Explicit non-goals
 
@@ -383,6 +471,8 @@ A journey is usable only when ALL of the following hold:
       proven success/failure/idempotency/unknown-outcome behavior.
 - [x] Trader observes the resulting state (positions/trade records). PAPER,
       then cTrader on 2026-12-28.
+- [ ] Trader has tried each analysis tool with real prices, and its facts match
+      cTrader (§H).
 - [x] Strategy-legitimacy human decision recorded (§C) on 2026-12-29.
 - [x] Known limitations documented (mono-instance, legacy exception if kept,
       reconciliation procedure if manual).
