@@ -153,7 +153,7 @@ tard, la position n'existait plus. Seule la fermeture complète a été essayée
 |---|---|
 | Après un ordre, la page Positions ne disait pas qu'une lecture du compte était attendue. Le trader a cru à une erreur | La page dit qu'un ordre a été accepté, que sa position n'apparaît pas encore et vers quelle heure le compte sera relu |
 | Après une fermeture acceptée, la position et le bouton de fermeture restaient affichés jusqu'à la lecture suivante | La page dit que la fermeture est acceptée, et ce message remplace le bouton |
-| La demande de fermeture restait « Reconnue » après la disparition de la position, sauf en cliquant sur « Réconcilier » | La lecture du compte termine la demande quand la position a disparu et que ses transactions prouvent la fermeture |
+| La demande de fermeture restait « Reconnue » (nommée maintenant « Acceptée ») après la disparition de la position, sauf en cliquant sur « Réconcilier » | La lecture du compte termine la demande quand la position a disparu et que ses transactions prouvent la fermeture |
 
 La limite de deux minutes entre deux lectures ne change pas. L'évaluation du risque peut lire le compte juste avant l'ordre,
 ce qui repousse d'autant la lecture suivante.

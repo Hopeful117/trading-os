@@ -8,12 +8,14 @@ import {
   catchError,
   combineLatest,
   distinctUntilChanged,
+  filter,
   finalize,
   map,
   merge,
   Observable,
   of,
   shareReplay,
+  skip,
   startWith,
   Subject,
   switchMap,
@@ -240,7 +242,7 @@ export class Positions {
     switchMap((accountId) =>
       accountId === null
         ? of(null)
-        : merge(timer(0, 60_000), this.refreshPositions).pipe(
+        : merge(timer(0, 60_000), this.refreshPositions, this.openPositionsChanged(accountId)).pipe(
             switchMap(() =>
               this.positionService.getClosedTrades(accountId).pipe(
                 map((trades) => ({ trades, loading: false, error: false })),
@@ -251,6 +253,17 @@ export class Positions {
           ),
     ),
   );
+
+  /** A position that disappears may just have become a closed trade. */
+  private openPositionsChanged(accountId: string): Observable<string> {
+    return this.viewModel$.pipe(
+      filter((viewModel) => viewModel.selectedAccountId === accountId),
+      filter((viewModel) => !viewModel.positionsLoading && !viewModel.positionsError),
+      map((viewModel) => viewModel.positions.map((position) => position.positionId).join()),
+      distinctUntilChanged(),
+      skip(1),
+    );
+  }
 
   private withUnfinishedCloses(
     accountId: string,
@@ -422,6 +435,24 @@ export class Positions {
     );
   }
 
+  /** The next reading should end the close: until then, checking it by hand proves nothing more. */
+  awaitsReading(position: OpenPositionDashboardView, pending: PendingReading | null): boolean {
+    return this.isCloseAccepted(position) && !!pending?.expectedAt;
+  }
+
+  /** The card of an open position already shows its accepted close. */
+  closesToShow(vm: PositionsViewModel): PositionCloseState[] {
+    return vm.closeResults.filter(
+      (result) =>
+        !vm.positions.some(
+          (position) =>
+            position.positionId === result.positionId &&
+            position.accountId === result.accountId &&
+            this.isCloseAccepted(position),
+        ),
+    );
+  }
+
   /** A reading planned for a past time is about to run. */
   isStillToCome(expectedAt: string): boolean {
     return Date.parse(expectedAt) > Date.now();
@@ -529,7 +560,7 @@ export class Positions {
       case 'SUBMITTED':
         return 'Soumise';
       case 'ACKNOWLEDGED':
-        return 'Reconnue';
+        return 'Acceptée';
       case 'REJECTED':
         return 'Rejetée';
       case 'UNKNOWN':

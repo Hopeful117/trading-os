@@ -140,6 +140,25 @@ describe('Positions', () => {
     });
   });
 
+  it('reads the closed trades again as soon as a position disappears', async () => {
+    vi.useFakeTimers();
+    try {
+      fixture = TestBed.createComponent(Positions);
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(positionService.getClosedTrades).toHaveBeenCalledTimes(1);
+
+      positionService.getPositions.mockReturnValue(
+        of({ positions: [positions[1]], observedAt: null }),
+      );
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(positionService.getClosedTrades).toHaveBeenCalledTimes(2);
+    } finally {
+      fixture.destroy();
+      vi.useRealTimers();
+    }
+  });
+
   it('replaces the close button of a cTrader position whose close is accepted', async () => {
     positionService.getPositions.mockReturnValue(
       of({ positions: [{ ...positions[0], provider: 'CTRADER' }], observedAt: null }),
@@ -346,7 +365,7 @@ describe('Positions', () => {
       positionService.getUnfinishedCloses.mockReturnValue(of([unfinished('ACKNOWLEDGED', 0)]));
       await create();
 
-      expect(text()).toContain('Reconnue');
+      expect(text()).toContain('Acceptée');
       expect(checkButton()).not.toBeNull();
     });
 
@@ -768,7 +787,7 @@ describe('Positions', () => {
     expect(comp.closeStatusLabel(null)).toBe('');
     expect(comp.closeStatusLabel('CREATED')).toBe('Créée');
     expect(comp.closeStatusLabel('SUBMITTED')).toBe('Soumise');
-    expect(comp.closeStatusLabel('ACKNOWLEDGED')).toBe('Reconnue');
+    expect(comp.closeStatusLabel('ACKNOWLEDGED')).toBe('Acceptée');
     expect(comp.closeStatusLabel('REJECTED')).toBe('Rejetée');
     expect(comp.closeStatusLabel('UNKNOWN')).toBe('Incertain');
     expect(comp.closeStatusLabel('CLOSED')).toBe('Fermée');
@@ -826,7 +845,7 @@ describe('Positions', () => {
     expect(comp.closeStatusLabel(null)).toBe('');
     expect(comp.closeStatusLabel('CREATED')).toBe('Créée');
     expect(comp.closeStatusLabel('SUBMITTED')).toBe('Soumise');
-    expect(comp.closeStatusLabel('ACKNOWLEDGED')).toBe('Reconnue');
+    expect(comp.closeStatusLabel('ACKNOWLEDGED')).toBe('Acceptée');
     expect(comp.closeStatusLabel('REJECTED')).toBe('Rejetée');
     expect(comp.closeStatusLabel('UNKNOWN')).toBe('Incertain');
     expect(comp.closeStatusLabel('CLOSED')).toBe('Fermée');

@@ -21,9 +21,9 @@
       }
     </header>
 
-    @if (vm.closeResults.length > 0) {
+    @if (closesToShow(vm).length > 0) {
       <section class="state-panel" data-testid="close-results">
-        @for (result of vm.closeResults; track result.accountId + ':' + result.positionId) {
+        @for (result of closesToShow(vm); track result.accountId + ':' + result.positionId) {
           <div class="close-result" [class]="closeStatusClass(result.status)">
             <strong>{{ result.symbol ?? result.positionId }}</strong>
             <span>{{ closeStatusLabel(result.status) }}</span>
@@ -58,7 +58,12 @@
     }
 
     @if (vm.pendingReading; as pending) {
-      <section class="state-panel warning" role="status" data-testid="pending-reading">
+      <section
+        class="state-panel"
+        [class]="pending.expectedAt ? 'info' : 'warning'"
+        role="status"
+        data-testid="pending-reading"
+      >
         @if (pending.cause === 'ORDER') {
           <p>
             cTrader a accepté un ordre à
@@ -125,7 +130,9 @@
         @if (last.lateReason) {
           <p>{{ last.lateReason }}</p>
         }
-        <p>Une position ouverte depuis n'apparaît pas ici : vérifiez dans cTrader.</p>
+        @if (vm.pendingReading?.cause !== 'ORDER') {
+          <p>Une position ouverte depuis n'apparaît pas ici : vérifiez dans cTrader.</p>
+        }
       </section>
     } @else if (vm.positions.length === 0) {
       <section class="state-panel empty">Aucune position ouverte.</section>
@@ -404,7 +411,8 @@
                     }
                     @if (
                       position.source === 'BROKER' &&
-                      canCheck(getCloseState(position.positionId, position.accountId))
+                      canCheck(getCloseState(position.positionId, position.accountId)) &&
+                      !awaitsReading(position, vm.pendingReading)
                     ) {
                       <button
                         class="btn-reconcile"
