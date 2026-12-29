@@ -48,6 +48,14 @@ describe('TokenService', () => {
     expect(service.getUsername()).toBe('alice');
   });
 
+  it('getExpiresAt reads the end of the session, or null when it is unknown', () => {
+    localStorage.setItem('jwt', `header.${btoa(JSON.stringify({ exp: 1798575899 }))}.signature`);
+    expect(service.getExpiresAt()).toBe(1798575899000);
+
+    localStorage.setItem('jwt', 'not-a-jwt');
+    expect(service.getExpiresAt()).toBeNull();
+  });
+
   it('isLoggedIn returns true when token exists', () => {
     localStorage.setItem('jwt', 'existing-token');
     expect(service.isLoggedIn()).toBe(true);

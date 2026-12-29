@@ -81,7 +81,7 @@ parti : deux défauts ont empêché de le créer. L'exercice recommence avec un 
 | Défaut | Cause | Correction |
 |---|---|---|
 | Un plan dont le risque a été approuvé deux fois ne pouvait plus être exécuté. La page affichait à tort « Les services de trading sont temporairement indisponibles » | Un plan accepté n'est lié qu'à une seule approbation, la première. Après un rechargement, la page en demandait une seconde, qui ne pouvait pas servir | La page reprend l'approbation existante, et une nouvelle demande la renvoie. Un refus de ce type a maintenant sa propre explication |
-| La session du site s'est terminée entre le contrôle du risque et l'ordre. Il a fallu retrouver le plan après la reconnexion | La session a une durée fixe, et la page de connexion renvoyait toujours à l'accueil | La reconnexion ramène à la page ouverte. La durée de la session n'a pas changé, et rien n'avertit encore avant la fin |
+| La session du site s'est terminée entre le contrôle du risque et l'ordre. Il a fallu retrouver le plan après la reconnexion | La session a une durée fixe, et la page de connexion renvoyait toujours à l'accueil | Un message avertit 30 minutes avant la fin, et la reconnexion ramène à la page ouverte. La durée de la session n'a pas changé |
 
 Le contrôle du risque n'est pas affaibli : Trading OS le refait avec les données du moment juste avant d'envoyer un ordre
 d'entrée, et bloque l'ordre s'il n'est plus approuvé.
