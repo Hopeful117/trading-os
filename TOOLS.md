@@ -96,6 +96,12 @@ Le script `test-all.sh` couvre les huit modules Maven valides par le projet,
 ainsi que les tests et le build Angular. Il ne couvre pas automatiquement les
 projets Python ni `ctrader-openapi-technical`.
 
+## Relais des essais cTrader
+
+Outil manuel pour provoquer un refus de cTrader ou la perte de sa reponse, sur
+un seul ordre. Il n'est jamais lance par le demarrage normal. Mode d'emploi :
+[scripts/ctrader-drill-relay](scripts/ctrader-drill-relay/README.md).
+
 ## Outils Python
 
 ### AI Engine

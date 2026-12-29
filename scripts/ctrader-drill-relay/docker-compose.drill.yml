@@ -1,0 +1,27 @@
+# Drills of Story 0272 only. Never loaded by the normal start. See README.md.
+services:
+  ctrader-relay:
+    image: python:3.13-slim
+    container_name: ctrader-relay
+    hostname: ctrader-relay
+    command:
+      - python
+      - /relay/ctrader_drill_relay.py
+      - --essai
+      - ${CTRADER_DRILL_MODE:?choose refus or reponse-perdue}
+      - --ecoute
+      - ctrader-relay
+    volumes:
+      - ./scripts/ctrader-drill-relay:/relay:ro
+    networks:
+      - trading-network
+    # A restart would prepare the drill again.
+    restart: "no"
+    read_only: true
+    cap_drop:
+      - ALL
+
+  broker-service:
+    environment:
+      CTRADER_WEBSOCKET_ENDPOINT: ws://ctrader-relay:5036/${CTRADER_ENVIRONMENT:-demo}.ctraderapi.com
+      CTRADER_SAFETY_EXECUTION_ENABLED: ${CTRADER_DRILL_EXECUTION:?set to true only with the agreement of the trader}

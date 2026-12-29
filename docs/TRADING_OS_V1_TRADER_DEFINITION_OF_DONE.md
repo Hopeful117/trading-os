@@ -269,7 +269,8 @@ Mocks and unit tests do NOT satisfy this section.
    display is Story 0271.
 2. **Three broker drills** (§E): repeated request, refusal by cTrader, lost
    answer. The [report](validation/ctrader-demo-execution-2026-12-28.md) says how
-   to run the first. Story 0272 proposes a method for the other two.
+   to run the first. The [relay](../scripts/ctrader-drill-relay/README.md) of
+   Story 0272 is ready for the other two.
 3. **One cTrader opportunity that becomes a plan** (§B). It needs Story 0270,
    then a favourable market. Manual plans already work.
 4. **Closing walk-through** (§A, §B, §G): evidence view, strategy status, failure
