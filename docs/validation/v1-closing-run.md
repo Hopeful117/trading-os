@@ -6,12 +6,13 @@ public.
 
 | Essai | Date | Résultat |
 |---|---|---|
-| Comparer des stops (Story 0287) | 29 décembre 2026 | Quantités justes. Reste à vérifier sur le site et à noter la version |
+| Comparer des stops (Story 0287) | 29 décembre 2026 | Quantités justes. Reste à vérifier sur le site |
 
 ## Comparer des stops (`compare_plan_sizes`)
 
 Essai fait par le trader dans Claude, le 29 décembre 2026 à 20 h 35, heure de Paris. Vente d'EUR/USD au marché, entrée
-estimée à 1.06263, objectif à 1.0600, 250 USD à risquer.
+estimée à 1.06263, objectif à 1.0600, 250 USD à risquer. Version installée : `main` au commit `475b5836`, avec la PR 365 et
+l'exécution des ordres désactivée.
 
 | | Stop 1.0641 | Stop 1.0669 |
 |---|---|---|
@@ -49,4 +50,4 @@ calcul.
 
 - [x] Préparer le plan avec l'un des deux stops, puis comparer les quantités.
 - [ ] Vérifier sur le site que ce plan est le seul créé pendant l'essai.
-- [ ] Noter le commit installé.
+- [x] Noter le commit installé.
