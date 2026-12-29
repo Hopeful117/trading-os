@@ -110,7 +110,7 @@ le résultat et la durée. Une différence qui reste inexpliquée bloque la clô
    - [ ] Un stop du mauvais côté est refusé avec une phrase claire.
 5. **Comparer des stops** (`compare_plan_sizes`, Story 0287, une fois installée). Donner un montant à risquer et deux
    stops, puis préparer le plan avec l'un des deux.
-   - [ ] La quantité du plan est celle de la comparaison, sauf si le prix a bougé entre les deux.
+   - [x] La quantité du plan est celle de la comparaison, sauf si le prix a bougé entre les deux.
    - [ ] La comparaison seule n'a créé aucun plan.
 6. **Calendrier** (`read_economic_calendar`), pour EUR/USD sur sept jours.
    - [ ] Les annonces américaines ont la même heure et les mêmes valeurs que la page du site.

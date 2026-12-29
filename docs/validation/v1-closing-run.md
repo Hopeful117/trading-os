@@ -6,7 +6,7 @@ public.
 
 | Essai | Date | Résultat |
 |---|---|---|
-| Comparer des stops (Story 0287) | 29 décembre 2026 | En partie : la comparaison est juste, le plan reste à préparer |
+| Comparer des stops (Story 0287) | 29 décembre 2026 | Quantités justes. Reste à vérifier sur le site et à noter la version |
 
 ## Comparer des stops (`compare_plan_sizes`)
 
@@ -28,8 +28,25 @@ de la réponse. Ils sont justes. La quantité est arrondie vers le bas, donc la 
 **Dit par la réponse :** aucun plan n'a été créé. Les commissions, les frais de nuit, le glissement, les positions déjà
 ouvertes et la marge restante avant les limites de perte ne sont pas comptés.
 
+### Le plan préparé ensuite
+
+Le trader a préparé le plan avec le stop à 1.0641, environ deux minutes plus tard. Le plan est resté à l'état de
+proposition. Ni approbation ni exécution n'a été demandée, et aucun ordre n'a été passé.
+
+| | Comparaison | Plan |
+|---|---|---|
+| Prix de référence | 1.06263 | 1.06267 |
+| Distance du stop | 0.00147 | 0.00143 |
+| Quantité | 170 000 EUR | 174 000 EUR |
+| Perte prévue au stop | 249,90 USD | 248,82 USD |
+| Ratio gain/risque | 1,79 | 1,87 |
+
+**Vérifié :** le prix a bougé de 0,4 pip entre les deux demandes, et cela explique tout l'écart. Le stop est plus proche, donc
+250 USD permettent une quantité plus grande : 250 ÷ 0.00143 = 174 825, arrondi à 174 000. Les deux résultats suivent le même
+calcul.
+
 **Reste à faire :**
 
-- [ ] Préparer le plan avec l'un des deux stops, puis comparer les quantités.
-- [ ] Vérifier sur le site qu'aucun plan n'est venu de la comparaison seule.
+- [x] Préparer le plan avec l'un des deux stops, puis comparer les quantités.
+- [ ] Vérifier sur le site que ce plan est le seul créé pendant l'essai.
 - [ ] Noter le commit installé.
