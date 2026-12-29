@@ -7,6 +7,7 @@ public.
 | Essai | Date | Résultat |
 |---|---|---|
 | Comparer des stops (Story 0287) | 29 décembre 2026 | Quantités justes. Reste à vérifier sur le site |
+| Comparer les marchés sur le site (Story 0285) | 29 décembre 2026 | Deux défauts trouvés, puis corrigés par la PR 367. Le reste est à comparer avec les graphiques |
 
 ## Comparer des stops (`compare_plan_sizes`)
 
@@ -32,7 +33,8 @@ ouvertes et la marge restante avant les limites de perte ne sont pas comptés.
 ### Le plan préparé ensuite
 
 Le trader a préparé le plan avec le stop à 1.0641, environ deux minutes plus tard. Le plan est resté à l'état de
-proposition. Ni approbation ni exécution n'a été demandée, et aucun ordre n'a été passé.
+proposition. Ni approbation ni exécution n'a été demandée, et aucun ordre n'a été passé. Le trader a
+ensuite rejeté ce plan.
 
 | | Comparaison | Plan |
 |---|---|---|
@@ -51,3 +53,21 @@ calcul.
 - [x] Préparer le plan avec l'un des deux stops, puis comparer les quantités.
 - [ ] Vérifier sur le site que ce plan est le seul créé pendant l'essai.
 - [x] Noter le commit installé.
+
+## Comparer les marchés sur le site
+
+Premier essai avec de vrais marchés, le 29 décembre 2026. Il a montré deux défauts :
+
+| Défaut | Correction (PR 367) | Vu après l'installation |
+|---|---|---|
+| Une cassure de l'or à 3613.28 restait affichée alors que le prix était revenu sous ce niveau | Une bougie terminée de l'autre côté du niveau met fin à la cassure | La cassure n'apparaît plus |
+| EUR/USD apparaissait deux fois sous le même nom | Le type de produit suit le nom du marché | Les deux lignes affichent CFD et Spot |
+
+Version installée après la correction : `main` au commit `82a4e63f`, avec l'exécution des ordres désactivée. Market Data n'a
+pas été redémarré.
+
+**Reste à faire :**
+
+- [ ] Comparer deux situations, l'ordre des devises et trois liens avec les graphiques cTrader.
+- [ ] Vérifier que le site et Claude donnent les mêmes situations.
+- [ ] Noter la durée pour les dix marchés.

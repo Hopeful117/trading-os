@@ -121,6 +121,8 @@ le résultat et la durée. Une différence qui reste inexpliquée bloque la clô
 7. **Devises et marchés liés** (`read_market_links`).
    - [ ] L'ordre des devises et trois liens correspondent aux graphiques.
 8. **Veille** (`read_market_watch`). Remplir `MARKET_WATCH_MARKETS`, puis laisser l'ordinateur allumé une journée.
+   Un nom présent deux fois chez cTrader, comme EUR/USD en CFD et en Spot, n'est pas surveillé : la veille répond
+   `AMBIGUOUS_MARKET`. Choisir d'autres marchés, ou éteindre un des deux.
    - [ ] Le soir, Claude donne les nouvelles situations, et elles se voient sur les graphiques.
    - [ ] Les périodes sans lecture sont nommées.
 9. **Sur le site** (Stories 0284 et 0285, une fois installées). Ouvrir la page d'EUR/USD, partie « Lecture du marché ».
