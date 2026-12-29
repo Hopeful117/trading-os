@@ -1,0 +1,115 @@
+@if (viewModel$ | async; as vm) {
+  <main class="comparison-page">
+    <header>
+      <h1>Comparer les marchés</h1>
+      <p class="facts-note">
+        Pour choisir quel marché ouvrir. Des faits, pas un conseil : personne n’a mesuré si ces
+        situations précèdent un gain.
+      </p>
+    </header>
+
+    <section class="facts-panel" aria-labelledby="choice-title" data-testid="choice">
+      <div class="facts-header">
+        <h2 id="choice-title">Marchés choisis : {{ vm.chosen.length }} sur {{ maximum }}</h2>
+        <button
+          type="button"
+          class="start"
+          data-testid="start"
+          [disabled]="vm.loading || vm.problem !== null"
+          (click)="start(vm.chosen)"
+        >
+          {{ vm.loading ? 'Lecture en cours…' : 'Comparer' }}
+        </button>
+      </div>
+
+      @if (vm.catalogue.error; as message) {
+        <p class="facts-warning" role="alert" data-testid="catalogue-error">{{ message }}</p>
+        <button type="button" (click)="catalogueRequests$.next()">Réessayer</button>
+      } @else if (vm.catalogue.loading) {
+        <p class="facts-note">Lecture des marchés…</p>
+      } @else {
+        <ul class="chips">
+          @for (market of vm.chosen; track market.marketId) {
+            <li>
+              <button
+                type="button"
+                data-testid="chosen"
+                [attr.aria-label]="'Retirer ' + market.symbol"
+                (click)="remove(vm.chosen, market)"
+              >
+                {{ market.symbol }} <small>{{ providerText(market.provider) }}</small>
+                <span aria-hidden="true">×</span>
+              </button>
+            </li>
+          }
+        </ul>
+        @if (vm.problem; as problem) {
+          <p class="facts-warning" data-testid="choice-problem">{{ problem }}</p>
+        }
+        @if (vm.full) {
+          <p class="facts-note">Retirez un marché pour en ajouter un autre.</p>
+        } @else {
+          <label class="search">
+            <small>Ajouter un marché</small>
+            <input
+              #searchInput
+              type="search"
+              placeholder="EUR/USD"
+              data-testid="search"
+              [value]="vm.search"
+              (input)="search(searchInput.value)"
+            />
+          </label>
+          @if (vm.search) {
+            <ul class="chips">
+              @for (market of vm.found; track market.marketId) {
+                <li>
+                  <button type="button" data-testid="found" (click)="add(vm.chosen, market)">
+                    + {{ market.symbol }} <small>{{ providerText(market.provider) }}</small>
+                  </button>
+                </li>
+              } @empty {
+                <li class="facts-note">Aucun autre marché avec ce nom.</li>
+              }
+            </ul>
+          }
+        }
+        @if (vm.state === null) {
+          <p class="facts-note">
+            La lecture peut durer environ 25 secondes, puis autant pour les devises et les liens.
+          </p>
+        }
+      }
+    </section>
+
+    @if (vm.state; as state) {
+      @if (vm.choiceChanged) {
+        <p class="facts-warning" data-testid="choice-changed">
+          Le choix a changé depuis cette lecture. Cliquez sur « Comparer » pour la refaire.
+        </p>
+      }
+      <div aria-live="polite">
+        @if (state.comparison.loading) {
+          <p class="facts-note">Lecture des situations…</p>
+        } @else if (state.comparison.error) {
+          <p class="facts-warning" role="alert" data-testid="comparison-error">
+            {{ state.comparison.error }}
+          </p>
+        }
+        @if (state.links?.loading) {
+          <p class="facts-note">Lecture des devises et des liens…</p>
+        } @else if (state.links?.error) {
+          <p class="facts-warning" role="alert" data-testid="links-error">
+            {{ state.links?.error }}
+          </p>
+        }
+      </div>
+      @if (state.comparison.value; as comparison) {
+        <app-market-situations [comparison]="comparison" [names]="vm.names" />
+      }
+      @if (state.links?.value; as links) {
+        <app-market-links [links]="links" [names]="vm.names" />
+      }
+    }
+  </main>
+}

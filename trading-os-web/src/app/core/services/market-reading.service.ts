@@ -8,6 +8,7 @@ import {
   comingAnnouncements,
   EconomicCalendar,
 } from '../models/economic-calendar.model';
+import { MarketComparison, MarketLinks } from '../models/market-comparison.model';
 import { MarketReading } from '../models/market-reading.model';
 
 @Injectable({ providedIn: 'root' })
@@ -27,5 +28,20 @@ export class MarketReadingService {
         params: { marketIds: marketId, days: 1 },
       })
       .pipe(map(comingAnnouncements));
+  }
+
+  /** Can take 25 seconds. The markets left out are in the answer. */
+  compare(marketIds: string[]): Observable<MarketComparison> {
+    return this.http.get<MarketComparison>(
+      `${environment.gatewayUrl}v1/intelligence/market-comparison`,
+      { params: { marketIds: marketIds.join(',') } },
+    );
+  }
+
+  /** Can take 25 seconds too. */
+  links(marketIds: string[]): Observable<MarketLinks> {
+    return this.http.get<MarketLinks>(`${environment.gatewayUrl}v1/intelligence/market-links`, {
+      params: { marketIds: marketIds.join(',') },
+    });
   }
 }

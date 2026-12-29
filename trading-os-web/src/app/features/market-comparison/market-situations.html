@@ -1,0 +1,56 @@
+<p class="facts-note">Situations lues {{ dateTimeText(comparison().comparedAt) }}</p>
+
+@for (group of groups(); track group.id) {
+  <section class="facts-panel" [attr.data-testid]="group.id">
+    <h2>{{ group.title }}</h2>
+    <div class="facts-grid">
+      @for (market of group.markets; track market.marketId) {
+        <article class="facts-block" data-testid="compared-market">
+          <h3>
+            <a [routerLink]="['/markets', market.marketId]">{{ market.symbol }}</a>
+            <small> {{ providerText(market.provider) }}</small>
+          </h3>
+          <p>
+            <small>
+              {{ numberText(market.price.value) }}, {{ priceSourceText(market.price.source) }},
+              {{ ageText(market.price.ageSeconds) }}
+            </small>
+          </p>
+          <ul class="facts-list">
+            @for (situation of market.situations; track $index) {
+              <li>
+                <span>
+                  {{ situationText(situation) }}
+                  @if (levelText(situation); as distance) {
+                    <small>{{ distance }}</small>
+                  }
+                </span>
+              </li>
+            }
+          </ul>
+          @for (warning of market.warnings; track $index) {
+            <p class="facts-warning">{{ warningText(warning) }}</p>
+          }
+          @for (trend of market.trends; track trend.interval) {
+            <p class="facts-note">
+              {{ intervalText(trend.interval) }} : {{ directionText(trend.direction) }}
+            </p>
+          }
+        </article>
+      } @empty {
+        <p class="facts-note">{{ group.empty }}</p>
+      }
+    </div>
+  </section>
+}
+
+@if (comparison().notRead.length > 0) {
+  <section class="facts-panel" data-testid="not-read">
+    <h2>Marchés non lus</h2>
+    @for (market of comparison().notRead; track market.marketId) {
+      <p class="facts-warning">
+        {{ names().get(market.marketId) ?? 'Marché inconnu' }} : {{ notReadText(market.reason) }}
+      </p>
+    }
+  </section>
+}

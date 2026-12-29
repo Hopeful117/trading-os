@@ -98,6 +98,10 @@ export class Markets {
     void this.router.navigate(['/markets', market.marketId]);
   }
 
+  compareMarkets(): void {
+    void this.router.navigate(['/market-comparison']);
+  }
+
   applyFilter(filter: MarketFilter): void {
     this.filterSubject.next(filter);
   }

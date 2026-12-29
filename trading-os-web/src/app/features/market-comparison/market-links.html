@@ -1,0 +1,89 @@
+<p class="facts-note">
+  Devises et liens calculés {{ dateTimeText(links().calculatedAt) }}, avec les prix de chaque jour
+</p>
+
+<section class="facts-panel" data-testid="currencies">
+  <h2>Devises</h2>
+  @if (links().currencies.problem; as problem) {
+    <p class="facts-warning">{{ rankingProblem(problem) }}</p>
+  } @else {
+    <p class="facts-note">
+      Chaque devise est comparée à la moyenne des autres. La plus forte est en premier.
+      {{ untilText(links().currencies.until) }}
+    </p>
+    <div class="facts-grid">
+      @for (period of links().currencies.periods; track period.days) {
+        <article class="facts-block" data-testid="period">
+          <h3>{{ period.days }} {{ period.days > 1 ? 'jours' : 'jour' }}</h3>
+          <small>Depuis la clôture du {{ dayText(period.sinceCloseOf) }}</small>
+          <ul class="facts-list">
+            @for (value of period.currencies; track value.currency) {
+              <li>
+                <span>{{ value.currency }}</span>
+                <span class="facts-end">{{ changeText(value.changePercent) }}</span>
+              </li>
+            }
+          </ul>
+        </article>
+      }
+    </div>
+  }
+  @for (value of links().currencies.marketsLeftOut; track $index) {
+    <p class="facts-note">Non utilisé : {{ value.market }}, qui {{ leftOutText(value.reason) }}.</p>
+  }
+</section>
+
+<section class="facts-panel" data-testid="links">
+  <h2>Marchés liés</h2>
+  <p class="facts-note">
+    1 : toujours ensemble. −1 : toujours en sens opposé. Deux marchés sont liés à partir de
+    {{ numberText(links().rules.linkedFrom) }}, dans un sens ou dans l’autre. Deux trades sur des
+    marchés liés peuvent être le même pari.
+  </p>
+  <ul class="facts-list" data-testid="linked">
+    @for (link of linked(); track $index) {
+      <li>
+        <span>
+          {{ link.first }} et {{ link.second }}
+          <small>{{ linkText(link) }}</small>
+        </span>
+        <span class="facts-end">
+          {{ numberText(link.value) }}
+          <small>sur {{ link.days }} jours</small>
+        </span>
+      </li>
+    } @empty {
+      <li>
+        {{
+          links().links.length > 0
+            ? 'Aucun lien fort entre les paires calculées.'
+            : 'Aucune paire n’a pu être calculée.'
+        }}
+      </li>
+    }
+  </ul>
+  @for (pair of links().notCalculated; track $index) {
+    <p class="facts-warning">
+      {{ pair.first }} et {{ pair.second }} : {{ notCalculatedText(pair.reason, pair.commonDays) }}
+    </p>
+  }
+  @for (market of links().notRead; track market.marketId) {
+    <p class="facts-warning">
+      {{ market.symbol ?? names().get(market.marketId) ?? 'Marché inconnu' }} : liens non calculés,
+      {{ notReadText(market.reason) }}
+    </p>
+  }
+  @if (notLinked().length > 0) {
+    <details data-testid="not-linked">
+      <summary>Paires sans lien fort : {{ notLinked().length }}</summary>
+      <ul class="facts-list">
+        @for (link of notLinked(); track $index) {
+          <li>
+            <span>{{ link.first }} et {{ link.second }}</span>
+            <span class="facts-end">{{ numberText(link.value) }}</span>
+          </li>
+        }
+      </ul>
+    </details>
+  }
+</section>
