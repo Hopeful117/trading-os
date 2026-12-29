@@ -6,6 +6,8 @@ import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import java.time.Duration;
 import java.net.URI;
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.time.Instant;
 
@@ -30,7 +32,25 @@ public record CTraderMarketDataProperties(
          int maxTrendbarRows,
          boolean symbolDiagnosticsEnabled,
          long symbolDiagnosticsAccountId,
-         long symbolDiagnosticsSymbolId) {
+         long symbolDiagnosticsSymbolId,
+         List<String> markets,
+         List<String> contracts) {
+    public CTraderMarketDataProperties(CTraderEnvironment environment, String clientId, String clientSecret,
+                                       String authorizationEndpoint, String redirectUri, String tokenEndpoint,
+                                       String websocketEndpoint, Duration requestTimeout, Duration authorizationStateTtl,
+                                       Map<String, String> symbolMappings, Map<String, String> symbolProductTypes,
+                                       Map<String, String> symbolContractMultipliers,
+                                       Map<String, String> symbolContractSourceVersions,
+                                       List<ContractReference> contractReferences, long externalAccountId,
+                                       int maxTrendbarPages, int maxTrendbarRows, boolean symbolDiagnosticsEnabled,
+                                       long symbolDiagnosticsAccountId, long symbolDiagnosticsSymbolId) {
+        this(environment, clientId, clientSecret, authorizationEndpoint, redirectUri, tokenEndpoint,
+                websocketEndpoint, requestTimeout, authorizationStateTtl, symbolMappings, symbolProductTypes,
+                symbolContractMultipliers, symbolContractSourceVersions, contractReferences, externalAccountId,
+                maxTrendbarPages, maxTrendbarRows, symbolDiagnosticsEnabled, symbolDiagnosticsAccountId,
+                symbolDiagnosticsSymbolId, List.of(), List.of());
+    }
+
     public CTraderMarketDataProperties(CTraderEnvironment environment, String clientId, String clientSecret,
                                        String websocketEndpoint, Duration requestTimeout,
                                        Map<String, String> symbolMappings) {
@@ -93,11 +113,19 @@ public record CTraderMarketDataProperties(
         if (authorizationStateTtl.isZero() || authorizationStateTtl.isNegative()) {
             throw new IllegalArgumentException("cTrader authorization state TTL must be positive");
         }
-        symbolMappings = symbolMappings == null ? Map.of() : Map.copyOf(symbolMappings);
-        symbolProductTypes = symbolProductTypes == null ? Map.of() : Map.copyOf(symbolProductTypes);
+        markets = markets == null ? List.of() : List.copyOf(markets);
+        contracts = contracts == null ? List.of() : List.copyOf(contracts);
+        Map<String, String> mappings = symbolMappings == null ? new HashMap<>() : new HashMap<>(symbolMappings);
+        Map<String, String> types = symbolProductTypes == null ? new HashMap<>() : new HashMap<>(symbolProductTypes);
+        CTraderMarketSettings.addMarkets(markets, mappings, types);
+        symbolMappings = Map.copyOf(mappings);
+        symbolProductTypes = Map.copyOf(types);
          symbolContractMultipliers = symbolContractMultipliers == null ? Map.of() : Map.copyOf(symbolContractMultipliers);
          symbolContractSourceVersions = symbolContractSourceVersions == null ? Map.of() : Map.copyOf(symbolContractSourceVersions);
-        contractReferences = contractReferences == null ? List.of() : List.copyOf(contractReferences);
+        List<ContractReference> references =
+                contractReferences == null ? new ArrayList<>() : new ArrayList<>(contractReferences);
+        references.addAll(CTraderMarketSettings.contracts(contracts));
+        contractReferences = List.copyOf(references);
         if (maxTrendbarPages < 1 || maxTrendbarRows < 1) {
             throw new IllegalArgumentException("cTrader trendbar bounds must be positive");
         }
