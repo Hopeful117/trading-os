@@ -284,4 +284,9 @@ describe('Markets', () => {
     expect(alert()).toBeNull();
     expect(failed.nativeElement.querySelectorAll('.market-row').length).toBe(3);
   });
+
+  it('should open the comparison of the markets', () => {
+    component.compareMarkets();
+    expect(routerMock.navigate).toHaveBeenCalledWith(['/market-comparison']);
+  });
 });

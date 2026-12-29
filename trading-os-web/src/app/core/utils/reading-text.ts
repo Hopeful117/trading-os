@@ -9,6 +9,7 @@ const INTERVALS: Record<string, string> = {
   ONE_HOUR: '1 heure',
   FOUR_HOURS: '4 heures',
   ONE_DAY: '1 jour',
+  ONE_WEEK: '1 semaine',
 };
 
 const PRICE_SOURCES: Record<string, string> = {
@@ -26,6 +27,28 @@ const STATUSES: Record<string, string> = {
   UNAVAILABLE: 'Les bougies n’ont pas pu être lues.',
 };
 
+const DIRECTIONS: Record<string, string> = {
+  UP: 'Tendance à la hausse',
+  DOWN: 'Tendance à la baisse',
+  NEUTRAL: 'Sans tendance nette',
+};
+
+const PROVIDERS: Record<string, string> = { CTRADER: 'cTrader', KRAKEN: 'Kraken' };
+
+export function providerText(provider: string): string {
+  return PROVIDERS[provider] ?? provider;
+}
+
+export function directionText(direction: string | null): string {
+  return DIRECTIONS[direction ?? ''] ?? 'Tendance inconnue';
+}
+
+/** For a distance that is positive above the price. */
+export function sideText(distance: number): string {
+  if (distance === 0) return 'au niveau du prix';
+  return `${distanceText(distance)} ${distance > 0 ? 'au-dessus' : 'en dessous'}`;
+}
+
 export function intervalText(interval: string): string {
   return INTERVALS[interval] ?? 'Durée inconnue';
 }
@@ -37,6 +60,18 @@ export function priceSourceText(source: string): string {
 /** Empty when the data is complete and recent. */
 export function statusText(status: string): string {
   return status === 'AVAILABLE' ? '' : (STATUSES[status] ?? 'État des données inconnu.');
+}
+
+const NOT_READ: Record<string, string> = {
+  TIME_LIMIT: 'le temps de lecture était dépassé, relancez la lecture.',
+  UNKNOWN_MARKET: 'ce marché n’est plus connu.',
+  CANDLES_UNAVAILABLE: 'ses prix passés n’ont pas pu être lus.',
+  OLD_DATA: 'ses prix passés sont trop anciens.',
+};
+
+/** Follows the name of a market and a colon. */
+export function notReadText(reason: string): string {
+  return NOT_READ[reason] ?? 'il n’a pas pu être lu.';
 }
 
 /** Like the prices of the rest of the site: a dot, and no grouping. */

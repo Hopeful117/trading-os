@@ -1,6 +1,6 @@
 # Story 0284: Show the Analysis Tools on the Site
 
-**Status:** Approved on 2026-12-29, developed, waiting for the review of the pull request and the real trial
+**Status:** Approved and merged on 2026-12-29 (PR 363), waiting for the installation and the real trial
 **Primary modules:** `trading-os-web`, `trading-core`
 **Baseline:** `main` at `98cae3f6`, the merge of PR 362 (Story 0283)
 
