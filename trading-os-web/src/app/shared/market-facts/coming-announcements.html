@@ -1,0 +1,48 @@
+<div class="facts-block" data-testid="coming-announcements">
+  <h3>Annonces jusqu’à {{ dateTimeText(announcements().until) }}</h3>
+  @if (problem(); as message) {
+    <p class="facts-warning">{{ message }}</p>
+  }
+  @if (announcements().uncoveredCurrencies.length > 0) {
+    <p class="facts-warning">
+      Aucune source à jour ne couvre {{ announcements().uncoveredCurrencies.join(', ') }}. Vérifiez
+      ces annonces ailleurs.
+    </p>
+  }
+  @if (announcements().list.length > 0) {
+    <ul class="facts-list">
+      @for (value of announcements().list; track $index) {
+        <li>
+          <span>
+            <strong>{{ value.title }}</strong>
+            <small>
+              {{ value.currencies.length > 0 ? value.currencies.join(', ') : 'devise inconnue' }} ·
+              importance {{ importanceText(value.importance) }}
+            </small>
+          </span>
+          <span class="facts-end">
+            {{
+              value.scheduledAt
+                ? dateTimeText(value.scheduledAt)
+                : dayText(value.day) + ', heure inconnue'
+            }}
+          </span>
+        </li>
+      }
+    </ul>
+  } @else if (!problem()) {
+    @if (readEntirely()) {
+      <p>Aucune annonce d’importance moyenne ou forte n’est connue pour ce marché.</p>
+    } @else {
+      <p class="facts-warning">
+        Le calendrier est incomplet : une annonce peut être prévue sans apparaître ici.
+      </p>
+    }
+  }
+  <p class="facts-note">
+    Les annonces de faible importance ne sont pas affichées.
+    @if (attributions().length > 0) {
+      Source : {{ attributions().join(', ') }}
+    }
+  </p>
+</div>

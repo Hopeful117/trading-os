@@ -6,6 +6,7 @@ import { NEVER, of, Subject, ReplaySubject, throwError } from 'rxjs';
 import { MarketDataStreamService } from '../../../core/services/market-data-stream.service';
 import { MarketService } from '../../../core/services/market.service';
 import { MarketDetail } from './markets-details';
+import { MarketReadingPanel } from '../market-reading/market-reading';
 import { MarketChartComponent } from '../market-chart-component/market-chart-component';
 import { OrderBookComponent } from '../order-book-component/order-book-component';
 import { RecentTradesComponent } from '../recent-trades-component/recent-trades-component';
@@ -27,6 +28,11 @@ class MockOrderBookComponent {
 @Component({ selector: 'app-recent-trades', template: '', standalone: true })
 class MockRecentTradesComponent {
   snapshot = input<any>(null);
+}
+
+@Component({ selector: 'app-market-reading', template: '', standalone: true })
+class MockMarketReadingPanel {
+  marketId = input('');
 }
 
 describe('MarketsDetails', () => {
@@ -105,9 +111,21 @@ describe('MarketsDetails', () => {
       ],
     })
       .overrideComponent(MarketDetail, {
-        remove: { imports: [MarketChartComponent, OrderBookComponent, RecentTradesComponent] },
+        remove: {
+          imports: [
+            MarketChartComponent,
+            MarketReadingPanel,
+            OrderBookComponent,
+            RecentTradesComponent,
+          ],
+        },
         add: {
-          imports: [MockMarketChartComponent, MockOrderBookComponent, MockRecentTradesComponent],
+          imports: [
+            MockMarketChartComponent,
+            MockMarketReadingPanel,
+            MockOrderBookComponent,
+            MockRecentTradesComponent,
+          ],
         },
       })
       .compileComponents();
@@ -168,9 +186,21 @@ describe('MarketsDetails', () => {
       ],
     })
       .overrideComponent(MarketDetail, {
-        remove: { imports: [MarketChartComponent, OrderBookComponent, RecentTradesComponent] },
+        remove: {
+          imports: [
+            MarketChartComponent,
+            MarketReadingPanel,
+            OrderBookComponent,
+            RecentTradesComponent,
+          ],
+        },
         add: {
-          imports: [MockMarketChartComponent, MockOrderBookComponent, MockRecentTradesComponent],
+          imports: [
+            MockMarketChartComponent,
+            MockMarketReadingPanel,
+            MockOrderBookComponent,
+            MockRecentTradesComponent,
+          ],
         },
       })
       .compileComponents();

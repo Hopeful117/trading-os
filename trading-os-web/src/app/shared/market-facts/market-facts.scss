@@ -1,0 +1,143 @@
+:host {
+  display: block;
+}
+
+.facts-panel {
+  margin-bottom: 1rem;
+  padding: 1.25rem;
+  color: #e7edf7;
+  background: #172235;
+  border: 1px solid #2a3b55;
+  border-radius: 12px;
+}
+
+.facts-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: start;
+  justify-content: space-between;
+}
+
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h2 {
+  font-size: 1.1rem;
+}
+
+h3 {
+  margin-bottom: 0.6rem;
+  font-size: 0.92rem;
+}
+
+button {
+  padding: 0.45rem 0.8rem;
+  color: #a9d4ff;
+  font: inherit;
+  font-size: 0.82rem;
+  background: transparent;
+  border: 1px solid #38506b;
+  border-radius: 0.45rem;
+  cursor: pointer;
+}
+
+button:hover:enabled,
+button:focus-visible {
+  color: #f2f7fc;
+  border-color: #65a9e8;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+small,
+.facts-note {
+  color: #9fb0c8;
+  font-size: 0.8rem;
+}
+
+.facts-note {
+  margin-top: 0.5rem;
+}
+
+.facts-warning {
+  margin: 0.4rem 0;
+  color: #f2c67e;
+  font-size: 0.88rem;
+}
+
+.facts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15.5rem), 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.facts-block {
+  min-width: 0;
+  padding: 1rem;
+  background: #111a2a;
+  border: 1px solid #24334a;
+  border-radius: 10px;
+}
+
+.facts-block + .facts-block,
+app-coming-announcements {
+  margin-top: 1rem;
+}
+
+.facts-grid .facts-block,
+.facts-grid app-coming-announcements {
+  margin-top: 0;
+}
+
+.facts-value {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+}
+
+.facts-value strong {
+  font-size: 1.1rem;
+}
+
+.facts-list {
+  margin: 0;
+  padding: 0;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+.facts-list li {
+  display: flex;
+  gap: 0.75rem;
+  justify-content: space-between;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid #1e2c42;
+}
+
+.facts-list li > span {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.facts-list .facts-end {
+  text-align: right;
+}
+
+.facts-end small {
+  white-space: nowrap;
+}
+
+.facts-list .facts-price {
+  color: #8bb9f2;
+  font-weight: 600;
+  border-bottom-color: #3f6ea8;
+}

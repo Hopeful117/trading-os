@@ -25,6 +25,7 @@ import {
   StatusBadge,
   StatusBadgeTone,
 } from '../../../../shared/workstation/status-badge/status-badge';
+import { PositionFollowUpPanel } from '../../position-follow-up/position-follow-up';
 import { refusalMessage } from '../../../../core/utils/service-refusal';
 
 type PositionIntelligencePageView =
@@ -34,7 +35,15 @@ type PositionIntelligencePageView =
 
 @Component({
   selector: 'app-position-intelligence',
-  imports: [AsyncPipe, DatePipe, RouterLink, FreshnessIndicator, MetricValue, StatusBadge],
+  imports: [
+    AsyncPipe,
+    DatePipe,
+    RouterLink,
+    FreshnessIndicator,
+    MetricValue,
+    PositionFollowUpPanel,
+    StatusBadge,
+  ],
   templateUrl: './position-intelligence.html',
   styleUrl: './position-intelligence.scss',
 })

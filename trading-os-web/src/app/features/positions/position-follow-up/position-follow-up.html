@@ -1,0 +1,146 @@
+@if (state$ | async; as state) {
+  <section
+    class="facts-panel"
+    aria-labelledby="position-follow-up-title"
+    data-testid="position-follow-up"
+  >
+    <header class="facts-header">
+      <div>
+        <h2 id="position-follow-up-title">Suivi de la position</h2>
+        @if (state.value; as followUp) {
+          <small>
+            Position lue {{ dateTimeText(followUp.positionsObservedAt) }}. Des faits, pas un
+            conseil.
+          </small>
+        }
+      </div>
+      <button
+        type="button"
+        data-testid="read-again"
+        [disabled]="state.loading"
+        (click)="requests$.next()"
+      >
+        {{ state.loading ? 'Lecture en cours…' : 'Relire' }}
+      </button>
+    </header>
+
+    @if (state.error; as message) {
+      <p class="facts-warning" role="alert" data-testid="follow-up-error">{{ message }}</p>
+    }
+
+    @if (state.value; as followUp) {
+      @for (position of followUp.positions; track position.positionId) {
+        @if (position.reason; as reason) {
+          <p class="facts-warning">{{ reasonText(reason) }}</p>
+        }
+        <div class="facts-grid">
+          <div class="facts-block facts-value">
+            <small>Prix de fermeture maintenant</small>
+            <strong>{{ numberText(position.closePrice?.price) }}</strong>
+            @if (position.closePrice; as close) {
+              <small>{{ priceSourceText(close.source) }}, {{ ageText(close.ageSeconds) }}</small>
+            }
+            <small>Depuis l’entrée : {{ moveText(position) }}</small>
+          </div>
+          <div class="facts-block facts-value" data-testid="stop">
+            <small>Stop loss</small>
+            @if (position.stopLoss.price !== null) {
+              <strong>{{ numberText(position.stopLoss.price) }}</strong>
+            }
+            @if (stopText(position.stopLoss); as message) {
+              <p class="facts-warning">{{ message }}</p>
+            } @else {
+              @if (position.stopLoss.distance !== null) {
+                <small>À {{ distanceText(position.stopLoss.distance) }} du prix</small>
+              }
+              @if (position.stopLoss.atOrBeyondEntry) {
+                <small>Au prix d’entrée ou mieux, sans les frais</small>
+              }
+            }
+          </div>
+          <div class="facts-block facts-value" data-testid="target">
+            <small>Objectif</small>
+            @if (position.target.price !== null) {
+              <strong>{{ numberText(position.target.price) }}</strong>
+            }
+            @if (targetText(position.target); as message) {
+              <p class="facts-warning">{{ message }}</p>
+            } @else {
+              @if (position.target.distance !== null) {
+                <small>À {{ distanceText(position.target.distance) }} du prix</small>
+              }
+            }
+          </div>
+          <div class="facts-block facts-value" data-testid="ratio">
+            <small>Gain restant pour 1 de risque restant</small>
+            <strong>{{ numberText(position.remainingRewardRisk) }}</strong>
+            <small>Sans commission, frais de nuit ni glissement</small>
+          </div>
+        </div>
+
+        @if (position.timeframes.length > 0) {
+          <div class="facts-grid">
+            @for (timeframe of position.timeframes; track timeframe.interval) {
+              <article class="facts-block" data-testid="follow-up-timeframe">
+                <h3>{{ intervalText(timeframe.interval) }}</h3>
+                @if (statusText(timeframe.status); as problem) {
+                  <p class="facts-warning">{{ problem }}</p>
+                }
+                @if (hasCandles(timeframe)) {
+                  <p>
+                    <strong>{{ trendText(timeframe.trend) }}</strong>
+                  </p>
+                  <p class="facts-note">ATR {{ numberText(timeframe.atr) }}</p>
+                  @if (position.stopLoss.distance !== null) {
+                    <p class="facts-note">Stop à {{ atrText(timeframe.stopDistanceInAtr) }}</p>
+                  }
+                  @if (position.target.distance !== null) {
+                    <p class="facts-note">
+                      Objectif à {{ atrText(timeframe.targetDistanceInAtr) }}
+                    </p>
+                  }
+                }
+              </article>
+            }
+          </div>
+
+          <div class="facts-grid">
+            @for (way of ways(position); track way.name) {
+              <article class="facts-block" data-testid="way">
+                <h3>Sur le chemin vers {{ way.name }}</h3>
+                <ul class="facts-list">
+                  @for (step of way.steps; track $index) {
+                    <li>
+                      <span>
+                        {{ numberText(step.price) }}
+                        <small>{{ step.name }}</small>
+                      </span>
+                      <span class="facts-end">
+                        {{ distanceText(step.distance) }}
+                        @if (step.inAtr) {
+                          <small>{{ step.inAtr }}</small>
+                        }
+                      </span>
+                    </li>
+                  }
+                </ul>
+                @if (way.withoutLevel.length > 0) {
+                  <p class="facts-note">Aucun niveau connu en {{ way.withoutLevel.join(', ') }}.</p>
+                }
+                @if (way.notRead.length > 0) {
+                  <p class="facts-warning">Niveaux non lus en {{ way.notRead.join(', ') }}.</p>
+                }
+                @if (!position.dayAndWeek || statusText(position.dayAndWeek.status)) {
+                  <p class="facts-warning">
+                    Les repères du jour et de la semaine sont anciens ou n’ont pas pu être lus.
+                  </p>
+                }
+              </article>
+            }
+          </div>
+        }
+      }
+      <app-coming-announcements [announcements]="followUp.announcements" />
+    }
+  </section>
+}
