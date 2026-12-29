@@ -5,6 +5,7 @@ import com.hope.trading.market_intelligence.adapter.marketdata.MarketResponse;
 import com.hope.trading.market_intelligence.adapter.news.NewsClient;
 import com.hope.trading.market_intelligence.adapter.news.NewsClient.CalendarAnnouncementResponse;
 import com.hope.trading.market_intelligence.application.calendar.EconomicCalendar.*;
+import com.hope.trading.market_intelligence.application.reading.Currencies;
 import com.hope.trading.market_intelligence.application.reading.MarketReadingException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,11 +30,6 @@ public class EconomicCalendarService {
     private static final Duration BEFORE = Duration.ofHours(24);
     private static final String LOW = "LOW";
     private static final String HIGH = "HIGH";
-    /** The codes that start with X are metals, funds or tests, apart from a few regional currencies. */
-    private static final Set<String> CURRENCIES = Currency.getAvailableCurrencies().stream()
-            .map(Currency::getCurrencyCode)
-            .filter(code -> !code.startsWith("X") || Set.of("XAF", "XCD", "XOF", "XPF").contains(code))
-            .collect(Collectors.toUnmodifiableSet());
 
     private final NewsClient news;
     private final MarketDataClient marketData;
@@ -111,7 +107,7 @@ public class EconomicCalendarService {
 
     private static List<String> currencies(MarketResponse market) {
         return Stream.of(market.baseAsset(), market.quoteAsset()).filter(Objects::nonNull)
-                .map(value -> value.trim().toUpperCase(Locale.ROOT)).filter(CURRENCIES::contains).distinct().toList();
+                .map(Currencies::normalized).filter(Currencies::isCurrency).distinct().toList();
     }
 
     /** The announcements are already sorted by time. */

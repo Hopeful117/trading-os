@@ -15,6 +15,7 @@ Direct application tools:
 - `start_market_scan`
 - `compare_markets`
 - `read_market_watch`
+- `read_market_links`
 - `read_market`
 - `check_trade_idea`
 - `get_market_thesis`
@@ -67,6 +68,11 @@ as well, with the usual daily range.
 default (Story 0280, ADR-110). Market Intelligence makes the comparison every 15 minutes for the
 markets of `MARKET_WATCH_MARKETS`, for example `EUR/USD,XAU/USD`. It is off by default. The answer
 also names the periods without a reading. The tool cannot start, stop or change the watch.
+
+`read_market_links` ranks the currencies from the strongest to the weakest over the current day,
+5 days and 20 days, and says which of two to ten markets moved together over the last 60 days
+(Story 0281). The ranking uses the pairs with the dollar and needs three currencies. It stores
+nothing and does not read the positions of the account.
 
 `read_economic_calendar` lists the announcements of the last 24 hours and of the next one to
 seven days for one to ten markets (Story 0278). The American ones come from XOOMAR, those of the

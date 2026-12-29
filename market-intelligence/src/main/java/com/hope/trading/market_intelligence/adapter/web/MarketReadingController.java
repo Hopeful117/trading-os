@@ -2,6 +2,8 @@ package com.hope.trading.market_intelligence.adapter.web;
 
 import com.hope.trading.market_intelligence.application.reading.MarketComparison;
 import com.hope.trading.market_intelligence.application.reading.MarketComparisonService;
+import com.hope.trading.market_intelligence.application.reading.MarketLinks;
+import com.hope.trading.market_intelligence.application.reading.MarketLinksService;
 import com.hope.trading.market_intelligence.application.reading.MarketReading;
 import com.hope.trading.market_intelligence.application.reading.MarketReadingException;
 import com.hope.trading.market_intelligence.application.reading.MarketReadingService;
@@ -24,19 +26,21 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
-/** Public market data only, for the trader and for an authenticated agent (Stories 0274 to 0276). */
+/** Public market data only, for the trader and for an authenticated agent (Stories 0274 to 0276, and 0281). */
 @RestController
 @RequestMapping("/api/v1/intelligence")
 public class MarketReadingController {
     private final MarketReadingService readings;
     private final TradeIdeaService ideas;
     private final MarketComparisonService comparisons;
+    private final MarketLinksService links;
 
     public MarketReadingController(MarketReadingService readings, TradeIdeaService ideas,
-                                   MarketComparisonService comparisons) {
+                                   MarketComparisonService comparisons, MarketLinksService links) {
         this.readings = readings;
         this.ideas = ideas;
         this.comparisons = comparisons;
+        this.links = links;
     }
 
     @GetMapping("/market-readings/{marketId}")
@@ -63,6 +67,13 @@ public class MarketReadingController {
                                                     @RequestParam List<UUID> marketIds) {
         requireActor(authentication);
         return ResponseEntity.ok(comparisons.compare(marketIds));
+    }
+
+    /** Says which currency leads and which markets move together (Story 0281). */
+    @GetMapping("/market-links")
+    public ResponseEntity<MarketLinks> links(Authentication authentication, @RequestParam List<UUID> marketIds) {
+        requireActor(authentication);
+        return ResponseEntity.ok(links.read(marketIds));
     }
 
     static void requireActor(Authentication authentication) {

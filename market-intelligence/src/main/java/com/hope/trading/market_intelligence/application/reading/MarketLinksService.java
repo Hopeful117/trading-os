@@ -1,0 +1,144 @@
+package com.hope.trading.market_intelligence.application.reading;
+
+import com.hope.trading.market_intelligence.adapter.marketdata.*;
+import com.hope.trading.market_intelligence.application.reading.MarketLinks.*;
+import com.hope.trading.market_intelligence.application.reading.MarketLinksCalculator.Series;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.time.*;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/** Says which currency leads and which markets move together (Story 0281). It creates and stores nothing. */
+@Service
+public class MarketLinksService {
+    private static final Logger log = LoggerFactory.getLogger(MarketLinksService.class);
+    static final int MIN_MARKETS = 2;
+    static final int MAX_MARKETS = 10;
+    /** Longer than a weekend with a holiday. */
+    private static final Duration MAX_AGE = Duration.ofDays(4);
+    private static final Duration HALF_DAY = Duration.ofHours(12);
+
+    private final MarketDataClient marketData;
+    private final MarketReadingService readings;
+    private final DailyCandles daily;
+    private final Clock clock;
+    private final Duration timeLimit;
+
+    @Autowired
+    public MarketLinksService(MarketDataClient marketData, MarketReadingService readings, DailyCandles daily,
+                              Clock clock) {
+        this(marketData, readings, daily, clock, MarketsInTime.TIME_LIMIT);
+    }
+
+    MarketLinksService(MarketDataClient marketData, MarketReadingService readings, DailyCandles daily, Clock clock,
+                       Duration timeLimit) {
+        this.marketData = marketData;
+        this.readings = readings;
+        this.daily = daily;
+        this.clock = clock;
+        this.timeLimit = timeLimit;
+    }
+
+    private record Outcome(Series series, NotReadReason failure) { }
+
+    public MarketLinks read(List<UUID> requested) {
+        List<UUID> marketIds = requested.stream().distinct().toList();
+        if (marketIds.size() < MIN_MARKETS || marketIds.size() > MAX_MARKETS) {
+            throw new IllegalArgumentException(
+                    "Between " + MIN_MARKETS + " and " + MAX_MARKETS + " markets are required");
+        }
+        Map<UUID, MarketResponse> found = catalogue(marketIds);
+        Map<UUID, String> names = names(found.values());
+        List<UUID> known = marketIds.stream().filter(found::containsKey).toList();
+        Map<UUID, Outcome> outcomes = MarketsInTime.read("market-links", known, timeLimit, () -> {
+            Map<UUID, MarketPriceSnapshotResponse> prices = MarketsInTime.prices(readings, known);
+            return marketId -> outcome(found.get(marketId), names.get(marketId), prices.get(marketId));
+        });
+
+        List<Market> markets = new ArrayList<>();
+        List<Series> series = new ArrayList<>();
+        List<NotRead> notRead = new ArrayList<>();
+        for (UUID marketId : marketIds) {
+            Outcome outcome = outcomes.get(marketId);
+            if (outcome != null && outcome.failure() == null) {
+                series.add(outcome.series());
+                markets.add(new Market(marketId, names.get(marketId), outcome.series().closes().lastKey()));
+            } else {
+                notRead.add(new NotRead(marketId, names.get(marketId), !found.containsKey(marketId)
+                        ? NotReadReason.UNKNOWN_MARKET : outcome == null
+                        ? NotReadReason.TIME_LIMIT : outcome.failure()));
+            }
+        }
+        List<Link> links = new ArrayList<>();
+        List<NotLinked> notCalculated = new ArrayList<>();
+        for (int first = 0; first < series.size(); first++) {
+            for (int second = first + 1; second < series.size(); second++) {
+                MarketLinksCalculator.link(series.get(first), series.get(second), links, notCalculated);
+            }
+        }
+        links.sort(Comparator.comparing((Link link) -> link.value().abs()).reversed());
+        return new MarketLinks(clock.instant(), new Rules(MarketLinksCalculator.LINKED_FROM,
+                MarketLinksCalculator.LINK_DAYS, MarketLinksCalculator.MINIMUM_LINK_DAYS,
+                MarketLinksCalculator.MINIMUM_CURRENCIES, false),
+                markets, MarketLinksCalculator.ranking(series), links, notCalculated, notRead);
+    }
+
+    private Map<UUID, MarketResponse> catalogue(List<UUID> marketIds) {
+        try {
+            return marketData.findMarketsByIds(marketIds).stream()
+                    .collect(Collectors.toMap(MarketResponse::marketId, market -> market, (first, second) -> first));
+        } catch (RuntimeException exception) {
+            log.warn("Market links could not read the catalogue errorType={}", exception.getClass().getSimpleName());
+            throw new MarketReadingException("MARKET_READING_UNAVAILABLE", "The markets cannot be read", 503);
+        }
+    }
+
+    /** The same market can come from two providers. */
+    private static Map<UUID, String> names(Collection<MarketResponse> markets) {
+        Map<String, Long> count = markets.stream()
+                .collect(Collectors.groupingBy(MarketResponse::symbol, Collectors.counting()));
+        return markets.stream().collect(Collectors.toMap(MarketResponse::marketId, market ->
+                count.get(market.symbol()) == 1 ? market.symbol() : market.symbol() + " (" + market.provider() + ")"));
+    }
+
+    private Outcome outcome(MarketResponse market, String name, MarketPriceSnapshotResponse snapshot) {
+        List<OhlcResponse> candles;
+        try {
+            candles = daily.finished(market.marketId());
+        } catch (RuntimeException exception) {
+            log.warn("Market links could not read market={} errorType={} message={}",
+                    market.marketId(), exception.getClass().getSimpleName(), exception.getMessage());
+            return new Outcome(null, NotReadReason.CANDLES_UNAVAILABLE);
+        }
+        if (candles.isEmpty()) return new Outcome(null, NotReadReason.CANDLES_UNAVAILABLE);
+        Instant lastClose = candles.getLast().closeTime();
+        if (lastClose.plus(MAX_AGE).isBefore(clock.instant())) return new Outcome(null, NotReadReason.OLD_DATA);
+
+        NavigableMap<LocalDate, Double> closes = new TreeMap<>();
+        // The middle of a day gives its date: a candle that opens on Sunday evening is the one of Monday.
+        candles.forEach(candle -> closes.put(
+                candle.openTime().plus(HALF_DAY).atZone(ZoneOffset.UTC).toLocalDate(), candle.close().doubleValue()));
+        BigDecimal price = snapshot == null || snapshot.occurredAt() == null
+                || !snapshot.occurredAt().isAfter(lastClose) ? null : price(snapshot);
+        return new Outcome(new Series(name, Currencies.normalized(market.baseAsset()),
+                Currencies.normalized(market.quoteAsset()), closes, price == null ? null : price.doubleValue(),
+                price == null ? null : snapshot.occurredAt()), null);
+    }
+
+    /** The middle of the quote is steadier than the last price, which can be old on a quiet market. */
+    private static BigDecimal price(MarketPriceSnapshotResponse snapshot) {
+        if (positive(snapshot.bid()) && positive(snapshot.ask())) {
+            return snapshot.bid().add(snapshot.ask()).divide(BigDecimal.valueOf(2));
+        }
+        return positive(snapshot.lastPrice()) ? snapshot.lastPrice() : null;
+    }
+
+    private static boolean positive(BigDecimal value) {
+        return value != null && value.signum() > 0;
+    }
+}
