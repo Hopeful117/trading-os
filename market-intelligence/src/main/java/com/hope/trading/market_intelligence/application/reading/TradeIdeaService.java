@@ -1,0 +1,161 @@
+package com.hope.trading.market_intelligence.application.reading;
+
+import com.hope.trading.market_intelligence.application.reading.TradeIdeaCheck.*;
+import com.hope.trading.market_intelligence.domain.tradeplan.EntryType;
+import com.hope.trading.market_intelligence.domain.tradeplan.TradeDirection;
+import com.hope.trading.market_intelligence.domain.trendcontext.TrendDirection;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
+/** Compares the prices of one idea with the reading of its market. It creates and stores nothing. */
+@Service
+public class TradeIdeaService {
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+
+    private final MarketReadingService readings;
+
+    public TradeIdeaService(MarketReadingService readings) {
+        this.readings = readings;
+    }
+
+    public TradeIdeaCheck check(TradeIdea idea) {
+        MarketReading reading = readings.readAllLevels(idea.marketId());
+        boolean buying = idea.direction() == TradeDirection.LONG;
+        CurrentPrice current = currentPrice(reading.referencePrice(), buying);
+        BigDecimal entry = idea.entryType() == EntryType.LIMIT ? idea.entryPrice() : current.price();
+        requireCoherentPrices(idea, entry, buying ? 1 : -1);
+
+        BigDecimal risk = distance(entry, idea.stopLoss());
+        List<Target> targets = IntStream.range(0, idea.targets().size()).mapToObj(index -> {
+            BigDecimal price = idea.targets().get(index);
+            BigDecimal reward = distance(entry, price);
+            return new Target(index + 1, price, reward, percent(reward, entry), ratio(reward, risk));
+        }).toList();
+        return new TradeIdeaCheck(idea.marketId(), reading.provider(), reading.symbol(), reading.readAt(),
+                idea.direction(), idea.entryType(), entry, current, limitOrder(idea, current, buying),
+                spread(reading.referencePrice(), risk),
+                new Stop(idea.stopLoss(), risk, percent(risk, entry)), targets, List.of(Cost.values()),
+                reading.timeframes().stream()
+                        .map(timeframe -> timeframe(timeframe, idea, entry, risk, targets)).toList());
+    }
+
+    /** The side of the quote that the Trade Plan uses, so that both show the same ratio. */
+    private static CurrentPrice currentPrice(MarketReading.ReferencePrice reference, boolean buying) {
+        BigDecimal quoted = buying ? reference.ask() : reference.bid();
+        if (positive(quoted)) {
+            return new CurrentPrice(quoted, buying ? PriceSource.ASK : PriceSource.BID,
+                    reference.observedAt(), reference.ageSeconds());
+        }
+        return new CurrentPrice(reference.price(),
+                reference.source() == MarketReading.PriceSource.LAST_CLOSED_CANDLE
+                        ? PriceSource.LAST_CLOSED_CANDLE : PriceSource.LAST_TRADE,
+                reference.observedAt(), reference.ageSeconds());
+    }
+
+    private static void requireCoherentPrices(TradeIdea idea, BigDecimal entry, int gainSide) {
+        if (idea.stopLoss().compareTo(entry) != -gainSide) {
+            throw new MarketReadingException("STOP_LOSS_ON_WRONG_SIDE",
+                    "The stop loss " + text(idea.stopLoss()) + " is on the wrong side of " + text(entry), 422);
+        }
+        for (BigDecimal target : idea.targets()) {
+            if (target.compareTo(entry) != gainSide) {
+                throw new MarketReadingException("TAKE_PROFIT_ON_WRONG_SIDE",
+                        "The target " + text(target) + " is on the wrong side of " + text(entry), 422);
+            }
+        }
+    }
+
+    private static LimitOrder limitOrder(TradeIdea idea, CurrentPrice current, boolean buying) {
+        if (idea.entryType() != EntryType.LIMIT) return null;
+        BigDecimal distance = idea.entryPrice().subtract(current.price());
+        return new LimitOrder(distance, buying ? distance.signum() >= 0 : distance.signum() <= 0);
+    }
+
+    private static Spread spread(MarketReading.ReferencePrice reference, BigDecimal risk) {
+        if (!positive(reference.bid()) || !positive(reference.ask())) return null;
+        BigDecimal value = reference.ask().subtract(reference.bid());
+        return value.signum() < 0 ? null : new Spread(value, percent(value, risk));
+    }
+
+    private static Timeframe timeframe(MarketReading.Timeframe reading, TradeIdea idea, BigDecimal entry,
+                                       BigDecimal risk, List<Target> targets) {
+        BigDecimal atr = reading.atr() == null || reading.atr().value().signum() == 0
+                ? null : reading.atr().value();
+        List<MarketReading.Level> levels = Stream.concat(
+                reading.levelsAbove().stream(), reading.levelsBelow().stream()).toList();
+        BigDecimal stop = idea.stopLoss();
+        List<Level> beforeStop = levels.stream().filter(level -> between(entry, level.price(), stop))
+                .map(level -> level(level, entry, atr)).sorted(nearestFirst()).toList();
+        Level beyondStop = levels.stream()
+                .filter(level -> level.price().compareTo(stop) == stop.compareTo(entry))
+                .map(level -> level(level, stop, atr)).min(nearestFirst()).orElse(null);
+        List<TargetLevel> beforeTargets = new ArrayList<>();
+        for (MarketReading.Level level : levels) {
+            List<Integer> reachedAfter = targets.stream()
+                    .filter(target -> between(entry, level.price(), target.price())).map(Target::number).toList();
+            if (!reachedAfter.isEmpty()) beforeTargets.add(new TargetLevel(level(level, entry, atr), reachedAfter));
+        }
+        beforeTargets.sort(Comparator.comparing(TargetLevel::level, nearestFirst()));
+        return new Timeframe(reading.interval(), reading.status(), reading.candles(), reading.lastCandleClose(),
+                reading.direction(), relation(reading.direction(), idea.direction()), reading.atr(),
+                inAtr(risk, atr), atr == null ? List.of() : targets.stream()
+                        .map(target -> new TargetDistance(target.number(), inAtr(target.distance(), atr))).toList(),
+                beforeStop, beyondStop, List.copyOf(beforeTargets));
+    }
+
+    /** After the entry, up to the end included: a level exactly on the stop or on a target matters. */
+    private static boolean between(BigDecimal entry, BigDecimal level, BigDecimal end) {
+        int side = end.compareTo(entry);
+        return level.compareTo(entry) == side && level.compareTo(end) != side;
+    }
+
+    private static Level level(MarketReading.Level level, BigDecimal from, BigDecimal atr) {
+        BigDecimal distance = distance(from, level.price());
+        return new Level(level.type(), level.price(), level.at(), level.protectedLevel(),
+                distance, inAtr(distance, atr));
+    }
+
+    private static Comparator<Level> nearestFirst() {
+        return Comparator.comparing(Level::distance).thenComparing(Level::at);
+    }
+
+    private static TrendRelation relation(TrendDirection trend, TradeDirection idea) {
+        if (trend == null || trend == TrendDirection.UNKNOWN) return TrendRelation.UNKNOWN;
+        if (trend == TrendDirection.NEUTRAL) return TrendRelation.NO_CLEAR_TREND;
+        return (trend == TrendDirection.UP) == (idea == TradeDirection.LONG)
+                ? TrendRelation.WITH_TREND : TrendRelation.AGAINST_TREND;
+    }
+
+    /** Rounded like the ratio of a Trade Plan. */
+    private static BigDecimal ratio(BigDecimal reward, BigDecimal risk) {
+        return reward.divide(risk, 4, RoundingMode.HALF_UP).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal distance(BigDecimal from, BigDecimal to) {
+        return to.subtract(from).abs();
+    }
+
+    private static BigDecimal percent(BigDecimal part, BigDecimal whole) {
+        return part.multiply(HUNDRED).divide(whole, MathContext.DECIMAL64).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal inAtr(BigDecimal distance, BigDecimal atr) {
+        return atr == null ? null : distance.divide(atr, 2, RoundingMode.HALF_UP);
+    }
+
+    private static boolean positive(BigDecimal value) {
+        return value != null && value.signum() > 0;
+    }
+
+    private static String text(BigDecimal value) {
+        return value.stripTrailingZeros().toPlainString();
+    }
+}

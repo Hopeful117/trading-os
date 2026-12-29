@@ -9,6 +9,8 @@ import com.hope.trading.market_intelligence.domain.AnalysisExecutionMode;
 import com.hope.trading.market_intelligence.domain.IntelligenceAnalysisRequest;
 import com.hope.trading.market_intelligence.domain.marketstructure.MarketStructureResult;
 import com.hope.trading.market_intelligence.domain.trendcontext.*;
+import com.hope.trading.market_intelligence.domain.tradeplan.EntryType;
+import com.hope.trading.market_intelligence.domain.tradeplan.TradeDirection;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -206,6 +208,29 @@ class MarketReadingServiceTest {
 
         assertThat(readings.read(MARKET).timeframes().getLast().status()).isEqualTo(TimeframeStatus.UNAVAILABLE);
         assertThat(readings.read(MARKET).timeframes().getLast().status()).isEqualTo(TimeframeStatus.AVAILABLE);
+    }
+
+    @Test
+    void anIdeaIsCheckedAgainstEveryLevelWithTheSameCandles() {
+        MarketReading reading = readings.read(MARKET);
+        // Prices beyond every level, so that each one is on a side of the idea.
+        TradeIdeaCheck check = new TradeIdeaService(readings).check(new TradeIdea(MARKET, TradeDirection.LONG,
+                EntryType.LIMIT, new BigDecimal("1.07014"), new BigDecimal("1.0"), List.of(new BigDecimal("1.2"))));
+
+        int hidden = 0;
+        for (int index = 0; index < 3; index++) {
+            Timeframe shown = reading.timeframes().get(index);
+            TradeIdeaCheck.Timeframe checked = check.timeframes().get(index);
+            List<BigDecimal> prices = new ArrayList<>(checked.levelsBeforeStop().stream()
+                    .map(TradeIdeaCheck.Level::price).toList());
+            prices.addAll(checked.levelsBeforeTargets().stream().map(value -> value.level().price()).toList());
+            assertThat(prices).containsAll(levels(shown).stream().map(Level::price).toList())
+                    .hasSize(levels(shown).size() + shown.fartherLevelsNotShown());
+            assertThat(checked.atr()).isEqualTo(shown.atr());
+            hidden += shown.fartherLevelsNotShown();
+        }
+        assertThat(hidden).as("the reading hides some levels").isPositive();
+        verify(marketData, times(3)).findOhlc(any(), any(), anyInt());
     }
 
     @Test

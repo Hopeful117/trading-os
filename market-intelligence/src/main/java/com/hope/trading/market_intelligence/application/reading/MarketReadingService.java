@@ -45,6 +45,15 @@ public class MarketReadingService {
     }
 
     public MarketReading read(UUID marketId) {
+        return read(marketId, LEVELS_PER_SIDE);
+    }
+
+    /** The same reading, without leaving out the farther levels. */
+    public MarketReading readAllLevels(UUID marketId) {
+        return read(marketId, Integer.MAX_VALUE);
+    }
+
+    private MarketReading read(UUID marketId, int levelsPerSide) {
         MarketPriceSnapshotResponse snapshot = snapshot(marketId);
         MarketReadingCandles.Candles read = candles.read(marketId);
         Instant now = clock.instant();
@@ -57,7 +66,7 @@ public class MarketReadingService {
             TrendContextRoleSeries series = input.roleSeries().get(role);
             if (series != null) {
                 timeframes.add(timeframe(series, assessment.timeframes().get(role),
-                        read.failed().contains(role), price.price(), decimals));
+                        read.failed().contains(role), price.price(), decimals, levelsPerSide));
             }
         }
         return new MarketReading(marketId, input.provider(), input.symbol(), now, price, assessment.alignment(),
@@ -144,7 +153,7 @@ public class MarketReadingService {
     }
 
     private Timeframe timeframe(TrendContextRoleSeries series, TrendContextTimeframeAssessment assessment,
-                                boolean failed, BigDecimal price, int decimals) {
+                                boolean failed, BigDecimal price, int decimals, int levelsPerSide) {
         int count = series.calculationReadyCandleCount();
         if (count == 0 || assessment == null) {
             return new Timeframe(series.interval(), failed ? TimeframeStatus.UNAVAILABLE : TimeframeStatus.MISSING,
@@ -157,8 +166,8 @@ public class MarketReadingService {
                         level.price().subtract(price), inAtr(level.price().subtract(price), atr)))
                 .sorted(Comparator.comparing((Level level) -> level.distance().abs())
                         .thenComparing(Level::at)).toList();
-        List<Level> above = nearest(levels.stream().filter(level -> level.distance().signum() >= 0).toList());
-        List<Level> below = nearest(levels.stream().filter(level -> level.distance().signum() < 0).toList());
+        List<Level> above = nearest(levels.stream().filter(level -> level.distance().signum() >= 0).toList(), levelsPerSide);
+        List<Level> below = nearest(levels.stream().filter(level -> level.distance().signum() < 0).toList(), levelsPerSide);
         return new Timeframe(series.interval(), status(series, assessment), count,
                 series.calculationReadyCandles().getLast().closeTime(),
                 assessment.direction(), assessment.regime(), assessment.phase(),
@@ -177,9 +186,9 @@ public class MarketReadingService {
     }
 
     /** The protected level is always kept, even when nearer levels exist. */
-    private static List<Level> nearest(List<Level> sorted) {
-        List<Level> kept = new ArrayList<>(sorted.stream().limit(LEVELS_PER_SIDE).toList());
-        sorted.stream().skip(LEVELS_PER_SIDE).filter(Level::protectedLevel).forEach(kept::add);
+    private static List<Level> nearest(List<Level> sorted, int count) {
+        List<Level> kept = new ArrayList<>(sorted.stream().limit(count).toList());
+        sorted.stream().skip(count).filter(Level::protectedLevel).forEach(kept::add);
         return List.copyOf(kept);
     }
 

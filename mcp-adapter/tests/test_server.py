@@ -51,6 +51,7 @@ async def test_server_exposes_bounded_tools(fake_client):
         "get_active_scan",
         "start_market_scan",
         "read_market",
+        "check_trade_idea",
         "get_market_thesis",
         "get_opportunities",
         "get_opportunity",
@@ -335,6 +336,36 @@ async def test_read_market_gives_the_reason_when_the_candles_cannot_be_read(fake
     assert "timeframes" not in answer
 
 
+IDEA = {"market_id": "00000000-0000-0000-0000-000000000001", "direction": "LONG", "entry_type": "MARKET",
+        "stop_loss": "1.0960", "targets": ["1.1060", "1.1120"]}
+
+
+@pytest.mark.asyncio
+async def test_check_trade_idea_sends_the_prices_and_creates_nothing(fake_client):
+    async with Client(server.mcp, raise_exceptions=True) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        result = await client.call_tool("check_trade_idea", IDEA)
+        await client.call_tool("check_trade_idea", {**IDEA, "entry_type": "LIMIT", "entry_price": "1.0990"})
+
+    path = "/api/v1/intelligence/market-readings/00000000-0000-0000-0000-000000000001/trade-idea"
+    market = {"direction": "LONG", "entryType": "MARKET", "stopLoss": "1.0960", "targets": ["1.1060", "1.1120"]}
+    assert "no verdict and no probability" in " ".join(tools["check_trade_idea"].description.split())
+    assert result.content[0].text == fake_client.response
+    assert fake_client.calls == [(path, market), (path, {**market, "entryType": "LIMIT", "entryPrice": "1.0990"})]
+    assert fake_client.post_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", [{"targets": []}, {"stop_loss": "-1"}, {"direction": "BUY"},
+                                    {"targets": ["1.2"] * 6}])
+async def test_check_trade_idea_rejects_invalid_values(fake_client, change):
+    async with Client(server.mcp, raise_exceptions=True) as client:
+        result = await client.call_tool("check_trade_idea", {**IDEA, **change})
+
+    assert result.is_error is True
+    assert fake_client.calls == []
+
+
 @pytest.mark.asyncio
 async def test_tool_schema_rejects_invalid_direction(fake_client):
     async with Client(server.mcp, raise_exceptions=True) as client:
@@ -519,6 +550,7 @@ async def test_server_starts_over_stdio():
         "get_active_scan",
         "start_market_scan",
             "read_market",
+            "check_trade_idea",
             "get_market_thesis",
             "get_opportunities",
             "get_opportunity",

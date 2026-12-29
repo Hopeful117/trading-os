@@ -1,6 +1,6 @@
 # Story 0275: Check a Stop Loss and Targets in Claude Before Creating the Plan
 
-**Status:** Proposed on 2026-12-29, waiting for the approval of the human engineer
+**Status:** Approved on 2026-12-29, developed, waiting for the review and the real trial
 **Primary modules:** `market-intelligence`, `mcp-adapter`
 **Baseline:** `main` at `a6e8745b`
 
@@ -62,15 +62,15 @@ only, an authenticated agent, one exact entry in the allow-list, no new grant an
 ## Acceptance Criteria
 
 - [ ] For EUR/USD CFD on cTrader, Claude checks an idea with one call, and nothing is created or stored.
-- [ ] The levels and the ATR are the same as those of `read_market` for the same candles.
-- [ ] Every level between the entry and a target is returned, also when `read_market` does not show it.
-- [ ] For the same entry price, the ratio of the first target is the one that the plan shows.
-- [ ] Buying and selling are both covered by tests, for a market order and for a limit order.
-- [ ] A stop or a target on the wrong side is refused with a clear sentence in French.
-- [ ] Without a current price, the answer says which price replaces it. It never presents it as current.
-- [ ] A timeframe without ATR gives no distance in ATR, and the rest of the answer is still returned.
-- [ ] Checking several ideas within the same 15-minute candle does not ask cTrader for the candles again.
-- [ ] An agent still cannot call the other analysis endpoints.
+- [x] The levels and the ATR are the same as those of `read_market` for the same candles.
+- [x] Every level between the entry and a target is returned, also when `read_market` does not show it.
+- [x] For the same entry price, the ratio of the first target is the one that the plan shows.
+- [x] Buying and selling are both covered by tests, for a market order and for a limit order.
+- [x] A stop or a target on the wrong side is refused with a clear sentence in French.
+- [x] Without a current price, the answer says which price replaces it. It never presents it as current.
+- [x] A timeframe without ATR gives no distance in ATR, and the rest of the answer is still returned.
+- [x] Checking several ideas within the same 15-minute candle does not ask cTrader for the candles again.
+- [x] An agent still cannot call the other analysis endpoints.
 
 ## Constraints
 
@@ -104,3 +104,13 @@ only, an authenticated agent, one exact entry in the allow-list, no new grant an
 - Tests of Market Intelligence and the MCP adapter, including the agent allow-list.
 - After installation: check one EUR/USD idea with the market open, compare the levels with the cTrader chart, and compare the
   ratio with the one of the plan created from the same prices.
+
+## Implementation Notes
+
+- **Operation.** `GET /api/v1/intelligence/market-readings/{marketId}/trade-idea`, for the trader and for an authenticated
+  agent.
+- **Levels.** They are returned once per timeframe, with the numbers of the targets they are on the way to. A level exactly
+  on the stop or on a target counts as before it.
+- **Costs.** The answer lists the costs that are not included: commission and overnight fees.
+- **Number of decimals.** The check does not verify the number of decimals of the prices. The creation of the plan does.
+- **Not run yet.** No real cTrader price was read. The first acceptance criterion waits for the trial after installation.

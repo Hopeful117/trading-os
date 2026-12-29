@@ -14,6 +14,7 @@ Direct application tools:
 - `get_active_scan`
 - `start_market_scan`
 - `read_market`
+- `check_trade_idea`
 - `get_market_thesis`
 - `get_opportunities`
 - `list_authorized_accounts`
@@ -57,6 +58,11 @@ the trend, the nearest price levels and the ATR on each timeframe, with their di
 from the reference price. It needs no scan, account or grant, and it stores nothing.
 It gives facts calculated from past prices, not a trading signal. A timeframe that is
 old or missing is marked as such.
+
+`check_trade_idea` compares an entry, a stop loss and one to five targets with that
+reading before a plan exists (Story 0275): distances in price and in ATR, price levels
+in the way, reward against risk, spread and trend. It gives no verdict, needs no
+account or grant, and creates and stores nothing.
 
 `start_market_scan` starts an account-scoped Market Intelligence scan through the
 public Gateway using an explicit bounded list of canonical market IDs. It
