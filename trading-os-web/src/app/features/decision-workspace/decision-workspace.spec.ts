@@ -857,6 +857,9 @@ describe('DecisionWorkspace', () => {
 
     const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector('[data-testid="opportunity-decision"]')).toBeTruthy();
+    expect(element.querySelector('[data-testid="strategy-notice"]')?.textContent).toContain(
+      'Validation de la stratégie inconnue',
+    );
     expect(element.textContent).toContain('Understand');
     expect(element.textContent).toContain('Challenge');
     expect(element.textContent).toContain('Breakout continuation');

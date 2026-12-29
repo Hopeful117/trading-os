@@ -58,6 +58,7 @@ import {
   WorkspaceContextView,
 } from './workspace-context/workspace-context-strip';
 import { DisclosureSection } from '../../shared/workstation/disclosure-section/disclosure-section';
+import { StrategyNotice } from '../../shared/strategy-notice/strategy-notice';
 import { ScanPanel } from '../opportunities/scan-panel/scan-panel';
 import { errorMessage } from '../../core/utils/service-refusal';
 
@@ -106,6 +107,7 @@ export type HistoryView<T> =
 @Component({
   selector: 'app-decision-workspace',
   imports: [
+    StrategyNotice,
     AsyncPipe,
     CurrencyPipe,
     DatePipe,
