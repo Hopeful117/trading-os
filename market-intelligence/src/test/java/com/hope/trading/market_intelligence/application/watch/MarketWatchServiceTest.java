@@ -200,6 +200,30 @@ class MarketWatchServiceTest {
     }
 
     @Test
+    void watchesTheCfdWhenTheProviderHasTheSameSymbolTwice() {
+        when(marketData.findAllMarkets()).thenReturn(List.of(spot("EUR/USD"), market(euro, "CTRADER", "EUR/USD")));
+        read(UP);
+
+        assertThat(store.readings).singleElement().satisfies(reading -> {
+            assertThat(reading.problem()).isNull();
+            assertThat(reading.marketId()).isEqualTo(euro);
+        });
+        verify(comparisons, only()).readForWatch(euro);
+    }
+
+    @Test
+    void doesNotChooseBetweenTwoMarketsOfTheSameProduct() {
+        for (List<MarketResponse> same : List.of(List.of(spot("EUR/USD"), spot("EUR/USD")),
+                List.of(market(euro, "CTRADER", "EUR/USD"), market(gold, "CTRADER", "EUR/USD")))) {
+            when(marketData.findAllMarkets()).thenReturn(same);
+            service("EUR/USD").readAll();
+        }
+
+        assertThat(store.readings).hasSize(2).extracting(WatchReading::problem).containsOnly(Problem.AMBIGUOUS_MARKET);
+        verifyNoInteractions(comparisons);
+    }
+
+    @Test
     void namesAnUnavailableCatalogue() {
         when(marketData.findAllMarkets()).thenThrow(new IllegalStateException("down"));
         service("EUR/USD").readAll();
@@ -326,6 +350,10 @@ class MarketWatchServiceTest {
 
     private static MarketResponse market(UUID marketId, String provider, String symbol) {
         return new MarketResponse(marketId, provider, symbol, null, null, "CFD", null);
+    }
+
+    private static MarketResponse spot(String symbol) {
+        return new MarketResponse(UUID.randomUUID(), "CTRADER", symbol, null, null, "SPOT", null);
     }
 
     private static Situation trend(TrendDirection direction) {

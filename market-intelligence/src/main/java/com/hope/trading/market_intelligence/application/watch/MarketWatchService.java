@@ -33,6 +33,7 @@ public class MarketWatchService {
     private static final Logger log = LoggerFactory.getLogger(MarketWatchService.class);
     /** A choice, not measured: a price that moves around a limit would repeat the same situation all day. */
     static final Duration RETURN_PAUSE = Duration.ofHours(4);
+    private static final String CFD = "CFD";
     static final Duration RETENTION = Duration.ofDays(30);
 
     private final MarketComparisonService comparisons;
@@ -96,13 +97,12 @@ public class MarketWatchService {
             notRead(symbol, null, Problem.CATALOGUE_UNAVAILABLE);
             return;
         }
-        List<UUID> found = catalogue.stream().filter(market -> properties.provider().equals(market.provider())
-                && symbol.equals(market.symbol())).map(MarketResponse::marketId).toList();
+        List<MarketResponse> found = named(symbol, catalogue);
         if (found.size() != 1) {
             notRead(symbol, null, found.isEmpty() ? Problem.UNKNOWN_MARKET : Problem.AMBIGUOUS_MARKET);
             return;
         }
-        UUID marketId = found.getFirst();
+        UUID marketId = found.getFirst().marketId();
         WatchedMarket watched = comparisons.readForWatch(marketId);
         if (watched.failure() != null) {
             notRead(symbol, marketId, watched.failure() == NotReadReason.UNKNOWN_MARKET
@@ -115,6 +115,14 @@ public class MarketWatchService {
                     watched.unusableIntervals().isEmpty() ? null : Problem.PARTLY_OLD_OR_MISSING_DATA,
                     watched.unusableIntervals()), changes(symbol, watched, now));
         }
+    }
+
+    /** When the provider has the symbol as several products, the CFD is the one a plan can use. */
+    private List<MarketResponse> named(String symbol, List<MarketResponse> catalogue) {
+        List<MarketResponse> found = catalogue.stream().filter(market -> properties.provider().equals(market.provider())
+                && symbol.equals(market.symbol())).toList();
+        List<MarketResponse> cfds = found.stream().filter(market -> CFD.equals(market.productType())).toList();
+        return cfds.size() == 1 ? cfds : found;
     }
 
     private void notRead(String symbol, UUID marketId, Problem problem) {
