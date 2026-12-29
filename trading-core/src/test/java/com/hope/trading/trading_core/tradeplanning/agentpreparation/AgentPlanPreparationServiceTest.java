@@ -63,6 +63,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class AgentPlanPreparationServiceTest {
@@ -79,10 +80,14 @@ class AgentPlanPreparationServiceTest {
     private final ManualTradePlanOrchestrationService manualPlans = mock(ManualTradePlanOrchestrationService.class);
     private final PositionLimitsService positionLimits = mock(PositionLimitsService.class);
     private final OpportunityTradePlanOrchestrationService plans = mock(OpportunityTradePlanOrchestrationService.class);
+    private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+    private final PlanCalculator calculator = new PlanCalculator(markets, new InstrumentFinancialContractMapper(),
+            valuation, priceAcquisition, new CfdRiskProjectionService(), positionLimits, clock);
     private final AgentPlanPreparationService service = new AgentPlanPreparationService(preparations, authorization,
-            mock(AgentIdentityRepository.class), brokerAccounts, accounts, markets,
-            new InstrumentFinancialContractMapper(), valuation, priceAcquisition, new CfdRiskProjectionService(),
-            positionLimits, manualPlans, plans, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
+            mock(AgentIdentityRepository.class), brokerAccounts, accounts, calculator, manualPlans, plans,
+            new ObjectMapper(), clock);
+    private final PlanSizesService sizes =
+            new PlanSizesService(authorization, brokerAccounts, accounts, calculator);
 
     private final UUID ownerId = UUID.randomUUID();
     private final UUID accountId = UUID.randomUUID();
@@ -357,6 +362,134 @@ class AgentPlanPreparationServiceTest {
     void doesNotChangeTheDigestOfARequestWithAQuantity() throws Exception {
         assertThat(new ObjectMapper().writeValueAsString(shortAtMarket())).doesNotContain("riskAmount");
         assertThat(new ObjectMapper().writeValueAsString(risking("200"))).contains("riskAmount");
+    }
+
+    @Test
+    void comparesStopsWithTheValuesOfThePlanThatWouldBePrepared() {
+        for (Direction direction : Direction.values()) {
+            boolean sell = direction == Direction.SHORT;
+            String near = sell ? "1.0725" : "1.0647";
+            String far = sell ? "1.0755" : "1.0617";
+            String target = sell ? "1.0608" : "1.0764";
+            PlanSizes compared = compare(direction, null, List.of(far, near), List.of(target), "200");
+
+            assertThat(compared.stops()).extracting(PlanSizes.Stop::stopLoss).containsExactly(far, near);
+            for (PlanSizes.Stop stop : compared.stops()) {
+                stored.clear();
+                var plan = request(direction, EntryType.MARKET, null, "1000", stop.stopLoss(), target);
+                prepare(sized(plan, null, new BigDecimal("200")));
+                assertThat(stop.quantity()).isEqualTo(plain(stored.getFirst().quantity()));
+                assertThat(stop.plannedRisk()).isEqualTo(plain(stored.getFirst().monetaryRisk()));
+                assertThat(compared.entryPrice()).isEqualTo(plain(stored.getFirst().referencePrice()));
+            }
+            PlanSizes.Stop second = compared.stops().get(1);
+            assertThat(second.quantity()).isEqualTo("51000");
+            assertThat(second.plannedRisk()).isEqualTo("198.9");
+            assertThat(second.positionValue()).isEqualTo("54498.6");
+            assertThat(second.distance()).isEqualTo("0.0039");
+            assertThat(second.distancePercent()).isEqualTo("0.36");
+            assertThat(second.targets()).containsExactly(new PlanSizes.Target(target, "397.8", "2"));
+        }
+    }
+
+    @Test
+    void comparesFromTheLimitPriceAndInTheCurrencyOfTheAccount() {
+        market(InstrumentProductType.CFD, true, "GBP");
+        price("1.0686", "AVAILABLE", "0.5");
+        PlanSizes compared = compare(Direction.LONG, "1.0600", List.of("1.0550"), List.of("1.0700"), "200");
+
+        assertThat(compared.entryPrice()).isEqualTo("1.06");
+        assertThat(compared.marketPrice()).isEqualTo("1.0686");
+        assertThat(compared.marketPriceAt()).isEqualTo(NOW);
+        PlanSizes.Stop stop = compared.stops().getFirst();
+        assertThat(stop.quantity()).isEqualTo("80000");
+        assertThat(stop.plannedRisk()).isEqualTo("200");
+        assertThat(stop.targets()).containsExactly(new PlanSizes.Target("1.07", "400", "2"));
+    }
+
+    @Test
+    void showsTheLimitsAndNoQuantityWithoutAnAmount() {
+        PlanSizes compared = compare(Direction.SHORT, null, List.of("1.0725", "1.0886"), List.of("1.0625"), null);
+
+        assertThat(compared.smallestQuantity()).isEqualTo("1000");
+        assertThat(compared.maximumLoss()).isEqualTo("1000");
+        assertThat(compared.maximumValue()).isEqualTo("200000");
+        assertThat(compared.requestedRiskAmount()).isNull();
+        assertThat(compared.notIncluded()).contains(PlanSizes.NotIncluded.COMMISSION,
+                PlanSizes.NotIncluded.OPEN_POSITIONS, PlanSizes.NotIncluded.DAILY_LOSS);
+        PlanSizes.Stop near = compared.stops().getFirst();
+        assertThat(near.smallestQuantityRisk()).isEqualTo("3.9");
+        assertThat(near.largestQuantity()).isEqualTo("187000");
+        assertThat(near.largestQuantityRisk()).isEqualTo("729.3");
+        assertThat(near.limitedBy()).isEqualTo("Valeur totale des positions");
+        assertThat(near.quantity()).isNull();
+        assertThat(near.plannedRisk()).isNull();
+        assertThat(near.refusal()).isNull();
+        assertThat(near.targets()).containsExactly(new PlanSizes.Target("1.0625", null, "1.56"));
+        assertThat(compared.stops().get(1).largestQuantity()).isEqualTo("50000");
+        assertThat(compared.stops().get(1).limitedBy()).isEqualTo("Perte par position");
+    }
+
+    @Test
+    void saysWhyAStopDoesNotFitAndKeepsTheOthers() {
+        PlanSizes compared = compare(Direction.SHORT, null,
+                List.of("1.0650", "1.0725001", "1.1086", "1.0725"), List.of("1.0625"), "30");
+
+        assertThat(compared.stops()).extracting(stop -> stop.refusal() == null ? null : stop.refusal().code())
+                .containsExactly("STOP_LOSS_ON_WRONG_SIDE", "PRICE_PRECISION_NOT_ALLOWED", "RISK_AMOUNT_TOO_SMALL",
+                        null);
+        assertThat(compared.stops().get(2).refusal().detail()).contains("40.00 USD");
+        assertThat(compared.stops().get(2).largestQuantity()).isEqualTo("25000");
+        assertThat(compared.stops().get(3).quantity()).isEqualTo("7000");
+
+        PlanSizes.Stop tooMuch = compare(Direction.SHORT, null, List.of("1.0725"), List.of(), "800")
+                .stops().getFirst();
+        assertThat(tooMuch.refusal().code()).isEqualTo("RISK_AMOUNT_ABOVE_MAX_EXPOSURE");
+        assertThat(tooMuch.quantity()).isNull();
+        assertThat(tooMuch.largestQuantity()).isEqualTo("187000");
+        limits("3", "200000");
+        PlanSizes.Stop nothing = compare(Direction.SHORT, null, List.of("1.0725"), List.of(), null)
+                .stops().getFirst();
+        assertThat(nothing.refusal().code()).isEqualTo("ACCOUNT_LIMIT_ALLOWS_NO_QUANTITY");
+        assertThat(nothing.refusal().detail()).contains("Perte par position", "aucune quantité");
+        assertThat(nothing.largestQuantity()).isNull();
+    }
+
+    @Test
+    void refusesTheWholeComparisonWhenNothingCanBeCompared() {
+        refusesComparison("TAKE_PROFIT_ON_WRONG_SIDE", List.of("1.0700"));
+        doThrow(new RiskEvaluationException("ACCOUNT_FACTS_TOO_OLD", "old", 422)).when(positionLimits).of(any(), any());
+        refusesComparison("ACCOUNT_FACTS_TOO_OLD", List.of());
+        market(InstrumentProductType.CFD, false);
+        refusesComparison("MARKET_NOT_TRADABLE", List.of());
+        when(brokerAccounts.findByIdAndOwnerId(brokerAccount.id(), ownerId)).thenReturn(Optional.empty());
+        refusesComparison("PLAN_PREPARATION_NOT_AUTHORIZED", List.of());
+        grant(false);
+        refusesComparison("PLAN_PREPARATION_NOT_AUTHORIZED", List.of());
+    }
+
+    @Test
+    void comparesWithoutStoringOrCreatingAnything() {
+        compare(Direction.SHORT, null, List.of("1.0725"), List.of("1.0625"), "200");
+
+        verifyNoInteractions(preparations, manualPlans, plans);
+    }
+
+    private void refusesComparison(String code, List<String> targets) {
+        assertThatThrownBy(() -> compare(Direction.SHORT, null, List.of("1.0725"), targets, "200"))
+                .isInstanceOf(AgentOperationException.class).hasMessage(code);
+    }
+
+    private PlanSizes compare(Direction direction, String limitPrice, List<String> stops, List<String> targets,
+                              String amount) {
+        return sizes.compare(agent, brokerAccount.id(), new PlanSizes.Query(marketId, direction,
+                limitPrice == null ? EntryType.MARKET : EntryType.LIMIT,
+                limitPrice == null ? null : new BigDecimal(limitPrice), stops.stream().map(BigDecimal::new).toList(),
+                targets.stream().map(BigDecimal::new).toList(), amount == null ? null : new BigDecimal(amount)), "c");
+    }
+
+    private static String plain(BigDecimal value) {
+        return value.stripTrailingZeros().toPlainString();
     }
 
     private String detailOf(Request request, String code) {

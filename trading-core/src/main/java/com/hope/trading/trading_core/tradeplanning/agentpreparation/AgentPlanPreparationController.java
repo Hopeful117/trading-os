@@ -14,6 +14,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -27,9 +28,11 @@ import java.util.stream.Collectors;
 @RestController
 public class AgentPlanPreparationController {
     private final AgentPlanPreparationService service;
+    private final PlanSizesService sizes;
 
-    public AgentPlanPreparationController(AgentPlanPreparationService service) {
+    public AgentPlanPreparationController(AgentPlanPreparationService service, PlanSizesService sizes) {
         this.service = service;
+        this.sizes = sizes;
     }
 
     @PostMapping("/api/v1/agent/trade-plans/manual")
@@ -37,10 +40,23 @@ public class AgentPlanPreparationController {
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody AgentPlanPreparationDtos.Request request, Authentication authentication,
             @RequestHeader(value = "X-Correlation-ID", required = false) String correlationId) {
+        return ResponseEntity.ok(service.prepare(agent(authentication), request, idempotencyKey, correlationId));
+    }
+
+    /** Compares possible stop losses before a plan exists. It creates and stores nothing (Story 0287). */
+    @GetMapping("/api/v1/agent/broker-accounts/{brokerAccountId}/plan-sizes")
+    public ResponseEntity<PlanSizes> sizes(
+            @PathVariable UUID brokerAccountId, @Valid @ModelAttribute PlanSizes.Query query,
+            Authentication authentication,
+            @RequestHeader(value = "X-Correlation-ID", required = false) String correlationId) {
+        return ResponseEntity.ok(sizes.compare(agent(authentication), brokerAccountId, query, correlationId));
+    }
+
+    private static AgentPrincipal agent(Authentication authentication) {
         if (authentication == null || !(authentication.getPrincipal() instanceof AgentPrincipal agent)) {
             throw new AgentOperationException(403, "AGENT_AUTHENTICATION_REQUIRED");
         }
-        return ResponseEntity.ok(service.prepare(agent, request, idempotencyKey, correlationId));
+        return agent;
     }
 
     /** No content when the plan was not prepared by an agent. */

@@ -40,16 +40,37 @@ final class RiskAmountSizing {
             throw refusal("RISK_AMOUNT_TOO_SMALL", "La plus petite quantité de ce marché, " + text(smallest)
                     + ", risque déjà " + risk(smallest) + ".");
         }
+        Allowed allowed = allowedBy(limits);
+        if (wanted.compareTo(allowed.quantity()) <= 0) return wanted;
+        throw refusal("RISK_AMOUNT_ABOVE_" + allowed.rule(), allowed.quantity().compareTo(smallest) < 0
+                ? noQuantity(allowed)
+                : "La limite « " + RiskLimitText.name(allowed.rule()) + " » du compte autorise au plus "
+                + text(allowed.quantity()) + " avec ce stop loss, soit un risque de " + risk(allowed.quantity()) + ".");
+    }
+
+    /** The largest quantity of one position, and the limit of the account that sets it. */
+    record Allowed(BigDecimal quantity, String rule) {
+    }
+
+    /** The largest quantity the account allows, or a refusal when even the smallest one is too large. */
+    Allowed largestAllowed(PositionLimits limits) {
+        Allowed allowed = allowedBy(limits);
+        if (allowed.quantity().compareTo(smallest) < 0) {
+            throw refusal("ACCOUNT_LIMIT_ALLOWS_NO_QUANTITY", noQuantity(allowed));
+        }
+        return allowed;
+    }
+
+    private Allowed allowedBy(PositionLimits limits) {
         BigDecimal byLoss = largest(limits.maximumLoss(), atSmallest.stopRisk().amount());
         BigDecimal byValue = largest(limits.maximumValue(), atSmallest.notional().amount());
-        BigDecimal allowed = byLoss.min(byValue);
-        if (wanted.compareTo(allowed) <= 0) return wanted;
-        String rule = byValue.compareTo(byLoss) < 0 ? RiskRuleIds.MAX_EXPOSURE : RiskRuleIds.MAX_POSITION_RISK;
-        throw refusal("RISK_AMOUNT_ABOVE_" + rule, allowed.compareTo(smallest) < 0
-                ? "La limite « " + RiskLimitText.name(rule) + " » du compte n’autorise aucune quantité de ce marché "
-                + "avec ce stop loss."
-                : "La limite « " + RiskLimitText.name(rule) + " » du compte autorise au plus " + text(allowed)
-                + " avec ce stop loss, soit un risque de " + risk(allowed) + ".");
+        return new Allowed(byLoss.min(byValue),
+                byValue.compareTo(byLoss) < 0 ? RiskRuleIds.MAX_EXPOSURE : RiskRuleIds.MAX_POSITION_RISK);
+    }
+
+    private static String noQuantity(Allowed allowed) {
+        return "La limite « " + RiskLimitText.name(allowed.rule())
+                + " » du compte n’autorise aucune quantité de ce marché avec ce stop loss.";
     }
 
     private BigDecimal largest(BigDecimal maximum, BigDecimal valueAtSmallest) {

@@ -10,7 +10,8 @@ from pydantic import AwareDatetime, Field
 
 from app.client import GatewayClientError, client_from_environment, web_url
 from app.plan_decision import decide_trade_plan
-from app.plan_preparation import Price, plain_number, prepare_trade_plan
+from app.plan_preparation import (PREPARATION_TIMEOUT_SECONDS, Price, RiskAmount, plain_number,
+                                  prepare_trade_plan)
 
 
 mcp = MCPServer("trading-os-research")
@@ -349,6 +350,43 @@ def check_idea_overlap(
     return _safe_get(f"/api/v1/agent/broker-accounts/{broker_account_id}/idea-overlap",
                      {"marketId": str(market_id), "direction": direction},
                      timeout_seconds=OPEN_POSITIONS_TIMEOUT)
+
+
+@mcp.tool()
+def compare_plan_sizes(
+    broker_account_id: Annotated[UUID, Field(description="Authorized broker-account UUID.")],
+    market_id: Annotated[UUID, Field(description="Trading OS market UUID of a CFD, from list_markets.")],
+    direction: Annotated[Literal["LONG", "SHORT"], Field(description="LONG to buy, SHORT to sell.")],
+    entry_type: Annotated[Literal["MARKET", "LIMIT"], Field(description="Order type.")],
+    stop_losses: Annotated[list[Price], Field(min_length=1, max_length=5,
+                                              description="Possible stop-loss prices to compare.")],
+    targets: Annotated[list[Price] | None, Field(max_length=5, description="Target prices.")] = None,
+    risk_amount: Annotated[RiskAmount | None, Field(
+        description="Amount the trader accepts to lose at the stop loss, in the account currency. Only an amount "
+                    "the trader stated: never choose or suggest it. Leave it out when they gave none.")] = None,
+    entry_price: Annotated[Price | None, Field(description="Required for LIMIT, forbidden for MARKET.")] = None,
+) -> str:
+    """Compare one to five stop losses on one account before prepare_trade_plan: the quantity, the risk, the gain at
+    each target, and what the account allows. It creates and stores nothing, and needs the permission to prepare plans.
+
+    The values come from the calculation of prepare_trade_plan. The price can move before the plan, so the quantity of
+    a market order can differ a little: say so. Quantities are in units of the base asset, not in lots, and money is in
+    the currency of the account. Without risk_amount there is no quantity to use: largestQuantity is a limit, never a
+    suggestion. A stop with a refusal has its reason in French; the others stay valid. The maximums are for one
+    position alone. notIncluded lists what is left out: fees are not in the gains, and the open positions, the loss of
+    the day and the total loss are not counted, so the official risk evaluation can still reject the plan. Tell the
+    trader. Place a stop from the levels of read_market and the discussion, and never move it to get a larger quantity.
+    A larger ratio does not make a trade better: give the facts and let the trader choose."""
+    params: dict[str, object] = {"marketId": str(market_id), "direction": direction, "entryType": entry_type,
+                                 "stopLosses": [plain_number(stop) for stop in stop_losses]}
+    if targets:
+        params["targets"] = [plain_number(target) for target in targets]
+    if risk_amount is not None:
+        params["riskAmount"] = plain_number(risk_amount)
+    if entry_price is not None:
+        params["entryPrice"] = plain_number(entry_price)
+    return _safe_get(f"/api/v1/agent/broker-accounts/{broker_account_id}/plan-sizes", params,
+                     timeout_seconds=PREPARATION_TIMEOUT_SECONDS)
 
 
 @mcp.tool()

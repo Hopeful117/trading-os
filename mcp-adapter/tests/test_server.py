@@ -66,6 +66,7 @@ async def test_server_exposes_bounded_tools(fake_client):
         "get_authorized_account_reconciliation",
         "get_authorized_positions",
         "check_idea_overlap",
+        "compare_plan_sizes",
         "follow_positions",
         "get_authorized_trade_plan",
         "evaluate_authorized_trade_plan_risk",
@@ -641,6 +642,7 @@ async def test_server_starts_over_stdio():
         "get_authorized_account_reconciliation",
             "get_authorized_positions",
         "check_idea_overlap",
+        "compare_plan_sizes",
         "follow_positions",
         "get_authorized_trade_plan",
         "evaluate_authorized_trade_plan_risk",
@@ -720,3 +722,41 @@ async def test_follow_positions_only_reads_one_account_and_gives_no_advice(fake_
     assert result.content[0].text == fake_client.response
     assert fake_client.calls == [(f"/api/v1/agent/broker-accounts/{account}/position-follow-up", None)]
     assert fake_client.post_calls == []
+
+
+SIZES = {"broker_account_id": "00000000-0000-0000-0000-000000000001",
+         "market_id": "00000000-0000-0000-0000-000000000002", "direction": "SHORT", "entry_type": "MARKET",
+         "stop_losses": ["1.0725", "1.0755"]}
+
+
+@pytest.mark.asyncio
+async def test_compare_plan_sizes_sends_the_prices_and_creates_nothing(fake_client):
+    async with Client(server.mcp, raise_exceptions=True) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        result = await client.call_tool("compare_plan_sizes", SIZES)
+        await client.call_tool("compare_plan_sizes", {**SIZES, "entry_type": "LIMIT", "entry_price": "1.0700",
+                                                      "targets": ["1.0625"], "risk_amount": "200"})
+
+    path = "/api/v1/agent/broker-accounts/00000000-0000-0000-0000-000000000001/plan-sizes"
+    asked = {"marketId": SIZES["market_id"], "direction": "SHORT", "entryType": "MARKET",
+             "stopLosses": ["1.0725", "1.0755"]}
+    tool = tools["compare_plan_sizes"]
+    description = " ".join(tool.description.split())
+    assert "largestQuantity is a limit, never a suggestion" in description
+    assert "the official risk evaluation can still reject the plan" in description
+    assert "never choose or suggest it" in str(tool.input_schema["properties"]["risk_amount"])
+    assert result.content[0].text == fake_client.response
+    assert fake_client.calls == [(path, asked), (path, {**asked, "entryType": "LIMIT", "entryPrice": "1.0700",
+                                                        "targets": ["1.0625"], "riskAmount": "200"})]
+    assert fake_client.post_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", [{"stop_losses": []}, {"stop_losses": ["1.2"] * 6}, {"stop_losses": ["-1"]},
+                                    {"risk_amount": "0"}, {"direction": "SELL"}])
+async def test_compare_plan_sizes_rejects_invalid_values(fake_client, change):
+    async with Client(server.mcp, raise_exceptions=True) as client:
+        result = await client.call_tool("compare_plan_sizes", {**SIZES, **change})
+
+    assert result.is_error is True
+    assert fake_client.calls == []
