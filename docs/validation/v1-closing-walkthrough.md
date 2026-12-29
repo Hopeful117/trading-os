@@ -6,7 +6,9 @@ Les résultats vont dans un rapport séparé, sans numéro de compte ni identifi
 
 ## Avant de commencer
 
-- [ ] La version installée contient la PR 351.
+- [ ] La version installée contient la PR 360 et les outils ajoutés ensuite à la V1. Son commit est noté.
+      Un outil fusionné plus tard est installé et essayé à son tour, sans refaire les autres parties.
+- [ ] `mcp-adapter` est à jour, Claude a été redémarré et il voit les outils de la partie E.
 - [ ] Le compte simulé est synchronisé et n'a aucune position ouverte.
 - [ ] L'exécution des ordres est désactivée. Elle sera autorisée seulement pour la partie C.
 
@@ -16,6 +18,10 @@ Les résultats vont dans un rapport séparé, sans numéro de compte ni identifi
 | B. De l'opportunité au plan | Oui, et favorable | Non | Non |
 | C. Un ordre, puis les trois essais | Oui | Oui | À chaque ordre |
 | D. Pannes et redémarrage | Non | Non | Oui, pour arrêter un service |
+| E. Outils d'analyse dans Claude | Oui | Non | Oui, pour les réglages des marchés et de la veille |
+
+La partie E peut être faite avant les autres. `check_idea_overlap` et `follow_positions` s'essaient pendant la
+partie C, car il faut une position ouverte.
 
 ## A. Lire et comprendre
 
@@ -43,7 +49,7 @@ Le marché peut refuser pendant plusieurs jours. Aucun seuil n'est modifié pour
 
 ## C. Un ordre, puis les trois essais
 
-Un plan manuel suffit : EUR/USD, 1 000 unités, avec un stop loss. Suivre le
+Un plan manuel suffit : EUR/USD, 1 000 unités, avec un stop loss et un objectif. Suivre le
 [mode d'emploi du relais](../../scripts/ctrader-drill-relay/README.md) pour les essais 1 et 2.
 
 1. **Refus par cTrader.** Relais en mode `refus`.
@@ -54,6 +60,15 @@ Un plan manuel suffit : EUR/USD, 1 000 unités, avec un stop loss. Suivre le
    - [ ] Après un rechargement de la page du plan, l'ordre est toujours affiché.
    - [ ] « Vérifier auprès du broker » retrouve l'ordre.
    - [ ] Une seule position dans cTrader.
+   - [ ] Avant de la fermer, demander à Claude si une idée répète cette position (`check_idea_overlap`), à l'achat puis
+         à la vente, sur EUR/USD et sur GBP/USD. Les réponses sont cohérentes avec la position et les graphiques.
+   - [ ] Avant de la fermer, demander à Claude de suivre les positions ouvertes (`follow_positions`, Story 0283, une
+         fois installée). La position doit avoir un stop et un objectif. Le stop, l'objectif et les niveaux sont ceux du
+         graphique cTrader, les distances sont justes, et les annonces des prochaines 24 heures sont celles du calendrier.
+   - [ ] Sur le site, « Suivi de la position » (Story 0284, une fois installée) donne les mêmes distances en ATR, le même
+         rapport et les mêmes obstacles que Claude.
+   - [ ] En dernier, si les règles du compte le permettent, retirer le stop dans cTrader, puis relire la position. Claude
+         et le site disent qu'il n'y a pas de stop. Fermer la position juste après.
    - [ ] La position est fermée à la fin, depuis Trading OS ou cTrader.
 3. **Retour à la normale.** Le relais est retiré et l'exécution est de nouveau désactivée.
 4. **Demande répétée.** À faire peu après un ordre exécuté. L'exécution peut rester désactivée.
@@ -73,6 +88,45 @@ Un refus avec un autre code ne prouve rien. L'essai est alors à refaire après 
 3. Redémarrer tous les services.
    - [ ] Les opportunités encore valables, les plans, les ordres et les trades sont toujours là.
    - [ ] Le compte est de nouveau synchronisé.
+
+## E. Outils d'analyse dans Claude
+
+Le trader pose la question à Claude, puis compare la réponse avec cTrader. Pour chaque outil, noter l'heure, le marché,
+le résultat et la durée. Une différence qui reste inexpliquée bloque la clôture.
+
+1. **Les dix marchés.** Comparer les noms et les types avec la liste du compte, puis allumer les marchés confirmés.
+   - [ ] Chaque marché est lisible, ou laissé éteint par un choix noté.
+   - [ ] Un plan sur un marché sans contrat accepté est refusé, avec une raison claire.
+2. **Lire un marché** (`read_market`). « Lis EUR/USD. »
+   - [ ] La tendance, trois niveaux et l'ATR de chaque unité de temps correspondent au graphique.
+   - [ ] Le jour et la semaine précédents ont le même plus haut et le même plus bas que le graphique journalier.
+3. **Comparer les marchés** (`compare_markets`). « Quels marchés méritent un regard ? »
+   - [ ] Deux situations annoncées se voient sur les graphiques.
+   - [ ] La réponse ne présente aucune situation comme un signal. Un marché non lu est nommé.
+   - [ ] La durée pour tous les marchés allumés est notée.
+4. **Vérifier une idée** (`check_trade_idea`), avec une entrée, un stop et deux objectifs.
+   - [ ] Les distances et les niveaux sur le chemin correspondent au graphique.
+   - [ ] Pour le même prix d'entrée, le rapport gain/risque du premier objectif est celui du plan sur le site.
+   - [ ] Un stop du mauvais côté est refusé avec une phrase claire.
+5. **Calendrier** (`read_economic_calendar`), pour EUR/USD sur sept jours.
+   - [ ] Les annonces américaines ont la même heure et les mêmes valeurs que la page du site.
+   - [ ] La prochaine décision de la BCE a la date du calendrier officiel. Si elle est à plus de sept jours, une
+         publication d'Eurostat suffit.
+   - [ ] Une valeur avec un multiplicateur, par exemple en milliers, est juste.
+   - [ ] Pour USD/JPY, le yen est indiqué comme non couvert.
+6. **Devises et marchés liés** (`read_market_links`).
+   - [ ] L'ordre des devises et trois liens correspondent aux graphiques.
+7. **Veille** (`read_market_watch`). Remplir `MARKET_WATCH_MARKETS`, puis laisser l'ordinateur allumé une journée.
+   - [ ] Le soir, Claude donne les nouvelles situations, et elles se voient sur les graphiques.
+   - [ ] Les périodes sans lecture sont nommées.
+8. **Sur le site** (Stories 0284 et 0285, une fois installées). Ouvrir la page d'EUR/USD, partie « Lecture du marché ».
+   - [ ] La tendance, les niveaux, le jour et la semaine précédents et les annonces sont ceux de Claude et du graphique.
+   - [ ] « Comparer les marchés » (Story 0285, une fois installée) donne les mêmes situations, devises et liens que Claude.
+         La durée pour les dix marchés est notée, et un marché s'ouvre depuis cette page.
+9. **Données anciennes.** Refaire la question 2 quand le marché est fermé.
+   - [ ] La réponse dit que les prix sont anciens.
+10. **Rien n'est créé.**
+   - [ ] Après les essais, aucun plan ni aucun ordre n'existe, sauf ceux que le trader a préparés.
 
 ## Pour clore
 
