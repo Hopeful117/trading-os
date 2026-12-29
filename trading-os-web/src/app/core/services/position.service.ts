@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ClosedTradeView, OpenPositionDashboardView } from '../models/dashboard-summary.model';
 import { PositionIntelligenceView } from '../models/position-intelligence.model';
+import { PositionFollowUp } from '../models/position-follow-up.model';
 import { PositionCloseRequest, PositionCloseResponse } from '../models/position-close.model';
 
 @Injectable({
@@ -30,6 +31,12 @@ export class PositionService {
   ): Observable<PositionIntelligenceView> {
     return this.http.get<PositionIntelligenceView>(
       `${environment.gatewayUrl}v1/accounts/${accountId}/positions/${encodeURIComponent(positionId)}/intelligence`,
+    );
+  }
+
+  getPositionFollowUp(accountId: string, positionId: string): Observable<PositionFollowUp> {
+    return this.http.get<PositionFollowUp>(
+      `${environment.gatewayUrl}v1/accounts/${accountId}/positions/${encodeURIComponent(positionId)}/follow-up`,
     );
   }
 

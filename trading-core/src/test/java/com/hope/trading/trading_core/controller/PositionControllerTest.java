@@ -21,6 +21,8 @@ import com.hope.trading.trading_core.dto.UserDto;
 import com.hope.trading.trading_core.helper.TradeType;
 import com.hope.trading.trading_core.model.Account;
 import com.hope.trading.trading_core.model.User;
+import com.hope.trading.trading_core.positionfollowup.PositionFollowUp;
+import com.hope.trading.trading_core.positionfollowup.PositionFollowUpService;
 import com.hope.trading.trading_core.service.AccountService;
 import com.hope.trading.trading_core.exception.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,9 +59,10 @@ class PositionControllerTest {
     private final BrokerDashboardMapper brokerMapper = new BrokerDashboardMapper();
     private final PositionQueryService positionQueryService = mock(PositionQueryService.class);
     private final PositionIntelligenceQueryService positionIntelligenceQueryService = mock(PositionIntelligenceQueryService.class);
+    private final PositionFollowUpService positionFollowUpService = mock(PositionFollowUpService.class);
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
              new PositionController(accountService, brokerApiClient, brokerMapper, positionQueryService,
-                     positionIntelligenceQueryService, brokerAccountRepository, brokerAccountSnapshots)
+                     positionIntelligenceQueryService, brokerAccountRepository, brokerAccountSnapshots, positionFollowUpService)
     ).build();
 
     private UUID accountId;
@@ -172,7 +175,7 @@ class PositionControllerTest {
         account.setBrokerAccountId(null);
         when(accountService.getAccountById(accountId, username)).thenReturn(account);
 
-        for (String path : List.of("/positions", "/positions/900/intelligence")) {
+        for (String path : List.of("/positions", "/positions/900/intelligence", "/positions/900/follow-up")) {
             mvc.perform(get("/api/v1/accounts/" + accountId + path).principal(authentication()))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("ACCOUNT_NOT_LINKED"))
@@ -216,6 +219,50 @@ class PositionControllerTest {
         verify(positionIntelligenceQueryService).query(eq(userId), eq(account), eq(position),
                 eq(new BigDecimal("100000")), any());
         verifyNoInteractions(brokerApiClient);
+    }
+
+    @Test
+    void theFollowUpComparesOnlyTheSelectedPositionWithTheTimeOfItsSnapshot() throws Exception {
+        useCTraderAccount();
+        Instant observedAt = Instant.now().minusSeconds(600);
+        when(brokerAccountSnapshots.getLatestAccountSnapshot(brokerAccountId)).thenReturn(cTraderSnapshot(
+                brokerAccountId, observedAt, List.of(cTraderPosition()), List.of()));
+        OpenPositionDashboardView selected = mock(OpenPositionDashboardView.class);
+        when(selected.positionId()).thenReturn("900");
+        OpenPositionDashboardView other = mock(OpenPositionDashboardView.class);
+        when(other.positionId()).thenReturn("901");
+        when(positionQueryService.findCTraderPositions(any(), any(), any(), any(), any()))
+                .thenReturn(List.of(other, selected));
+        when(positionFollowUpService.follow(List.of(selected), observedAt))
+                .thenReturn(new PositionFollowUp(observedAt, List.of(), null, List.of()));
+
+        mvc.perform(get("/api/v1/accounts/{accountId}/positions/{positionId}/follow-up", accountId, "900")
+                        .principal(authentication()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.positionsObservedAt").exists());
+
+        verify(positionFollowUpService).follow(List.of(selected), observedAt);
+        verifyNoInteractions(brokerApiClient);
+        verify(brokerAccountSnapshots, org.mockito.Mockito.never()).getAccountSnapshot(any());
+    }
+
+    @Test
+    void theFollowUpIsRefusedForAnUnknownPositionAndForTheAccountOfSomeoneElse() {
+        useCTraderAccount();
+        when(brokerAccountSnapshots.getLatestAccountSnapshot(brokerAccountId)).thenReturn(cTraderSnapshot(
+                brokerAccountId, Instant.now(), List.of(cTraderPosition()), List.of()));
+        when(positionQueryService.findCTraderPositions(any(), any(), any(), any(), any())).thenReturn(List.of());
+        UUID foreignAccountId = UUID.randomUUID();
+        when(accountService.getAccountById(foreignAccountId, username))
+                .thenThrow(new EntityNotFoundException("account not found"));
+
+        for (UUID account : List.of(accountId, foreignAccountId)) {
+            Exception exception = assertThrows(Exception.class, () ->
+                    mvc.perform(get("/api/v1/accounts/{accountId}/positions/{positionId}/follow-up", account, "900")
+                            .principal(authentication())));
+            assertThat(exception).hasCauseInstanceOf(EntityNotFoundException.class);
+        }
+        verifyNoInteractions(positionFollowUpService);
     }
 
     private void useCTraderAccount() {

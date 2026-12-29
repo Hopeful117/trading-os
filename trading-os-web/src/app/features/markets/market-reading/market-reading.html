@@ -1,0 +1,158 @@
+@if (viewModel$ | async; as vm) {
+  <section class="facts-panel" aria-labelledby="market-reading-title" data-testid="market-reading">
+    <header class="facts-header">
+      <div>
+        <h2 id="market-reading-title">Lecture du marché</h2>
+        @if (vm.reading.value; as reading) {
+          <small>Lue {{ dateTimeText(reading.readAt) }}. Des faits, pas un conseil.</small>
+        }
+      </div>
+      <button
+        type="button"
+        data-testid="read-again"
+        [disabled]="vm.loading"
+        (click)="requests$.next()"
+      >
+        {{ vm.loading ? 'Lecture en cours…' : 'Relire' }}
+      </button>
+    </header>
+
+    @if (vm.reading.error; as message) {
+      <p class="facts-warning" role="alert" data-testid="reading-error">{{ message }}</p>
+    }
+
+    @if (vm.reading.value; as reading) {
+      <p class="facts-note">
+        Prix de comparaison : {{ numberText(reading.referencePrice.price) }} ({{
+          priceSourceText(reading.referencePrice.source)
+        }}, {{ ageText(reading.referencePrice.ageSeconds) }})
+      </p>
+
+      <div class="facts-grid">
+        @for (timeframe of reading.timeframes; track timeframe.interval) {
+          <article class="facts-block" data-testid="reading-timeframe">
+            <h3>{{ intervalText(timeframe.interval) }}</h3>
+            @if (statusText(timeframe.status); as problem) {
+              <p class="facts-warning">
+                {{ problem }}
+                @if (timeframe.lastCandleClose) {
+                  Dernière bougie : {{ dateTimeText(timeframe.lastCandleClose) }}.
+                }
+              </p>
+            }
+            @if (timeframe.lastCandleClose) {
+              <p>
+                <strong>{{ directionText(timeframe.direction) }}</strong>
+              </p>
+              <p>
+                <small>
+                  {{ phaseText(timeframe.phase) }} ·
+                  @if (timeframe.atr; as atr) {
+                    ATR {{ numberText(atr.value) }}
+                    @if (atr.abnormal) {
+                      · inhabituel ({{ numberText(atr.ratioToUsual) }} fois la normale)
+                    }
+                  } @else {
+                    ATR inconnu
+                  }
+                </small>
+              </p>
+              <ul class="facts-list">
+                @for (level of fromTheTop(timeframe.levelsAbove); track $index) {
+                  <li>
+                    <span>
+                      {{ numberText(level.price) }}
+                      <small>
+                        {{ level.type === 'HIGH' ? 'sommet' : 'creux' }}
+                        @if (level.protectedLevel) {
+                          · niveau clé de la tendance
+                        }
+                      </small>
+                    </span>
+                    <span class="facts-end">
+                      {{ distanceText(level.distance) }}
+                      <small>{{ atrText(level.distanceInAtr) }}</small>
+                    </span>
+                  </li>
+                } @empty {
+                  <li>Aucun niveau connu au-dessus</li>
+                }
+                <li class="facts-price">
+                  <span>Prix</span><span>{{ numberText(reading.referencePrice.price) }}</span>
+                </li>
+                @for (level of fromTheTop(timeframe.levelsBelow); track $index) {
+                  <li>
+                    <span>
+                      {{ numberText(level.price) }}
+                      <small>
+                        {{ level.type === 'HIGH' ? 'sommet' : 'creux' }}
+                        @if (level.protectedLevel) {
+                          · niveau clé de la tendance
+                        }
+                      </small>
+                    </span>
+                    <span class="facts-end">
+                      {{ distanceText(level.distance) }}
+                      <small>{{ atrText(level.distanceInAtr) }}</small>
+                    </span>
+                  </li>
+                } @empty {
+                  <li>Aucun niveau connu en dessous</li>
+                }
+              </ul>
+              @if (timeframe.fartherLevelsNotShown > 0) {
+                <p class="facts-note">
+                  Niveaux plus éloignés, non affichés : {{ timeframe.fartherLevelsNotShown }}
+                </p>
+              }
+            }
+          </article>
+        }
+      </div>
+
+      <div class="facts-grid">
+        <article class="facts-block" data-testid="day-and-week">
+          <h3>Jour et semaine</h3>
+          @if (reading.dayAndWeek; as days) {
+            @if (statusText(days.status); as problem) {
+              <p class="facts-warning">{{ problem }}</p>
+            }
+            <ul class="facts-list">
+              @for (value of highsAndLows(days.previousDay, days.previousWeek); track value.name) {
+                <li>
+                  <span>{{ value.name }}</span>
+                  <span class="facts-end">
+                    {{ numberText(value.price) }}
+                    @if (value.distance !== null) {
+                      <small>{{ sideText(value.distance) }}</small>
+                    }
+                  </span>
+                </li>
+              }
+            </ul>
+            <p class="facts-note">
+              Mouvement habituel d’un jour : {{ numberText(days.usualDailyRange) }}. Part déjà
+              utilisée aujourd’hui :
+              {{
+                days.usualRangeUsedPercent === null
+                  ? 'inconnue'
+                  : numberText(days.usualRangeUsedPercent) + ' %'
+              }}.
+            </p>
+          } @else {
+            <p class="facts-warning">Les bougies du jour n’ont pas pu être lues.</p>
+          }
+        </article>
+        @if (vm.announcements.value; as announcements) {
+          <app-coming-announcements [announcements]="announcements" />
+        }
+      </div>
+    } @else if (vm.announcements.value) {
+      <app-coming-announcements [announcements]="vm.announcements.value" />
+    }
+
+    @if (vm.announcements.error; as message) {
+      <p class="facts-warning" role="alert" data-testid="calendar-error">{{ message }}</p>
+    }
+  </section>
+}

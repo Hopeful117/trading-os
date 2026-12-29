@@ -40,6 +40,16 @@ describe('PositionService', () => {
     req.flush({});
   });
 
+  it('should get the follow-up of one position', () => {
+    service.getPositionFollowUp('acc-1', 'position/1').subscribe();
+
+    const req = httpMock.expectOne(
+      `${environment.gatewayUrl}v1/accounts/acc-1/positions/position%2F1/follow-up`,
+    );
+    expect(req.request.method).toBe('GET');
+    req.flush({});
+  });
+
   it('should close position', () => {
     service.closePosition('acc-1', 'txid-123', 'idem-key').subscribe();
 
