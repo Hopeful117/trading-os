@@ -65,6 +65,10 @@ Un plan manuel suffit : EUR/USD, 1 000 unités, avec un stop loss et un objectif
    - [ ] Avant de la fermer, demander à Claude de suivre les positions ouvertes (`follow_positions`, Story 0283, une
          fois installée). La position doit avoir un stop et un objectif. Le stop, l'objectif et les niveaux sont ceux du
          graphique cTrader, les distances sont justes, et les annonces des prochaines 24 heures sont celles du calendrier.
+   - [ ] Sur le site, « Suivi de la position » (Story 0284, une fois installée) donne les mêmes distances en ATR, le même
+         rapport et les mêmes obstacles que Claude.
+   - [ ] En dernier, si les règles du compte le permettent, retirer le stop dans cTrader, puis relire la position. Claude
+         et le site disent qu'il n'y a pas de stop. Fermer la position juste après.
    - [ ] La position est fermée à la fin, depuis Trading OS ou cTrader.
 3. **Retour à la normale.** Le relais est retiré et l'exécution est de nouveau désactivée.
 4. **Demande répétée.** À faire peu après un ordre exécuté. L'exécution peut rester désactivée.
@@ -115,9 +119,11 @@ le résultat et la durée. Une différence qui reste inexpliquée bloque la clô
 7. **Veille** (`read_market_watch`). Remplir `MARKET_WATCH_MARKETS`, puis laisser l'ordinateur allumé une journée.
    - [ ] Le soir, Claude donne les nouvelles situations, et elles se voient sur les graphiques.
    - [ ] Les périodes sans lecture sont nommées.
-8. **Données anciennes.** Refaire la question 2 quand le marché est fermé.
+8. **Sur le site** (Story 0284, une fois installée). Ouvrir la page d'EUR/USD, partie « Lecture du marché ».
+   - [ ] La tendance, les niveaux, le jour et la semaine précédents et les annonces sont ceux de Claude et du graphique.
+9. **Données anciennes.** Refaire la question 2 quand le marché est fermé.
    - [ ] La réponse dit que les prix sont anciens.
-9. **Rien n'est créé.**
+10. **Rien n'est créé.**
    - [ ] Après les essais, aucun plan ni aucun ordre n'existe, sauf ceux que le trader a préparés.
 
 ## Pour clore

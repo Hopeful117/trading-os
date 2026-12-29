@@ -67,8 +67,9 @@ Run one instance of each service. These parts are not designed for several:
   In Claude, `read_economic_calendar` also reads the euro area and the United Kingdom from biquote, a free service
   without a guarantee (Story 0278). The opportunities and the site do not use it. After a restart of the News Service,
   a calendar is "not read" until its first read.
-- **Analysis tools.** They are used in Claude, not on the site. They describe past prices. Nobody measured if the
-  situations they show come before a gain. A quiet answer does not mean that there is no risk.
+- **Analysis tools.** They are used in Claude. With Story 0284, the site shows a part of them. They describe past
+  prices. Nobody measured if the situations they show come before a gain. A quiet answer does not mean that there is no
+  risk.
 - **Order types.** cTrader accepts `MARKET` orders only through Trading OS. `LIMIT` and `STOP` are refused before
   sending.
 - **Take profit.** It is sent to cTrader but not read back. Check it in cTrader.

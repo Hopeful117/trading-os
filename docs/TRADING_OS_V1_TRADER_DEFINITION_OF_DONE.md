@@ -303,7 +303,10 @@ it is written down and corrected later.
 - [ ] `read_market_links`: strong currencies and linked markets (Story 0281).
 - [ ] `check_idea_overlap`: idea against the open positions (Story 0282).
 - [ ] `follow_positions`: open positions against the market (Story 0283). Approved
-      on 2026-12-29, in development.
+      on 2026-12-29.
+- [ ] The analysis on the site: "Lecture du marché" on a market page and "Suivi de
+      la position" on a position (Story 0284). Approved on 2026-12-29. The site,
+      Claude and the cTrader chart give the same facts.
 
 A tool added later under the rule of §15 gets its own line here.
 
@@ -339,7 +342,6 @@ for each point. All of them need the installed version.
 - Background broker reconciliation scheduler.
 - Euro area announcements on the site and in the rules of the opportunities. In
   Claude, the calendar tool already gives them.
-- Display of the analysis tools on the site.
 
 ## 10. Nice-to-have / post-V1
 
@@ -437,7 +439,7 @@ The rule applied to the ideas already written in the Stories:
 
 | Idea | Place | Reason |
 |---|---|---|
-| Show the tools on the site | V1 possible | Five yes |
+| Show the tools on the site | V1 (Story 0284) | Five yes |
 | Euro announcements that block an opportunity | After V1 | Changes which plans are refused |
 | Plans on indices | After V1 | Needs a new financial contract |
 | Message on the phone | After V1 | Uses a new outside service, to be accepted first |
