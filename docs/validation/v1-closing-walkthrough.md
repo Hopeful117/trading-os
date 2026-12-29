@@ -1,0 +1,79 @@
+# Parcours de clôture de la V1
+
+Ce document dit quoi vérifier, dans quel ordre, pour cocher les dernières cases de la
+[liste de clôture](../TRADING_OS_V1_TRADER_DEFINITION_OF_DONE.md). Il est fait avec le trader, sur le site installé.
+Les résultats vont dans un rapport séparé, sans numéro de compte ni identifiant d'ordre, car le dépôt est public.
+
+## Avant de commencer
+
+- [ ] La version installée contient la PR 350.
+- [ ] Le compte simulé est synchronisé et n'a aucune position ouverte.
+- [ ] L'exécution des ordres est désactivée. Elle sera autorisée seulement pour la partie C.
+
+| Partie | Marché ouvert | Ordre envoyé | Accord du trader |
+|---|---|---|---|
+| A. Lire et comprendre | Oui | Non | Non |
+| B. De l'opportunité au plan | Oui, et favorable | Non | Non |
+| C. Un ordre, puis les trois essais | Oui | Oui | À chaque ordre |
+| D. Pannes et redémarrage | Non | Non | Oui, pour arrêter un service |
+
+## A. Lire et comprendre
+
+1. Ouvrir **Opportunities**, choisir le compte et EUR/USD, puis cliquer sur « Run market scan ».
+   - [ ] Le résultat du scan est clair, même sans opportunité.
+2. Dans la liste, regarder l'opportunité obtenue.
+   - [ ] « Stratégie non validée » est visible.
+3. Ouvrir l'opportunité.
+   - [ ] On comprend pourquoi elle existe : la direction, les preuves pour, contre et manquantes.
+   - [ ] La page dit si un plan est possible. Sinon, elle sépare « Information manquante » et « Le marché ne confirme
+         pas ».
+   - [ ] Elle rappelle que le calendrier ne couvre que les annonces américaines.
+   - [ ] Ni la tradeability ni le calendrier ne sont indiqués comme manquants alors que le calendrier est à jour.
+
+Si aucune opportunité n'est trouvée, refaire le scan plus tard. Ce n'est pas une panne.
+
+## B. De l'opportunité au plan
+
+1. Quand la page dit « Un plan peut être préparé », cliquer sur « Prepare trade ».
+   - [ ] Le plan s'ouvre, avec « Stratégie non validée ».
+2. Accepter le plan et évaluer son risque. S'arrêter là.
+   - [ ] La décision du risque et sa raison sont affichées.
+
+Le marché peut refuser pendant plusieurs jours. Aucun seuil n'est modifié pour obtenir un plan.
+
+## C. Un ordre, puis les trois essais
+
+Un plan manuel suffit : EUR/USD, 1 000 unités, avec un stop loss. Suivre le
+[mode d'emploi du relais](../../scripts/ctrader-drill-relay/README.md) pour les essais 1 et 2.
+
+1. **Refus par cTrader.** Relais en mode `refus`.
+   - [ ] Trading OS affiche un ordre refusé, avec la raison de cTrader.
+   - [ ] Aucune position dans cTrader.
+2. **Réponse perdue.** Relais en mode `reponse-perdue`, avec un nouveau plan.
+   - [ ] Trading OS affiche un résultat inconnu, jamais un refus.
+   - [ ] « Vérifier auprès du broker » retrouve l'ordre.
+   - [ ] Une seule position dans cTrader.
+   - [ ] La position est fermée à la fin, depuis Trading OS ou cTrader.
+3. **Retour à la normale.** Le relais est retiré et l'exécution est de nouveau désactivée.
+4. **Demande répétée.** À faire peu après un ordre exécuté. L'exécution peut rester désactivée.
+   Sur une page de Trading OS où le trader est connecté, lancer
+   [`repeat-last-order-request.js`](../../scripts/repeat-last-order-request.js) dans le navigateur.
+   - [ ] Le résultat contient `reussi: true` : trois refus et aucune nouvelle exécution.
+   - [ ] Aucun nouvel ordre dans cTrader.
+
+Un refus avec un autre code ne prouve rien. L'essai est alors à refaire après un autre ordre.
+
+## D. Pannes et redémarrage
+
+1. Arrêter News Service, lancer un scan, puis redémarrer le service.
+   - [ ] La page dit que le calendrier manque, et aucun plan n'est possible.
+2. Arrêter Market Intelligence, ouvrir **Opportunities**, puis redémarrer le service.
+   - [ ] La page dit que l'analyse est indisponible. Elle ne dit pas qu'il n'y a pas d'opportunité.
+3. Redémarrer tous les services.
+   - [ ] Les opportunités encore valables, les plans, les ordres et les trades sont toujours là.
+   - [ ] Le compte est de nouveau synchronisé.
+
+## Pour clore
+
+- [ ] Les limites après un redémarrage et la vérification manuelle d'un ordre sont acceptées par le trader.
+- [ ] Le rapport est écrit et les cases de la liste de clôture sont à jour.
