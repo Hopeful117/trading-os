@@ -119,10 +119,14 @@ Le relais a été retiré après les exercices.
 La lecture se fait au plus tôt deux minutes et dix secondes après la précédente, à cause de la limite entre deux lectures du
 compte. Pendant ce temps, l'avertissement de la page Positions reste utile.
 
+Le même jour, après un ordre exécuté normalement, la position a manqué sur la page Positions pendant environ deux minutes.
+La lecture automatique a bien eu lieu ensuite. Ce délai est normal : seule l'absence d'avertissement était un défaut.
+
 **Reste à faire :**
 
 - [ ] Avec la correction de la PR 371, fermer une position depuis Trading OS, puis vérifier dans cTrader.
 - [ ] Répéter la demande d'un ordre déjà exécuté.
+- [ ] Après l'installation, juste après un ordre, la page Positions donne l'heure de lecture et demande de vérifier dans cTrader.
 - [ ] Après l'installation, vérifier que l'ordre retrouvé affiche son prix et ses frais après une lecture du compte.
 
 ### Fermeture depuis Trading OS : échec
