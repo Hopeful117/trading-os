@@ -1,5 +1,8 @@
 package com.hope.trading.trading_core.positionclose.application.service;
 
+import com.hope.trading.trading_core.helper.TradeStatus;
+import java.util.Set;
+import com.hope.trading.trading_core.positionclose.domain.model.PositionCloseStatus;
 import com.hope.trading.trading_core.positionclose.application.port.BrokerPositionClosePort;
 import com.hope.trading.trading_core.positionclose.domain.model.ReconciliationCloseResult;
 import com.hope.trading.trading_core.positionclose.domain.model.PositionCloseCommand;
@@ -85,6 +88,23 @@ public class PositionCloseService {
 
         PositionCloseCommand checked = check(command);
         return transactions.execute(status -> repository.save(checked));
+    }
+
+    /**
+     * Ends the requests whose position the last synchronization proved closed: the broker no longer lists it,
+     * and its deals close the whole position. It never contacts the broker.
+     */
+    public void endConfirmedCloses(UUID brokerAccountId, Set<String> openPositionReferences) {
+        transactions.executeWithoutResult(status -> accounts.findByBrokerAccountId(brokerAccountId)
+                .ifPresent(account -> repository.findActiveByAccountId(account.getAccountId()).stream()
+                        .filter(command -> command.status == PositionCloseStatus.ACKNOWLEDGED
+                                || command.status == PositionCloseStatus.UNKNOWN)
+                        .filter(command -> !openPositionReferences.contains(command.brokerPositionReference))
+                        .filter(command -> account.getTrades().stream()
+                                .anyMatch(trade -> trade.getTradeStatus() == TradeStatus.CLOSED
+                                        && command.brokerPositionReference.equals(trade.getBrokerPositionReference())))
+                        .forEach(command -> repository.save(PositionCloseLifecycleService.reconcile(command,
+                                ReconciliationCloseResult.EXPOSURE_CONFIRMED_ABSENT, Instant.now())))));
     }
 
     private PositionCloseCommand recordSubmission(PositionCloseCommand command) {

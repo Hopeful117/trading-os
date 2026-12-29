@@ -57,6 +57,38 @@
       </section>
     }
 
+    @if (vm.pendingReading; as pending) {
+      <section class="state-panel warning" role="status" data-testid="pending-reading">
+        @if (pending.cause === 'ORDER') {
+          <p>
+            cTrader a accepté un ordre à
+            {{ pending.acceptedAt | date: observedFormat(pending.acceptedAt) }}. Sa position
+            n'apparaît pas encore ici : ce n'est pas une erreur.
+          </p>
+        } @else {
+          <p>
+            cTrader a accepté une fermeture à
+            {{ pending.acceptedAt | date: observedFormat(pending.acceptedAt) }}. La position reste
+            affichée jusqu'à la prochaine lecture du compte.
+          </p>
+        }
+        @if (!pending.expectedAt) {
+          <p>
+            Aucune lecture automatique n'est prévue. Vérifiez dans cTrader et synchronisez le compte
+            sur la page Comptes.
+          </p>
+        } @else if (isStillToCome(pending.expectedAt)) {
+          <p>
+            Trading OS relira le compte vers
+            {{ pending.expectedAt | date: observedFormat(pending.expectedAt) }}. D'ici là, l'état
+            actuel est dans cTrader.
+          </p>
+        } @else {
+          <p>La lecture du compte va avoir lieu. D'ici là, l'état actuel est dans cTrader.</p>
+        }
+      </section>
+    }
+
     @if (vm.closesUnavailable) {
       <section class="state-panel warning" data-testid="closes-unavailable">
         Trading OS n'a pas pu lire les fermetures en cours. Une fermeture déjà demandée peut manquer
@@ -261,7 +293,14 @@
                 </p>
               }
               @if (position.source === 'BROKER' || position.source === 'TRADING_CORE') {
-                @if (!getCloseState(position.positionId, position.accountId).showConfirmation) {
+                @if (isCloseAccepted(position)) {
+                  <p class="close-elsewhere" data-testid="close-accepted">
+                    Fermeture acceptée par cTrader. La position disparaîtra après la prochaine
+                    lecture du compte.
+                  </p>
+                } @else if (
+                  !getCloseState(position.positionId, position.accountId).showConfirmation
+                ) {
                   <button
                     class="btn-close-exposure"
                     (click)="showCloseConfirmation(position)"

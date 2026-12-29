@@ -4,7 +4,11 @@ import { provideRouter } from '@angular/router';
 import { ActivatedRoute } from '@angular/router';
 import { Observable, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
-import { Account } from '../../../../core/models/account.model';
+import {
+  Account,
+  AutomaticSynchronizationStatus,
+  PendingReading,
+} from '../../../../core/models/account.model';
 import { OpenPositionDashboardView } from '../../../../core/models/dashboard-summary.model';
 import { AccountService } from '../../../../core/services/account.service';
 import { PositionService } from '../../../../core/services/position.service';
@@ -18,6 +22,13 @@ describe('Positions', () => {
     closePosition: ReturnType<typeof vi.fn>;
     reconcileClose: ReturnType<typeof vi.fn>;
     getUnfinishedCloses: ReturnType<typeof vi.fn>;
+  };
+
+  const synchronization: Omit<AutomaticSynchronizationStatus, 'brokerAccountId'> = {
+    state: 'ACTIVE',
+    reason: null,
+    lastSynchronizedAt: null,
+    nextSynchronizationAt: null,
   };
 
   const accounts: Account[] = [
@@ -76,6 +87,73 @@ describe('Positions', () => {
     expect(links[0].getAttribute('href')).toContain(
       '/positions/intelligence?accountId=account-1&positionId=p1',
     );
+  });
+
+  describe('while a reading of the account is awaited', () => {
+    const soon = () => new Date(Date.now() + 90_000).toISOString();
+
+    async function createWithPending(pendingReading: PendingReading) {
+      TestBed.resetTestingModule();
+      await configureTestingModule(
+        {
+          getAccounts: () => of([{ ...accounts[0], brokerAccountId: 'broker-1' }]),
+          automaticSynchronization: () =>
+            of([
+              { ...synchronization, brokerAccountId: 'broker-1', pendingReading },
+              { ...synchronization, brokerAccountId: 'other', pendingReading: null },
+            ]),
+        },
+        positionService,
+      );
+      await create();
+      return fixture.nativeElement.querySelector('[data-testid="pending-reading"]')?.textContent;
+    }
+
+    it('says that a position is missing after an order, and when it will be read', async () => {
+      positionService.getPositions.mockReturnValue(of({ positions: [], observedAt: null }));
+      const notice = await createWithPending({
+        cause: 'ORDER',
+        acceptedAt: '2026-12-29T20:50:57Z',
+        expectedAt: soon(),
+      });
+      expect(notice).toContain("n'apparaît pas encore ici");
+      expect(notice).toContain('Trading OS relira le compte vers');
+    });
+
+    it('says what to do when no reading is planned', async () => {
+      const notice = await createWithPending({
+        cause: 'CLOSE',
+        acceptedAt: '2026-12-29T20:53:35Z',
+        expectedAt: null,
+      });
+      expect(notice).toContain('La position reste');
+      expect(notice).toContain('synchronisez le compte');
+    });
+
+    it('says that a late reading is about to run', async () => {
+      const notice = await createWithPending({
+        cause: 'ORDER',
+        acceptedAt: '2026-12-29T20:50:57Z',
+        expectedAt: '2026-12-29T20:53:00Z',
+      });
+      expect(notice).toContain('va avoir lieu');
+    });
+  });
+
+  it('replaces the close button of a cTrader position whose close is accepted', async () => {
+    positionService.getPositions.mockReturnValue(
+      of({ positions: [{ ...positions[0], provider: 'CTRADER' }], observedAt: null }),
+    );
+    await create();
+    expect(fixture.nativeElement.querySelector('.btn-close-exposure')).not.toBeNull();
+
+    fixture.componentInstance.getCloseState('p1', 'account-1').status = 'ACKNOWLEDGED';
+    fixture.componentInstance.selectAccount('account-1');
+    await nextTask();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.btn-close-exposure')).toBeNull();
+    expect(text()).toContain('Fermeture acceptée par cTrader');
   });
 
   it('displays empty state when no positions', async () => {
@@ -758,7 +836,7 @@ describe('Positions', () => {
   // --- Helpers ---
 
   async function configureTestingModule(
-    accountProvider: { getAccounts: () => Observable<Account[]> },
+    accountProvider: Partial<AccountService>,
     posService: {
       getPositions: ReturnType<typeof vi.fn>;
       getClosedTrades: ReturnType<typeof vi.fn>;
@@ -783,14 +861,17 @@ describe('Positions', () => {
             },
           },
         },
-        { provide: AccountService, useValue: accountProvider },
+        {
+          provide: AccountService,
+          useValue: { automaticSynchronization: () => of([]), ...accountProvider },
+        },
         { provide: PositionService, useValue: posService },
       ],
     }).compileComponents();
   }
 
   async function reconfigure(
-    accountProvider: { getAccounts: () => Observable<Account[]> },
+    accountProvider: Partial<AccountService>,
     posService: {
       getPositions: ReturnType<typeof vi.fn>;
       getClosedTrades: ReturnType<typeof vi.fn>;

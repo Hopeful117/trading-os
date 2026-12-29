@@ -17,10 +17,11 @@ import {
   startWith,
   Subject,
   switchMap,
+  tap,
   timer,
 } from 'rxjs';
 import { v4 as uuidv4 } from 'uuid';
-import { Account } from '../../../../core/models/account.model';
+import { Account, PendingReading } from '../../../../core/models/account.model';
 import {
   ClosedTradeView,
   OpenPositionDashboardView,
@@ -92,6 +93,8 @@ interface PositionsViewModel {
   observedAt: string | null;
   closeStates: Map<string, PositionCloseState>;
   closeResults: PositionCloseState[];
+  /** An accepted order or close that this page does not show yet. */
+  pendingReading: PendingReading | null;
   /** The unfinished closes could not be read. */
   closesUnavailable: boolean;
 }
@@ -112,6 +115,8 @@ export class Positions {
   private readonly refreshPositions = new Subject<void>();
   private readonly lastPositionsByAccount = new Map<string, OpenPositionDashboardView[]>();
   private readonly closeStates = new Map<string, PositionCloseState>();
+  /** Kept between two refreshes, so that the notice does not blink. */
+  private lastPendingReading: PendingReading | null = null;
 
   private readonly accountsState$: Observable<AccountsState> = this.accountService
     .getAccounts()
@@ -157,14 +162,19 @@ export class Positions {
           observedAt: null,
           closeStates: new Map(),
           closeResults: this.closeResultStates(selectedAccountId),
+          pendingReading: null,
           closesUnavailable: false,
         });
       }
 
+      const brokerAccountId = accountsState.accounts.find(
+        (account) => account.accountId === selectedAccountId,
+      )?.brokerAccountId;
       return merge(timer(0, 10_000), this.refreshPositions).pipe(
         switchMap(() =>
           this.withUnfinishedCloses(
             selectedAccountId,
+            brokerAccountId ?? null,
             this.positionService.getPositions(selectedAccountId).pipe(
               map(({ positions, observedAt }) => {
                 this.lastPositionsByAccount.set(selectedAccountId, positions);
@@ -180,6 +190,7 @@ export class Positions {
                   observedAt,
                   closeStates: this.closeStates,
                   closeResults: this.closeResultStates(selectedAccountId),
+                  pendingReading: null,
                   closesUnavailable: false,
                 };
               }),
@@ -197,6 +208,7 @@ export class Positions {
                   observedAt: null,
                   closeStates: this.closeStates,
                   closeResults: this.closeResultStates(selectedAccountId),
+                  pendingReading: null,
                   closesUnavailable: false,
                 });
               }),
@@ -214,6 +226,7 @@ export class Positions {
           observedAt: null,
           closeStates: new Map(),
           closeResults: this.closeResultStates(selectedAccountId),
+          pendingReading: null,
           closesUnavailable: false,
         }),
       );
@@ -241,6 +254,7 @@ export class Positions {
 
   private withUnfinishedCloses(
     accountId: string,
+    brokerAccountId: string | null,
     viewModel$: Observable<PositionsViewModel>,
   ): Observable<PositionsViewModel> {
     const closesUnavailable$ = this.positionService.getUnfinishedCloses(accountId).pipe(
@@ -251,9 +265,21 @@ export class Positions {
       catchError(() => of(true)),
       startWith(false),
     );
-    return combineLatest([viewModel$, closesUnavailable$]).pipe(
-      map(([viewModel, closesUnavailable]) => ({
+    // This is only a notice: the page stays usable without it.
+    const pendingReading$ = this.accountService.automaticSynchronization().pipe(
+      map(
+        (statuses) =>
+          statuses.find((status) => status.brokerAccountId === brokerAccountId)?.pendingReading ??
+          null,
+      ),
+      tap((pending) => (this.lastPendingReading = pending)),
+      catchError(() => of(null)),
+      startWith(this.lastPendingReading),
+    );
+    return combineLatest([viewModel$, closesUnavailable$, pendingReading$]).pipe(
+      map(([viewModel, closesUnavailable, pendingReading]) => ({
         ...viewModel,
+        pendingReading,
         closeResults: this.closeResultStates(accountId),
         closesUnavailable,
       })),
@@ -292,6 +318,7 @@ export class Positions {
   }
 
   selectAccount(accountId: string): void {
+    this.lastPendingReading = null;
     this.selectedAccountId.next(accountId);
   }
 
@@ -385,6 +412,19 @@ export class Positions {
         )} Le résultat reste inconnu : vérifiez la position chez le broker.`;
       },
     });
+  }
+
+  /** cTrader accepted the close, but the page still shows the account as it was before. */
+  isCloseAccepted(position: OpenPositionDashboardView): boolean {
+    return (
+      this.isCTrader(position) &&
+      this.getCloseState(position.positionId, position.accountId).status === 'ACKNOWLEDGED'
+    );
+  }
+
+  /** A reading planned for a past time is about to run. */
+  isStillToCome(expectedAt: string): boolean {
+    return Date.parse(expectedAt) > Date.now();
   }
 
   /** The request got no clear answer and left no command to reconcile: the trader checks. */

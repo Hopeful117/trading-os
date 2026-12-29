@@ -1,5 +1,7 @@
 package com.hope.trading.trading_core.positionclose.application.service;
 
+import com.hope.trading.trading_core.helper.TradeStatus;
+import com.hope.trading.trading_core.model.Trade;
 import com.hope.trading.trading_core.positionclose.application.port.BrokerPositionClosePort;
 import com.hope.trading.trading_core.positionclose.domain.model.PositionCloseCommand;
 import com.hope.trading.trading_core.positionclose.domain.model.PositionCloseStatus;
@@ -94,6 +96,37 @@ class PositionCloseServiceTest {
         PositionCloseCommand result = service.close(USER_ID, ACCOUNT_ID, "ref", "key-1");
         assertEquals(PositionCloseStatus.UNKNOWN, result.status);
         assertEquals("RUNTIME", result.failureReason);
+    }
+
+    @Test
+    void theSynchronizationEndsOnlyTheClosesItProves() {
+        Account account = Account.builder().accountId(ACCOUNT_ID).brokerAccountId(BROKER_ACCOUNT_ID).build();
+        account.setTrades(new java.util.ArrayList<>(List.of(trade("closed", TradeStatus.CLOSED),
+                trade("no-deal", TradeStatus.OPEN), trade("still-listed", TradeStatus.CLOSED),
+                trade("in-flight", TradeStatus.CLOSED))));
+        when(accounts.findByBrokerAccountId(BROKER_ACCOUNT_ID)).thenReturn(Optional.of(account));
+        when(repository.findActiveByAccountId(ACCOUNT_ID)).thenReturn(List.of(
+                command("closed", PositionCloseStatus.ACKNOWLEDGED),
+                command("no-deal", PositionCloseStatus.ACKNOWLEDGED),
+                command("still-listed", PositionCloseStatus.ACKNOWLEDGED),
+                command("in-flight", PositionCloseStatus.SUBMITTED)));
+
+        service.endConfirmedCloses(BROKER_ACCOUNT_ID, java.util.Set.of("still-listed"));
+
+        var saved = org.mockito.ArgumentCaptor.forClass(PositionCloseCommand.class);
+        verify(repository).save(saved.capture());
+        assertEquals("closed", saved.getValue().brokerPositionReference);
+        assertEquals(PositionCloseStatus.CLOSED, saved.getValue().status);
+        verifyNoInteractions(brokerPort);
+    }
+
+    private static Trade trade(String reference, TradeStatus status) {
+        return Trade.builder().brokerPositionReference(reference).tradeStatus(status).build();
+    }
+
+    private static PositionCloseCommand command(String reference, PositionCloseStatus status) {
+        return new PositionCloseCommand(UUID.randomUUID(), ACCOUNT_ID, BROKER_ACCOUNT_ID, reference,
+                "scope-" + reference, "key-" + reference, status, null, null, null, Instant.now(), Instant.now(), 0);
     }
 
     @Test
