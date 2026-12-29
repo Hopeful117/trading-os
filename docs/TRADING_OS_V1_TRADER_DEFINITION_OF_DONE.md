@@ -260,9 +260,9 @@ Mocks and unit tests do NOT satisfy this section.
       surfaced, not swallowed). Scan failure states exist in the UI; to
       confirm in the closing walk-through. Story 0267 made refusals and failures
       readable on the site and in Claude.
-- [ ] Post-restart behavior acceptable and documented (catch-up semantics).
-      [Documented](V1_KNOWN_LIMITS_AND_OPERATIONS.md#after-a-restart); the human
-      engineer must accept it.
+- [x] Post-restart behavior acceptable and documented (catch-up semantics).
+      [Documented](V1_KNOWN_LIMITS_AND_OPERATIONS.md#after-a-restart) and
+      accepted by the human engineer on 2026-12-29.
 - [x] Mono-instance limitations documented as known V1 constraints
       ([list](V1_KNOWN_LIMITS_AND_OPERATIONS.md#one-instance-only)).
 
@@ -279,8 +279,8 @@ for each point. All of them need the installed version.
    Story 0272 is ready for the other two.
 3. **One cTrader opportunity that becomes a plan** (§B). Story 0270 is
    developed; it needs a favourable market. Manual plans already work.
-4. **Closing walk-through** (§A, §B, §G): evidence view, strategy status, failure
-   states, and acceptance of the restart behavior.
+4. **Closing walk-through** (§A, §B, §G): evidence view, strategy status and
+   failure states.
 5. **Finding an order again on the plan page.** Developed in
    [Story 0273](architecture/stories/0273-find-order-again-on-plan-page/story.md);
    to be seen once installed.

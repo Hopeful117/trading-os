@@ -77,5 +77,5 @@ Un refus avec un autre code ne prouve rien. L'essai est alors à refaire après 
 ## Pour clore
 
 - [x] La vérification manuelle d'un ordre au résultat inconnu est acceptée par le trader (29 décembre 2026).
-- [ ] Les limites après un redémarrage sont acceptées par le trader.
+- [x] Les limites après un redémarrage sont acceptées par le trader (29 décembre 2026).
 - [ ] Le rapport est écrit et les cases de la liste de clôture sont à jour.
