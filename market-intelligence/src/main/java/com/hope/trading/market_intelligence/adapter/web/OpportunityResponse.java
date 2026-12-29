@@ -15,7 +15,7 @@ public record OpportunityResponse(
            UUID strategyMatchId, UUID marketId, UUID accountId, UUID sourceScanId,
            UUID sourceScanMarketId, UUID analysisExecutionId, MarketThesisReference marketThesis,
            OpportunitySetupResponse setup, MarketThesisResponse thesis,
-           OpportunityRankingResponse ranking
+           OpportunityRankingResponse ranking, OpportunityStrategyResponse strategy
 ) {
     static OpportunityResponse from(TradingOpportunity value) {
         return from(value, null, null);
@@ -27,6 +27,13 @@ public record OpportunityResponse(
 
     static OpportunityResponse from(TradingOpportunity value, MarketThesisResponse thesis,
                                      OpportunityRankingResponse ranking) {
+        // The strategy was not read here: null, not UNKNOWN.
+        return from(value, thesis, ranking, null);
+    }
+
+    static OpportunityResponse from(TradingOpportunity value, MarketThesisResponse thesis,
+                                     OpportunityRankingResponse ranking,
+                                     OpportunityStrategyResponse strategy) {
         return new OpportunityResponse(
                 value.id().value(), value.version().value(), value.status().name(),
                 value.instrument(), value.direction().name(), value.scenario(),
@@ -41,6 +48,7 @@ public record OpportunityResponse(
                    value.accountId().orElse(null), value.sourceScanId().orElse(null),
                 value.sourceScanMarketId().orElse(null), value.analysisExecutionId().orElse(null),
                 value.marketThesis().orElse(null),
-                    OpportunitySetupResponse.from(value.setup().orElse(null)).orElse(null), thesis, ranking);
+                    OpportunitySetupResponse.from(value.setup().orElse(null)).orElse(null), thesis, ranking,
+                strategy);
     }
 }

@@ -10,6 +10,7 @@ import { AccountService } from '../../../core/services/account.service';
 import { ExecutionService } from '../../../core/services/execution.service';
 import { MarketService } from '../../../core/services/market.service';
 import { MarketDataStreamService } from '../../../core/services/market-data-stream.service';
+import { OpportunityService } from '../../../core/services/opportunity.service';
 import { PlanPage } from './plan-page';
 
 function fakePlan(status: string, version = 1): TradePlanResponse {
@@ -69,6 +70,10 @@ function mockActivatedRoute(params: Record<string, string>) {
     }),
   };
 }
+
+const opportunityServiceMock = {
+  findById: vi.fn((): Observable<unknown> => of({ strategy: null })),
+};
 
 const accountServiceMock = {
   refreshOldFacts: vi.fn((): Observable<unknown> => of({ result: 'RECENT' })),
@@ -155,6 +160,7 @@ describe('PlanPage', () => {
     return TestBed.configureTestingModule({
       imports: [PlanPage],
       providers: [
+        { provide: OpportunityService, useValue: opportunityServiceMock },
         { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute(params) },
         { provide: Router, useValue: routerMock },
@@ -375,6 +381,62 @@ describe('PlanPage', () => {
     });
   });
 
+  describe('strategy behind the plan', () => {
+    const originContext = {
+      originType: 'OPPORTUNITY' as const,
+      accountId: 'acc-1',
+      opportunityId: 'opp-1',
+      opportunityVersion: 2,
+      marketId: 'market-1',
+      sourceScanId: null,
+      currentOpportunityStatus: 'ACTIVE',
+      currentValidFrom: null,
+      currentValidUntil: null,
+      returnAvailable: false,
+      unavailableReason: null,
+    };
+
+    async function notice(plan: TradePlanResponse): Promise<string | undefined> {
+      configureMocks(of(plan));
+      fixture = TestBed.createComponent(PlanPage);
+      await fixture.whenStable();
+      return fixture.nativeElement.querySelector('[data-testid="strategy-notice"]')?.textContent;
+    }
+
+    it('is shown as not validated before the plan is accepted', async () => {
+      opportunityServiceMock.findById.mockReturnValue(
+        of({
+          strategy: { strategyId: 's', version: 1, name: 'Test', validationStatus: 'UNVALIDATED' },
+        }),
+      );
+
+      expect(await notice({ ...fakePlan('PROPOSED'), originContext })).toContain(
+        'Stratégie non validée',
+      );
+      expect(opportunityServiceMock.findById).toHaveBeenCalledWith('opp-1');
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="accept-and-evaluate-risk-button"]'),
+      ).toBeTruthy();
+    });
+
+    it('is shown as unknown when the opportunity cannot be read', async () => {
+      opportunityServiceMock.findById.mockReturnValue(throwError(() => new Error('down')));
+
+      expect(await notice({ ...fakePlan('PROPOSED'), originContext })).toContain(
+        'Validation de la stratégie inconnue',
+      );
+    });
+
+    it('is not shown for a manual plan', async () => {
+      expect(
+        await notice({
+          ...fakePlan('PROPOSED'),
+          originContext: { ...originContext, originType: 'MANUAL', opportunityId: null },
+        }),
+      ).toBeUndefined();
+    });
+  });
+
   it('shows accepted state with evaluate risk button', () => {
     configureMocks(
       of({
@@ -557,6 +619,7 @@ describe('PlanPage', () => {
     TestBed.configureTestingModule({
       imports: [PlanPage],
       providers: [
+        { provide: OpportunityService, useValue: opportunityServiceMock },
         { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         {
@@ -600,6 +663,7 @@ describe('PlanPage', () => {
     TestBed.configureTestingModule({
       imports: [PlanPage],
       providers: [
+        { provide: OpportunityService, useValue: opportunityServiceMock },
         { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         {
@@ -665,6 +729,7 @@ describe('PlanPage', () => {
     TestBed.configureTestingModule({
       imports: [PlanPage],
       providers: [
+        { provide: OpportunityService, useValue: opportunityServiceMock },
         { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         {
@@ -751,6 +816,7 @@ describe('PlanPage', () => {
     TestBed.configureTestingModule({
       imports: [PlanPage],
       providers: [
+        { provide: OpportunityService, useValue: opportunityServiceMock },
         { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '4' }) },
         { provide: TradePlanService, useValue: tradePlanService },
@@ -783,6 +849,7 @@ describe('PlanPage', () => {
     TestBed.configureTestingModule({
       imports: [PlanPage],
       providers: [
+        { provide: OpportunityService, useValue: opportunityServiceMock },
         { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '4' }) },
         {
@@ -819,6 +886,7 @@ describe('PlanPage', () => {
     TestBed.configureTestingModule({
       imports: [PlanPage],
       providers: [
+        { provide: OpportunityService, useValue: opportunityServiceMock },
         { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         {
@@ -899,6 +967,7 @@ describe('PlanPage', () => {
     TestBed.configureTestingModule({
       imports: [PlanPage],
       providers: [
+        { provide: OpportunityService, useValue: opportunityServiceMock },
         { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         {
@@ -935,6 +1004,7 @@ describe('PlanPage', () => {
     TestBed.configureTestingModule({
       imports: [PlanPage],
       providers: [
+        { provide: OpportunityService, useValue: opportunityServiceMock },
         { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         {
@@ -1006,6 +1076,7 @@ describe('PlanPage', () => {
     TestBed.configureTestingModule({
       imports: [PlanPage],
       providers: [
+        { provide: OpportunityService, useValue: opportunityServiceMock },
         { provide: AccountService, useValue: accountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         { provide: TradePlanService, useValue: tradePlanService },
@@ -1198,6 +1269,7 @@ describe('PlanPage', () => {
       TestBed.configureTestingModule({
         imports: [PlanPage],
         providers: [
+          { provide: OpportunityService, useValue: opportunityServiceMock },
           { provide: AccountService, useValue: accountServiceMock },
           {
             provide: ActivatedRoute,

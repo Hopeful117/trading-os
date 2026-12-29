@@ -44,6 +44,7 @@ import { TickerEvent } from '../../../core/models/ticker-event.model';
 import { MarketDataStreamService } from '../../../core/services/market-data-stream.service';
 import { MarketStreamRequest } from '../../../core/models/market-stream-request';
 import { MarketStreamType } from '../../../core/models/market-stream-type';
+import { PlanStrategyNotice } from './plan-strategy-notice';
 import { MarketChartComponent } from '../../markets/market-chart-component/market-chart-component';
 import { accountRefreshErrorMessage } from '../../../core/utils/trade-flow-error';
 import { errorMessage, mayHaveBeenSent, serviceRefusal } from '../../../core/utils/service-refusal';
@@ -136,7 +137,15 @@ const BROKER_ORDER_LABELS: Record<string, string> = {
 
 @Component({
   selector: 'app-plan-page',
-  imports: [AsyncPipe, DatePipe, DecimalPipe, NgTemplateOutlet, RouterLink, MarketChartComponent],
+  imports: [
+    AsyncPipe,
+    DatePipe,
+    DecimalPipe,
+    NgTemplateOutlet,
+    RouterLink,
+    MarketChartComponent,
+    PlanStrategyNotice,
+  ],
   templateUrl: './plan-page.html',
   styleUrl: './plan-page.scss',
 })

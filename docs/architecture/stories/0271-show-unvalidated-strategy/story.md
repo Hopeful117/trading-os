@@ -1,6 +1,6 @@
 # Story 0271: Show That a Strategy Is Not Validated
 
-**Status:** Proposed, waiting for the approval of the human engineer
+**Status:** Approved by the human engineer on 2026-12-29. Developed, waiting for the review
 **Primary modules:** `market-intelligence`, `trading-os-web`
 **Baseline:** `main` at `ab143d89`
 
@@ -33,11 +33,11 @@ for a probability of success.
 
 ## Acceptance Criteria
 
-- [ ] The state comes from the saved strategy, not from a text fixed in the site.
-- [ ] If the state cannot be read, the site says that it is unknown, never that the strategy is validated.
-- [ ] The notice is visible on a phone, without opening a detail.
-- [ ] A manual plan does not show the notice.
-- [ ] Existing clients of the response keep working.
+- [x] The state comes from the saved strategy, not from a text fixed in the site.
+- [x] If the state cannot be read, the site says that it is unknown, never that the strategy is validated.
+- [x] The notice is visible on a phone, without opening a detail.
+- [x] A manual plan does not show the notice.
+- [x] Existing clients of the response keep working.
 
 ## Constraints
 

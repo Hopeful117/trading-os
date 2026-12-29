@@ -316,6 +316,12 @@
             }
           </section>
 
+          @if (view.plan.originContext?.originType === 'OPPORTUNITY') {
+            <app-plan-strategy-notice
+              [opportunityId]="view.plan.originContext?.opportunityId ?? null"
+            />
+          }
+
           <footer class="card-actions">
             <button
               class="btn-reject"

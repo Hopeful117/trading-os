@@ -23,14 +23,23 @@ public final class OpportunityController {
     private final TradingOpportunityRepository repository;
     private final MarketThesisRepository theses;
     private final OpportunityRankingService rankingService;
+    private final OpportunityStrategyReader strategies;
 
     @Autowired
     public OpportunityController(TradingOpportunityRepository repository,
                                   MarketThesisRepository theses,
-                                  OpportunityRankingService rankingService) {
+                                  OpportunityRankingService rankingService,
+                                  OpportunityStrategyReader strategies) {
         this.repository = repository;
         this.theses = theses;
         this.rankingService = rankingService;
+        this.strategies = strategies;
+    }
+
+    public OpportunityController(TradingOpportunityRepository repository,
+                                  MarketThesisRepository theses,
+                                  OpportunityRankingService rankingService) {
+        this(repository, theses, rankingService, null);
     }
 
     public OpportunityController(TradingOpportunityRepository repository,
@@ -71,8 +80,10 @@ public final class OpportunityController {
                 .toList();
         int from = Math.min(page * size, filtered.size());
         int to = Math.min(from + size, filtered.size());
-        List<OpportunityResponse> items = filtered.subList(from, to).stream()
-                .map(value -> response(value, false)).toList();
+        List<TradingOpportunity> selected = filtered.subList(from, to);
+        Map<UUID, OpportunityStrategyResponse> strategiesByMatch = strategies(selected);
+        List<OpportunityResponse> items = selected.stream()
+                .map(value -> response(value, false, null, strategiesByMatch)).toList();
         return ResponseEntity.ok(new OpportunityPageResponse(
                 items, page, size, filtered.size()));
     }
@@ -80,7 +91,7 @@ public final class OpportunityController {
     @GetMapping("/{id}")
     public ResponseEntity<OpportunityResponse> latest(@PathVariable UUID id) {
         return repository.findLatest(new OpportunityId(id))
-                .map(value -> response(value, true, ranking(value)))
+                .map(value -> response(value, true, ranking(value), strategies(List.of(value))))
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
@@ -88,8 +99,10 @@ public final class OpportunityController {
     @GetMapping("/active")
     public ResponseEntity<List<OpportunityResponse>> active() {
         List<TradingOpportunity> active = repository.findActive();
+        Map<UUID, OpportunityStrategyResponse> strategiesByMatch = strategies(active);
         if (rankingService == null) {
-            return ResponseEntity.ok(active.stream().map(value -> response(value, true, null)).toList());
+            return ResponseEntity.ok(active.stream()
+                    .map(value -> response(value, true, null, strategiesByMatch)).toList());
         }
 
         OpportunityRankingResult result = rankingService.rank(active);
@@ -103,14 +116,14 @@ public final class OpportunityController {
             TradingOpportunity opportunity = entry.candidate().opportunity();
             responses.add(response(opportunity, true, OpportunityRankingResponse.ranked(
                     result.policyVersion(), index + 1,
-                    OpportunityRankingRationaleResponse.from(entry.rationale()))));
+                    OpportunityRankingRationaleResponse.from(entry.rationale())), strategiesByMatch));
         }
         for (OpportunityRankingResult.ExcludedOpportunity excluded : result.excluded()) {
             TradingOpportunity opportunity = byKey.get(
                     new OpportunityKey(excluded.opportunityId(), excluded.opportunityVersion()));
             if (opportunity != null) {
                 responses.add(response(opportunity, true, OpportunityRankingResponse.excluded(
-                        result.policyVersion(), excluded)));
+                        result.policyVersion(), excluded), strategiesByMatch));
             }
         }
         return ResponseEntity.ok(responses);
@@ -118,28 +131,29 @@ public final class OpportunityController {
 
     @GetMapping("/history/{id}")
     public ResponseEntity<List<OpportunityResponse>> history(@PathVariable UUID id) {
-        List<OpportunityResponse> history = repository.findHistory(
-                new OpportunityId(id)).stream().map(value -> response(value, false)).toList();
+        List<TradingOpportunity> versions = repository.findHistory(new OpportunityId(id));
+        Map<UUID, OpportunityStrategyResponse> strategiesByMatch = strategies(versions);
+        List<OpportunityResponse> history = versions.stream()
+                .map(value -> response(value, false, null, strategiesByMatch)).toList();
         return history.isEmpty() ? ResponseEntity.notFound().build()
                 : ResponseEntity.ok(history);
     }
 
-    private OpportunityResponse response(TradingOpportunity value) {
-        return response(value, true, null);
-    }
-
-    private OpportunityResponse response(TradingOpportunity value, boolean includeThesis) {
-        return response(value, includeThesis, null);
+    private Map<UUID, OpportunityStrategyResponse> strategies(List<TradingOpportunity> values) {
+        return strategies == null ? Map.of() : strategies.read(values);
     }
 
     private OpportunityResponse response(TradingOpportunity value, boolean includeThesis,
-                                         OpportunityRankingResponse ranking) {
+                                         OpportunityRankingResponse ranking,
+                                         Map<UUID, OpportunityStrategyResponse> strategiesByMatch) {
         MarketThesisResponse thesis = !includeThesis || theses == null ? null : value.marketThesis()
                 .flatMap(reference -> theses.findByIdAndVersion(
                         reference.thesisId(), reference.thesisVersion()))
                 .map(MarketThesisResponse::from)
                 .orElse(null);
-        return OpportunityResponse.from(value, thesis, ranking);
+        OpportunityStrategyResponse strategy = value.strategyMatchId().map(strategiesByMatch::get)
+                .orElseGet(OpportunityStrategyResponse::unknown);
+        return OpportunityResponse.from(value, thesis, ranking, strategy);
     }
 
     private OpportunityRankingResponse ranking(TradingOpportunity value) {
