@@ -13,7 +13,7 @@
     </p>
 
     @if (status === 401) {
-      <a routerLink="/login"> Se reconnecter </a>
+      <a routerLink="/login" [queryParams]="{ returnUrl }"> Se reconnecter </a>
     } @else {
       <a routerLink="/dashboard"> Retour au dashboard </a>
     }

@@ -505,6 +505,10 @@
                 <span class="value">{{ view.decision.evaluatedAt | date: 'MMM d, HH:mm:ss' }}</span>
               </div>
             </div>
+            <p data-testid="risk-checked-again">
+              Trading OS contrôle à nouveau le risque avec les données actuelles juste avant
+              d’envoyer l’ordre.
+            </p>
           </section>
 
           @if (view.decision.reasons.length > 0) {
@@ -579,7 +583,9 @@
               </div>
               <div class="fact">
                 <span class="label">Status</span>
-                <span class="value">{{ statusLabel(view.execution.status) }}</span>
+                <span class="value">{{
+                  statusLabel(view.execution.status, view.execution.brokerOrderStatus)
+                }}</span>
               </div>
             </div>
           </section>
@@ -604,7 +610,7 @@
               <p>
                 Status:
                 <span class="status-badge polling">
-                  {{ statusLabel(view.execution.status) }}
+                  {{ statusLabel(view.execution.status, view.execution.brokerOrderStatus) }}
                 </span>
               </p>
             </div>
@@ -661,7 +667,7 @@
                   [class.unknown]="view.execution.status === 'SUBMISSION_OUTCOME_UNKNOWN'"
                   [class.blocked]="view.execution.status === 'RECOVERY_BLOCKED'"
                 >
-                  {{ statusLabel(view.execution.status) }}
+                  {{ statusLabel(view.execution.status, view.execution.brokerOrderStatus) }}
                 </span>
               </p>
             </div>

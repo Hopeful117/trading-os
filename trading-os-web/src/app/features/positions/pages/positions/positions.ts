@@ -58,7 +58,7 @@ interface ClosedTradesState {
   error: boolean;
 }
 
-/** No position was open at the last synchronization, which is too old to say so for now. */
+/** No position was open at the last synchronization. One opened since then is not known yet. */
 interface LastEmptySnapshot {
   observedAt: string;
   /** Why the information is late, when a newer synchronization should already exist. */
@@ -89,6 +89,7 @@ interface PositionsViewModel {
   positionsLoading: boolean;
   positionsError: string | null;
   lastEmpty: LastEmptySnapshot | null;
+  observedAt: string | null;
   closeStates: Map<string, PositionCloseState>;
   closeResults: PositionCloseState[];
   /** The unfinished closes could not be read. */
@@ -153,6 +154,7 @@ export class Positions {
           positionsLoading: false,
           positionsError: null,
           lastEmpty: null,
+          observedAt: null,
           closeStates: new Map(),
           closeResults: this.closeResultStates(selectedAccountId),
           closesUnavailable: false,
@@ -164,7 +166,7 @@ export class Positions {
           this.withUnfinishedCloses(
             selectedAccountId,
             this.positionService.getPositions(selectedAccountId).pipe(
-              map((positions) => {
+              map(({ positions, observedAt }) => {
                 this.lastPositionsByAccount.set(selectedAccountId, positions);
                 return {
                   accountsState,
@@ -173,7 +175,9 @@ export class Positions {
                   positions,
                   positionsLoading: false,
                   positionsError: null,
-                  lastEmpty: null,
+                  lastEmpty:
+                    positions.length === 0 && observedAt ? { observedAt, lateReason: null } : null,
+                  observedAt,
                   closeStates: this.closeStates,
                   closeResults: this.closeResultStates(selectedAccountId),
                   closesUnavailable: false,
@@ -190,6 +194,7 @@ export class Positions {
                   positionsLoading: false,
                   positionsError: lastEmpty ? null : this.positionsErrorMessage(error),
                   lastEmpty,
+                  observedAt: null,
                   closeStates: this.closeStates,
                   closeResults: this.closeResultStates(selectedAccountId),
                   closesUnavailable: false,
@@ -206,6 +211,7 @@ export class Positions {
           positionsLoading: true,
           positionsError: null,
           lastEmpty: null,
+          observedAt: null,
           closeStates: new Map(),
           closeResults: this.closeResultStates(selectedAccountId),
           closesUnavailable: false,

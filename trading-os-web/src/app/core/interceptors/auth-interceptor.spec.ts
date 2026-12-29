@@ -16,11 +16,11 @@ describe('authInterceptor', () => {
     getToken: ReturnType<typeof vi.fn>;
     removeToken: ReturnType<typeof vi.fn>;
   };
-  let router: { navigate: ReturnType<typeof vi.fn> };
+  let router: { url: string; navigate: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     tokenService = { getToken: vi.fn(), removeToken: vi.fn() };
-    router = { navigate: vi.fn() };
+    router = { url: '/accounts?tab=risk', navigate: vi.fn() };
 
     TestBed.configureTestingModule({
       providers: [
@@ -102,9 +102,20 @@ describe('authInterceptor', () => {
     req.flush('Unauthorized', { status: 401, statusText: 'Unauthorized' });
 
     expect(router.navigate).toHaveBeenCalledWith(['/error'], {
-      queryParams: { status: 401 },
+      queryParams: { status: 401, returnUrl: '/accounts?tab=risk' },
     });
     expect(tokenService.removeToken).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the first page to come back to when several requests fail', () => {
+    router.url = '/error?status=401&returnUrl=%2Faccounts';
+    httpClient.get('/api/v1/test').subscribe({ error: () => undefined });
+
+    httpMock
+      .expectOne('/api/v1/test')
+      .flush('Unauthorized', { status: 401, statusText: 'Unauthorized' });
+
+    expect(router.navigate).not.toHaveBeenCalled();
   });
 
   it('navigates to /error?status=403 on 403 response', () => {

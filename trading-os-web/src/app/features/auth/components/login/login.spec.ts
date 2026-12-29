@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { LoginComponent } from './login';
 import { AuthService } from '../../../../core/services/auth.service';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { of, throwError } from 'rxjs';
 
 describe('LoginComponent', () => {
@@ -10,16 +10,20 @@ describe('LoginComponent', () => {
   let fixture: ComponentFixture<LoginComponent>;
   let authService: { login: ReturnType<typeof vi.fn> };
   let router: {
-    navigate: ReturnType<typeof vi.fn>;
+    navigateByUrl: ReturnType<typeof vi.fn>;
     getCurrentNavigation: ReturnType<typeof vi.fn>;
   };
 
-  async function setup() {
+  async function setup(queryParams: Record<string, string> = {}) {
     await TestBed.configureTestingModule({
       imports: [LoginComponent],
       providers: [
         { provide: AuthService, useValue: authService },
         { provide: Router, useValue: router },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: new Map(Object.entries(queryParams)) } },
+        },
       ],
     }).compileComponents();
 
@@ -33,7 +37,7 @@ describe('LoginComponent', () => {
       login: vi.fn(() => of({ token: 'fake-token' })),
     };
     router = {
-      navigate: vi.fn(() => Promise.resolve(true)),
+      navigateByUrl: vi.fn(() => Promise.resolve(true)),
       getCurrentNavigation: vi.fn(() => null),
     };
   });
@@ -65,7 +69,16 @@ describe('LoginComponent', () => {
     component.onSubmit();
 
     expect(authService.login).toHaveBeenCalledOnce();
-    expect(router.navigate).toHaveBeenCalledWith(['/']);
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/');
+  });
+
+  it('comes back to the page that was open when the session ended', async () => {
+    const page = '/trade-planning/plans/tp-1/versions/2?marketId=m-1';
+    await setup({ returnUrl: page });
+
+    component.onSubmit();
+
+    expect(router.navigateByUrl).toHaveBeenCalledWith(page);
   });
 
   it('shows visible error in DOM on failed login', async () => {

@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class ExecutionPipelineTest {
+    private final TradeOutcomeService outcomes = org.mockito.Mockito.mock(TradeOutcomeService.class);
     @Test void submissionStepRejectsEntryWithoutExplicitT1Approval() {
         var f = fixture();
         var intent = intent(ExecutionStatus.CREATED);
@@ -65,7 +66,7 @@ class ExecutionPipelineTest {
                 new ExecutionInspectionStep(f.attempts),
                 new RecoveryStrategyStep(new RecoveryStrategyService()),
                 new BrokerReconciliationStep(f.broker, f.brokerAccounts),
-                new RecoveryFinalizationStep(f.intents,f.attempts,f.orders,new Ids()),
+                new RecoveryFinalizationStep(f.intents,f.attempts,f.orders,new Ids(),outcomes),
                 f.events,f.metrics,CLOCK,f.intents);
         recovery.recoverAll();
         assertThat(intent.status()).isEqualTo(ExecutionStatus.VALIDATED);
@@ -82,9 +83,12 @@ class ExecutionPipelineTest {
                 new ExecutionInspectionStep(f.attempts),
                 new RecoveryStrategyStep(new RecoveryStrategyService()),
                 new BrokerReconciliationStep(f.broker, f.brokerAccounts),
-                new RecoveryFinalizationStep(f.intents,f.attempts,f.orders,new Ids()),
+                new RecoveryFinalizationStep(f.intents,f.attempts,f.orders,new Ids(),outcomes),
                 f.events,f.metrics,CLOCK,f.intents);
         assertThat(recovery.recoverOne(intent.id()).status()).isEqualTo(ExecutionStatus.COMPLETED);
+        org.mockito.Mockito.verify(outcomes).acknowledge(
+                org.mockito.ArgumentMatchers.eq(intent), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any());
         var retry=new RetryExecutionService(f.intents,f.attempts,f.execution,f.events,f.metrics,CLOCK);
         assertThatThrownBy(()->retry.retry(intent.id()))
                 .isInstanceOf(InvalidExecutionStateException.class);
@@ -100,7 +104,7 @@ class ExecutionPipelineTest {
                 new ExecutionInspectionStep(f.attempts),
                 new RecoveryStrategyStep(new RecoveryStrategyService()),
                 new BrokerReconciliationStep(f.broker, f.brokerAccounts),
-                new RecoveryFinalizationStep(f.intents,f.attempts,f.orders,new Ids()),
+                new RecoveryFinalizationStep(f.intents,f.attempts,f.orders,new Ids(),outcomes),
                 f.events,f.metrics,CLOCK,f.intents);
         var recovered=recovery.recoverOne(intent.id());
         assertThat(recovered.status()).isEqualTo(ExecutionStatus.VALIDATED);
@@ -113,7 +117,7 @@ class ExecutionPipelineTest {
                 new ExecutionInspectionStep(f.attempts),
                 new RecoveryStrategyStep(new RecoveryStrategyService()),
                 new BrokerReconciliationStep(f.broker, f.brokerAccounts),
-                new RecoveryFinalizationStep(f.intents,f.attempts,f.orders,new Ids()),
+                new RecoveryFinalizationStep(f.intents,f.attempts,f.orders,new Ids(),outcomes),
                 f.events,f.metrics,CLOCK,f.intents);
         assertThatThrownBy(()->recovery.recoverOne(intent.id()))
                 .isInstanceOf(IllegalStateException.class);
@@ -131,7 +135,7 @@ class ExecutionPipelineTest {
                 new ExecutionInspectionStep(f.attempts),
                 new RecoveryStrategyStep(new RecoveryStrategyService()),
                 new BrokerReconciliationStep(f.broker, f.brokerAccounts),
-                new RecoveryFinalizationStep(f.intents,f.attempts,f.orders,new Ids()),
+                new RecoveryFinalizationStep(f.intents,f.attempts,f.orders,new Ids(),outcomes),
                 f.events,f.metrics,CLOCK,f.intents);
         assertThatThrownBy(() -> recovery.recoverOne(intent.id()))
                 .isInstanceOf(IllegalStateException.class)
@@ -150,7 +154,7 @@ class ExecutionPipelineTest {
                 new ExecutionInspectionStep(f.attempts),
                 new RecoveryStrategyStep(new RecoveryStrategyService()),
                 new BrokerReconciliationStep(f.broker, f.brokerAccounts),
-                new RecoveryFinalizationStep(f.intents,f.attempts,f.orders,new Ids()),
+                new RecoveryFinalizationStep(f.intents,f.attempts,f.orders,new Ids(),outcomes),
                 f.events,f.metrics,CLOCK,f.intents);
         var recovered=recovery.recoverOne(intent.id());
         assertThat(recovered.status()).isEqualTo(ExecutionStatus.RECOVERY_BLOCKED);

@@ -1,11 +1,12 @@
 import { Component } from '@angular/core';
 import { Navbar } from '../navbar/navbar';
+import { SessionEndNotice } from '../session-end-notice/session-end-notice';
 import { Sidebar } from '../sidebar/sidebar';
 import { RouterOutlet } from '@angular/router';
 
 @Component({
   selector: 'app-shell',
-  imports: [Navbar, Sidebar, RouterOutlet],
+  imports: [Navbar, SessionEndNotice, Sidebar, RouterOutlet],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
 })

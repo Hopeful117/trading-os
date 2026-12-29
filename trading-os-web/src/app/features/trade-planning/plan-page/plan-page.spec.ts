@@ -267,6 +267,20 @@ describe('PlanPage', () => {
       expect(element('execute-button')).toBeNull();
     });
 
+    it('continues with a stored approval instead of asking for another one', () => {
+      open(of(fakeRiskDecision('APPROVED')));
+      const validate = vi.spyOn(TestBed.inject(ExecutionService), 'validate');
+
+      expect(element('evaluate-risk-button')).toBeNull();
+      expect(element('risk-checked-again')).toBeTruthy();
+      element('execute-button').click();
+
+      expect(validate).toHaveBeenCalledWith(
+        expect.objectContaining({ tradePlanVersion: 2, evaluationId: 'eval-1' }),
+        expect.any(String),
+      );
+    });
+
     it('shows the sentence of the service with the measured value and the limit', () => {
       const detail = 'Valeur totale des positions : 213,5 % du capital, limite 200 %';
       open(
@@ -645,6 +659,7 @@ describe('PlanPage', () => {
       ],
     });
 
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     fixture = TestBed.createComponent(PlanPage);
     fixture.detectChanges();
     fixture.detectChanges();
@@ -652,6 +667,11 @@ describe('PlanPage', () => {
     fixture.detectChanges();
 
     expect(decide).toHaveBeenCalledWith('tp-1', 1, 'ACCEPT');
+    // A reload must open the accepted version.
+    expect(navigate).toHaveBeenCalledWith(['/trade-planning/plans', 'tp-1', 'versions', 2], {
+      replaceUrl: true,
+      queryParamsHandling: 'preserve',
+    });
     expect(evaluateRisk).toHaveBeenCalledWith('tp-1', 2, 'acc-1', expect.any(String));
     expect(
       fixture.nativeElement.querySelector('[data-testid="execution-ready-state"]'),
@@ -683,6 +703,7 @@ describe('PlanPage', () => {
       ],
     });
 
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     fixture = TestBed.createComponent(PlanPage);
     fixture.detectChanges();
     fixture.detectChanges();
@@ -1298,6 +1319,7 @@ describe('PlanPage', () => {
     fixture = TestBed.createComponent(PlanPage);
 
     expect(fixture.componentInstance.statusLabel('COMPLETED')).toBe('Accepted by broker');
+    expect(fixture.componentInstance.statusLabel('COMPLETED', 'FILLED')).toBe('Filled by broker');
     expect(fixture.componentInstance.statusLabel('FAILED')).toBe('Execution failed');
     expect(fixture.componentInstance.brokerOrderLabel('FILLED')).toBe('Filled');
     expect(fixture.componentInstance.brokerOrderLabel('CUSTOM')).toBe('CUSTOM');

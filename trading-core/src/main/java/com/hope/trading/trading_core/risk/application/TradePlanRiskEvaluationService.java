@@ -163,10 +163,13 @@ public class TradePlanRiskEvaluationService {
         return response;
     }
 
-    /** Reads the last official result of this plan version. It evaluates nothing. */
+    /**
+     * Reads the official result of this plan version: its approval, or else the last result. It evaluates nothing.
+     */
     @Transactional(readOnly = true)
     public Optional<Response> latest(UUID actorId, UUID tradePlanId, long tradePlanVersion) {
-        return persistence.latestEvaluation(actorId, tradePlanId, tradePlanVersion)
+        return persistence.linkedApproval(actorId, tradePlanId, tradePlanVersion)
+                .or(() -> persistence.latestEvaluation(actorId, tradePlanId, tradePlanVersion))
                 .map(RiskPersistence.StoredEvaluation::response);
     }
 
@@ -189,6 +192,13 @@ public class TradePlanRiskEvaluationService {
                         "Idempotency-Key is already bound to another command", 409);
             }
             return value.response();
+        }
+        if (!preflight) {
+            // Only one approval can be linked to a plan version: a second one could never be executed.
+            // The current risk is checked again just before the order is sent (ADR-041).
+            var approval = persistence.linkedApproval(command.actorId(), command.tradePlanId(),
+                    command.tradePlanVersion()).filter(value -> value.accountId().equals(command.accountId()));
+            if (approval.isPresent()) return approval.get().response();
         }
 
         UUID evaluationId = UUID.randomUUID();

@@ -2,7 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../../../core/services/auth.service';
 import { LoginRequest } from '../../../../core/models/login-request.model';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { errorMessage } from '../../../../core/utils/service-refusal';
 
 @Component({
@@ -14,6 +14,7 @@ import { errorMessage } from '../../../../core/utils/service-refusal';
 export class LoginComponent {
   private authService = inject(AuthService);
   private router = inject(Router);
+  private route = inject(ActivatedRoute);
 
   loginRequest: LoginRequest = {
     username: '',
@@ -34,7 +35,9 @@ export class LoginComponent {
 
     this.authService.login(this.loginRequest).subscribe({
       next: () => {
-        this.router.navigate(['/']);
+        // After an expired session, the trader comes back to the page they were on.
+        const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
+        this.router.navigateByUrl(returnUrl?.startsWith('/') ? returnUrl : '/');
       },
       error: (error: { status?: number }) => {
         this.errorMessage.set(

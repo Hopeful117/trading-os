@@ -51,9 +51,9 @@ public class LiveOrderFillService {
                 .filter(fill -> fill.externalOrderId() != null)
                 .collect(Collectors.groupingBy(ReportedFill::externalOrderId));
         byOrder.forEach((externalOrderId, fills) -> orders.findByExternalOrderId(externalOrderId)
-                .filter(LiveOrderFillService::acceptsFills)
                 .ifPresent(order -> intents.findById(order.intentId())
                         .filter(intent -> brokerAccountId.equals(intent.brokerAccountId()))
+                        .filter(intent -> acceptsFills(order, intent))
                         .ifPresent(intent -> record(order, intent, fills, now))));
     }
 
@@ -64,13 +64,17 @@ public class LiveOrderFillService {
                         .thenComparing(ReportedFill::fillReference)).toList()) {
             // Fill identities are global in Trading OS, whereas brokers number their fills independently.
             String fillId = intent.brokerAccountId() + ":" + fill.fillReference();
-            if (!acceptsFills(order) || order.fills().stream().anyMatch(known -> known.fillId().equals(fillId))) {
+            if (!acceptsFills(order, intent)
+                    || order.fills().stream().anyMatch(known -> known.fillId().equals(fillId))) {
                 continue;
             }
-            BigDecimal filled = order.fills().stream().map(BrokerOrder.Fill::quantity)
-                    .reduce(fill.quantity(), BigDecimal::add);
-            order.addFill(new BrokerOrder.Fill(fillId, fill.quantity(), fill.price(), fill.fee(), fill.executedAt()),
-                    filled.compareTo(intent.parameters().quantity()) >= 0, now);
+            var reported = new BrokerOrder.Fill(fillId, fill.quantity(), fill.price(), fill.fee(), fill.executedAt());
+            if (order.status() == BrokerOrderStatus.FILLED) {
+                order.addMissingFill(reported, now);
+            } else {
+                order.addFill(reported, filledQuantity(order).add(fill.quantity())
+                        .compareTo(intent.parameters().quantity()) >= 0, now);
+            }
             changed = true;
         }
         if (fills.stream().anyMatch(fill -> !fill.complete())) {
@@ -79,8 +83,15 @@ public class LiveOrderFillService {
         if (changed) orders.save(order);
     }
 
-    private static boolean acceptsFills(BrokerOrder order) {
+    /** An order found again after an unknown outcome is filled, but its fills are still to be recorded. */
+    private static boolean acceptsFills(BrokerOrder order, ExecutionIntent intent) {
         return order.status() == BrokerOrderStatus.ACKNOWLEDGED
-                || order.status() == BrokerOrderStatus.PARTIALLY_FILLED;
+                || order.status() == BrokerOrderStatus.PARTIALLY_FILLED
+                || order.status() == BrokerOrderStatus.FILLED
+                && filledQuantity(order).compareTo(intent.parameters().quantity()) < 0;
+    }
+
+    private static BigDecimal filledQuantity(BrokerOrder order) {
+        return order.fills().stream().map(BrokerOrder.Fill::quantity).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 }

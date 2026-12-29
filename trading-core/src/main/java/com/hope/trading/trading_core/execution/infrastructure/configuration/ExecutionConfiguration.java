@@ -131,10 +131,11 @@ public class ExecutionConfiguration {
     @Bean RecoverExecutionService recoverExecutionService(ExecutionIntentRepositoryPort intents,
             ExecutionAttemptRepositoryPort attempts,BrokerOrderRepositoryPort orders,
             BrokerExecutionPort broker, BrokerAccountRepository brokerAccounts, ExecutionIdGenerator ids,RecoveryStrategyService strategies,
-            ExecutionEventPublisher events,ExecutionMetrics metrics,Clock clock){
+            ExecutionEventPublisher events,ExecutionMetrics metrics,Clock clock,
+            TradeOutcomeService tradeOutcomeService){
         return new RecoverExecutionService(new RecoverableExecutionDiscoveryStep(intents),
                 new ExecutionInspectionStep(attempts),new RecoveryStrategyStep(strategies),
                 new BrokerReconciliationStep(broker, brokerAccounts),
-                new RecoveryFinalizationStep(intents,attempts,orders,ids),events,metrics,clock,intents);
+                new RecoveryFinalizationStep(intents,attempts,orders,ids,tradeOutcomeService),events,metrics,clock,intents);
     }
 }

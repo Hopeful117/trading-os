@@ -230,6 +230,9 @@ public final class Refusals {
                 "Trading OS ne peut pas identifier le marché de ce plan pour le moment.");
         add("RISK_OR_PLAN_MISMATCH", ACT_FIRST, "Le plan a changé depuis son contrôle du risque. Rechargez-le.");
         add("EVALUATION_NOT_FOUND", CORRECT_REQUEST, "Ce contrôle du risque est introuvable.");
+        add("RISK_EVALUATION_NOT_LINKED", ACT_FIRST,
+                "Le plan n’est pas lié à ce contrôle du risque. Aucun ordre n’a été envoyé. "
+                        + "Rechargez la page du plan avant de recommencer.");
         add("EVALUATION_NOT_COMPLETED", ACT_FIRST, "Le contrôle du risque n’est pas terminé.");
         add("EVALUATION_MODE_NOT_AUTHORIZED", ACT_FIRST, "Ce contrôle du risque ne permet pas d’exécuter un ordre.");
         add("DECISION_NOT_AUTHORIZED", ACT_FIRST, "Le contrôle du risque n’autorise pas ce trade.");
