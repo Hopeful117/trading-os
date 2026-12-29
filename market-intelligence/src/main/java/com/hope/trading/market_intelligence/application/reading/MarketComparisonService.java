@@ -49,23 +49,48 @@ public class MarketComparisonService {
 
     private record Outcome(MarketReading reading, NotReadReason failure) { }
 
-    public MarketComparison compare(List<UUID> requested) {
+    private static final Outcome TOO_LATE = new Outcome(null, NotReadReason.TIME_LIMIT);
+
+    /** The full readings, for a service that compares its own prices with them (Story 0283). */
+    public record Readings(List<MarketReading> readings, List<NotRead> notRead) { }
+
+    public Readings readAll(List<UUID> requested) {
+        List<UUID> marketIds = accepted(requested);
+        Map<UUID, Outcome> outcomes = outcomes(marketIds);
+        List<MarketReading> read = new ArrayList<>();
+        List<NotRead> notRead = new ArrayList<>();
+        for (UUID marketId : marketIds) {
+            Outcome outcome = outcomes.getOrDefault(marketId, TOO_LATE);
+            if (outcome.failure() == null) read.add(outcome.reading());
+            else notRead.add(new NotRead(marketId, outcome.failure()));
+        }
+        return new Readings(read, notRead);
+    }
+
+    private static List<UUID> accepted(List<UUID> requested) {
         List<UUID> marketIds = requested.stream().distinct().toList();
         if (marketIds.isEmpty() || marketIds.size() > MAX_MARKETS) {
             throw new IllegalArgumentException("Between 1 and " + MAX_MARKETS + " markets are required");
         }
-        Map<UUID, Outcome> outcomes = MarketsInTime.read("market-comparison", marketIds, timeLimit, () -> {
+        return marketIds;
+    }
+
+    private Map<UUID, Outcome> outcomes(List<UUID> marketIds) {
+        return MarketsInTime.read("market-comparison", marketIds, timeLimit, () -> {
             Map<UUID, MarketPriceSnapshotResponse> prices = MarketsInTime.prices(readings, marketIds);
             return marketId -> read(marketId, prices.get(marketId));
         });
+    }
+
+    public MarketComparison compare(List<UUID> requested) {
+        List<UUID> marketIds = accepted(requested);
+        Map<UUID, Outcome> outcomes = outcomes(marketIds);
         List<Market> withSituation = new ArrayList<>();
         List<Market> withoutSituation = new ArrayList<>();
         List<NotRead> notRead = new ArrayList<>();
         for (UUID marketId : marketIds) {
-            Outcome outcome = outcomes.get(marketId);
-            if (outcome == null) {
-                notRead.add(new NotRead(marketId, NotReadReason.TIME_LIMIT));
-            } else if (outcome.failure() != null) {
+            Outcome outcome = outcomes.getOrDefault(marketId, TOO_LATE);
+            if (outcome.failure() != null) {
                 notRead.add(new NotRead(marketId, outcome.failure()));
             } else {
                 Market market = market(outcome.reading());

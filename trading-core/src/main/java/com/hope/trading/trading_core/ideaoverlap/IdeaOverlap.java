@@ -1,5 +1,8 @@
 package com.hope.trading.trading_core.ideaoverlap;
 
+import com.hope.trading.trading_core.dashboard.model.OpenPositionDashboardView;
+import com.hope.trading.trading_core.helper.TradeType;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -13,7 +16,15 @@ public record IdeaOverlap(
         List<PositionOverlap> positions,
         List<AssetFlow> assets
 ) {
-    public enum Direction { LONG, SHORT }
+    public enum Direction {
+        LONG, SHORT;
+
+        /** Null when a position has no quantity: its direction is not proven. */
+        public static Direction of(OpenPositionDashboardView position) {
+            if (position.side() == null || position.quantity() == null || position.quantity().signum() == 0) return null;
+            return position.side() == TradeType.BUY ? LONG : SHORT;
+        }
+    }
 
     public record Idea(UUID marketId, String symbol, Direction direction) { }
 

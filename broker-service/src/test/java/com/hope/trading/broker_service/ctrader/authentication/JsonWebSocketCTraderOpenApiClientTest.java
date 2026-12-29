@@ -240,7 +240,7 @@ class JsonWebSocketCTraderOpenApiClientTest {
                 {"ctidTraderAccountId":9001,"symbol":[{"symbolId":7,"symbolName":"EUR/USD"}]}
                 """);
         JsonNode reconcile = mapper.readTree("""
-                {"ctidTraderAccountId":9001,"position":[{"positionId":10,"price":1.1,"usedMargin":500,"moneyDigits":2,"stopLoss":1.05,"utcLastUpdateTimestamp":1792756800000,"tradeData":{"symbolId":7,"volume":200,"tradeSide":"BUY"}}],"order":[{"orderId":99,"orderStatus":"ACCEPTED","executedVolume":100,"utcLastUpdateTimestamp":1792756900000,"clientOrderId":"client-1","tradeData":{"symbolId":7,"volume":500}}]}
+                {"ctidTraderAccountId":9001,"position":[{"positionId":10,"price":1.1,"usedMargin":500,"moneyDigits":2,"stopLoss":1.05,"takeProfit":1.25,"utcLastUpdateTimestamp":1792756800000,"tradeData":{"symbolId":7,"volume":200,"tradeSide":"BUY","openTimestamp":1792750000000}}],"order":[{"orderId":99,"orderStatus":"ACCEPTED","executedVolume":100,"utcLastUpdateTimestamp":1792756900000,"clientOrderId":"client-1","tradeData":{"symbolId":7,"volume":500}}]}
                 """);
         JsonNode pnl = mapper.readTree("""
                 {"ctidTraderAccountId":9001,"moneyDigits":2,"positionUnrealizedPnL":[{"positionId":10,"netUnrealizedPnL":1000}]}
@@ -261,6 +261,8 @@ class JsonWebSocketCTraderOpenApiClientTest {
             assertThat(position.signedQuantity()).isEqualByComparingTo("2");
             assertThat(position.margin()).isEqualByComparingTo("5");
             assertThat(position.stopLoss()).isEqualByComparingTo("1.05");
+            assertThat(position.takeProfit()).isEqualByComparingTo("1.25");
+            assertThat(position.openedAt()).isEqualTo(Instant.ofEpochMilli(1792750000000L));
         });
         assertThat(observation.orders()).singleElement().satisfies(order -> {
             assertThat(order.providerReference()).isEqualTo("99");
@@ -308,7 +310,7 @@ class JsonWebSocketCTraderOpenApiClientTest {
                 {"ctidTraderAccountId":9001,"symbol":[{"symbolId":7,"symbolName":"EUR/USD"}]}
                 """);
         JsonNode reconcile = mapper.readTree("""
-                {"ctidTraderAccountId":9001,"position":[{"positionId":10,"price":1.1,"usedMargin":500,"moneyDigits":2,"stopLoss":0,"utcLastUpdateTimestamp":1792756800000,"tradeData":{"symbolId":7,"volume":200,"tradeSide":"BUY"}}],"order":[]}
+                {"ctidTraderAccountId":9001,"position":[{"positionId":10,"price":1.1,"usedMargin":500,"moneyDigits":2,"stopLoss":0,"takeProfit":0,"utcLastUpdateTimestamp":1792756800000,"tradeData":{"symbolId":7,"volume":200,"tradeSide":"BUY"}}],"order":[]}
                 """);
         JsonNode pnl = mapper.readTree("""
                 {"ctidTraderAccountId":9001,"moneyDigits":2,"positionUnrealizedPnL":[{"positionId":10,"netUnrealizedPnL":100}]}
@@ -322,7 +324,11 @@ class JsonWebSocketCTraderOpenApiClientTest {
         assertThat(observation.complete()).isTrue();
         assertThat(observation.reasons()).doesNotContain("POSITION_STOP_LOSS_INVALID:10");
         assertThat(observation.positions()).singleElement()
-                .satisfies(position -> assertThat(position.stopLoss()).isNull());
+                .satisfies(position -> {
+                    assertThat(position.stopLoss()).isNull();
+                    assertThat(position.takeProfit()).isNull();
+                    assertThat(position.openedAt()).isNull();
+                });
     }
 
     @Test

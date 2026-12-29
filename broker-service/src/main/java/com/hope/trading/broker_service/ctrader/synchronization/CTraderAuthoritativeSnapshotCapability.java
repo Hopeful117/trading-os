@@ -137,7 +137,7 @@ public final class CTraderAuthoritativeSnapshotCapability implements Authoritati
         List<PositionSnapshot> positions = observation.positions().stream()
                 .map(position -> new PositionSnapshot(position.instrument(), position.signedQuantity(),
                         position.entryPrice(), position.observedAt(), position.providerReference(),
-                        position.margin(), position.stopLoss()))
+                        position.margin(), position.stopLoss(), position.takeProfit(), position.openedAt()))
                 .toList();
         List<OrderSnapshot> orders = observation.orders().stream()
                 .map(order -> new OrderSnapshot(order.providerReference(), order.clientReference(),

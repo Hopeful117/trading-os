@@ -167,12 +167,13 @@ public record CTraderReadOnlyObservation(
                            BigDecimal stopLoss, String providerSymbolId, String providerTradeSide,
                            BigDecimal providerVolume, ProviderField<Integer> moneyDigits,
                            ProviderField<BigDecimal> swap, ProviderField<BigDecimal> commission,
-                           ProviderField<BigDecimal> mirroringCommission) {
+                           ProviderField<BigDecimal> mirroringCommission,
+                           BigDecimal takeProfit, Instant openedAt) {
         public Position(String instrument, BigDecimal signedQuantity, BigDecimal entryPrice,
                         Instant observedAt, String providerReference) {
             this(instrument, signedQuantity, entryPrice, observedAt, providerReference, null, null,
                     null, null, null, ProviderField.absent(), ProviderField.absent(),
-                    ProviderField.absent(), ProviderField.absent());
+                    ProviderField.absent(), ProviderField.absent(), null, null);
         }
 
         public Position(String instrument, BigDecimal signedQuantity, BigDecimal entryPrice,
@@ -180,7 +181,7 @@ public record CTraderReadOnlyObservation(
                         BigDecimal stopLoss) {
             this(instrument, signedQuantity, entryPrice, observedAt, providerReference, margin, stopLoss,
                     null, null, null, ProviderField.absent(), ProviderField.absent(),
-                    ProviderField.absent(), ProviderField.absent());
+                    ProviderField.absent(), ProviderField.absent(), null, null);
         }
 
         public Position {
@@ -190,6 +191,7 @@ public record CTraderReadOnlyObservation(
             if (observedAt == null || providerReference == null || providerReference.isBlank()) throw new IllegalArgumentException("position identity is required");
             if (margin != null && margin.signum() < 0) throw new IllegalArgumentException("margin cannot be negative");
             if (stopLoss != null && stopLoss.signum() <= 0) throw new IllegalArgumentException("stopLoss must be positive");
+            if (takeProfit != null && takeProfit.signum() <= 0) throw new IllegalArgumentException("takeProfit must be positive");
             moneyDigits = Objects.requireNonNull(moneyDigits, "moneyDigits is required");
             swap = Objects.requireNonNull(swap, "swap is required");
             commission = Objects.requireNonNull(commission, "commission is required");

@@ -17,6 +17,7 @@ Direct application tools:
 - `read_market_watch`
 - `read_market_links`
 - `check_idea_overlap`
+- `follow_positions`
 - `read_market`
 - `check_trade_idea`
 - `get_market_thesis`
@@ -79,6 +80,11 @@ nothing and does not read the positions of the account.
 account (Story 0282). It says which positions are on the same market or gain on the same move, and
 what the idea and the positions buy and sell. It needs the `positions:read` grant on the account.
 It informs only: it refuses no plan and changes no risk rule.
+
+`follow_positions` compares the open positions of one account with their markets (Story 0283): the
+distance to the stop loss and to the target, the levels on the way, the trend on each timeframe, and
+the announcements of the next 24 hours. It needs the `positions:read` grant on the account. It gives
+facts and no advice, and it closes or changes nothing.
 
 `read_economic_calendar` lists the announcements of the last 24 hours and of the next one to
 seven days for one to ten markets (Story 0278). The American ones come from XOOMAR, those of the

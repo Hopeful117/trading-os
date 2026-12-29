@@ -1,7 +1,6 @@
 package com.hope.trading.trading_core.ideaoverlap;
 
 import com.hope.trading.trading_core.dashboard.model.OpenPositionDashboardView;
-import com.hope.trading.trading_core.helper.TradeType;
 import com.hope.trading.trading_core.ideaoverlap.IdeaOverlap.*;
 import com.hope.trading.trading_core.ideaoverlap.MarketLinksClient.LinkTo;
 import com.hope.trading.trading_core.ideaoverlap.MarketLinksClient.LinksToMarket;
@@ -48,7 +47,7 @@ public class IdeaOverlapService {
                         Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
         List<UUID> others = positions.stream()
-                .filter(position -> direction(position) != null)
+                .filter(position -> Direction.of(position) != null)
                 .map(OpenPositionDashboardView::marketId)
                 .filter(other -> other != null && !other.equals(marketId))
                 .distinct().toList();
@@ -74,7 +73,7 @@ public class IdeaOverlapService {
 
     private static PositionOverlap overlap(OpenPositionDashboardView position, UUID ideaMarketId, Direction idea,
                                            List<UUID> asked, LinksToMarket links, Map<UUID, MarketResponse> markets) {
-        Direction direction = direction(position);
+        Direction direction = Direction.of(position);
         if (direction == null) return unknown(position, null, "POSITION_DIRECTION_UNKNOWN", null);
         if (position.marketId() == null) return unknown(position, direction, "MARKET_NOT_FOUND", position.symbol());
         if (position.marketId().equals(ideaMarketId)) {
@@ -107,12 +106,6 @@ public class IdeaOverlapService {
                 position.openedAt(), Result.UNKNOWN, null, null, reason, problemMarket);
     }
 
-    /** A position without a quantity has no proven direction. */
-    private static Direction direction(OpenPositionDashboardView position) {
-        if (position.side() == null || position.quantity() == null || position.quantity().signum() == 0) return null;
-        return position.side() == TradeType.BUY ? Direction.LONG : Direction.SHORT;
-    }
-
     private static List<AssetFlow> assets(MarketResponse ideaMarket, Direction ideaDirection,
                                           List<OpenPositionDashboardView> positions,
                                           Map<UUID, MarketResponse> markets) {
@@ -122,7 +115,7 @@ public class IdeaOverlapService {
         Set<String> assets = new LinkedHashSet<>(idea.keySet());
         for (OpenPositionDashboardView position : positions) {
             MarketResponse market = markets.get(position.marketId());
-            Direction direction = direction(position);
+            Direction direction = Direction.of(position);
             if (market == null || direction == null) continue;
             flows(market, direction).forEach((asset, flow) -> {
                 assets.add(asset);
