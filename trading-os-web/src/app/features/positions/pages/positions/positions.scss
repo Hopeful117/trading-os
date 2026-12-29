@@ -60,6 +60,40 @@ select {
   margin-bottom: 1.25rem;
 }
 
+.state-panel.info {
+  border-color: #38bdf8;
+}
+
+.state-panel.info,
+.state-panel.warning {
+  padding: 1rem 1.25rem;
+
+  p {
+    margin: 0;
+  }
+
+  p + p {
+    margin-top: 0.5rem;
+  }
+}
+
+.state-panel + .state-panel {
+  margin-top: 1.25rem;
+}
+
+.state-panel.info + .state-panel,
+.state-panel.warning + .state-panel {
+  margin-top: 0;
+}
+
+.state-panel.info {
+  margin-bottom: 1.25rem;
+}
+
+.btn-details {
+  color: #38bdf8;
+}
+
 .state-panel.empty {
   color: #94a3b8;
 }
@@ -71,6 +105,9 @@ select {
   border: 1px solid #334155;
   border-radius: 0.75rem;
   color: #94a3b8;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
 }
 
 .positions-grid {

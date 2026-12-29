@@ -83,6 +83,8 @@ class BrokerSynchronizationServiceImplTest {
 
     private BrokerSynchronizationServiceImpl service;
 
+    private final com.hope.trading.trading_core.positionclose.application.service.PositionCloseService positionCloses =
+            mock(com.hope.trading.trading_core.positionclose.application.service.PositionCloseService.class);
     private final UUID userId = UUID.randomUUID();
     private final String username = "trader";
     private User user;
@@ -94,7 +96,7 @@ class BrokerSynchronizationServiceImplTest {
                 userRepository, accountRepository, tradeRepository,
                 new TradingCalculatorServiceImpl(), brokerApiClient, brokerAccountSnapshotV2Client,
                 accountMapper, brokerAccountRepository, financialContracts, liveCfdReconciliation,
-                transactionManager, planningProfiles, orderFills);
+                transactionManager, planningProfiles, orderFills, positionCloses);
 
         user = new User();
         user.setUserId(userId);

@@ -27,13 +27,11 @@ cannot be sent again. Prepare a new plan after checking cTrader.
 
 ## A Close Without a Clear Result
 
-**Closing a cTrader position from Trading OS is not validated yet.** On 2026-12-29, the first real close sent from the
-Positions page (Story 0269) left the position open, because of a wrong message number. PR 371 corrects it. Until a real
-close has succeeded, check each close at once in cTrader. If the position is still open, check that its stop loss is still
-there, then close it in cTrader.
+With Story 0269, the Positions page can close a whole cTrader position. A real close succeeded on 2026-12-29, after the
+correction of PR 371.
 
-The rest of this section describes the intended behaviour. It is not validated.
-
+- The position stays on the page until the next reading of the account, about two minutes later. The page says so.
+- When that reading proves that the position is closed, the request ends by itself.
 - An accepted or uncertain close stays on the page, also after a restart. A new close of this position is refused
   until the first one has a final result.
 - "Réconcilier" checks the result. During the first minute, a position that is still open proves nothing, and the

@@ -44,6 +44,15 @@ export interface AutomaticSynchronizationStatus {
   reason: string | null;
   lastSynchronizedAt: string | null;
   nextSynchronizationAt: string | null;
+  /** An accepted order or close that the account facts do not show yet. */
+  pendingReading?: PendingReading | null;
+}
+
+export interface PendingReading {
+  cause: 'ORDER' | 'CLOSE';
+  acceptedAt: string;
+  /** Null when no reading is planned. */
+  expectedAt: string | null;
 }
 
 export interface AccountFactsRefresh {

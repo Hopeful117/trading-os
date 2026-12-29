@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.broker.service;
 
+import com.hope.trading.trading_core.positionclose.application.service.PositionCloseService;
 import com.hope.trading.trading_core.broker.apiClient.BrokerApiClient;
 import com.hope.trading.trading_core.broker.apiClient.BrokerAccountSnapshotV2Client;
 import com.hope.trading.trading_core.broker.dto.BrokerAccountDto;
@@ -66,6 +67,7 @@ public class BrokerSynchronizationServiceImpl implements BrokerSynchronizationSe
     private final PlatformTransactionManager transactionManager;
     private final ConnectedAccountPlanningProfileProvisioner planningProfiles;
     private final LiveOrderFillService orderFills;
+    private final PositionCloseService positionCloses;
 
     @Override
     @Transactional
@@ -125,8 +127,23 @@ public class BrokerSynchronizationServiceImpl implements BrokerSynchronizationSe
                                                           BrokerAccountSnapshotV2Dto snapshot) {
         // The account is loaded in the transaction that changes it: without a web request, one loaded
         // before would be detached and its synchronization time would be lost.
-        return new TransactionTemplate(transactionManager).execute(status ->
+        BrokerAccountSynchronizationResult result = new TransactionTemplate(transactionManager).execute(status ->
                 persistSynchronization(ownerId, brokerAccountId, requireLiveAccount(ownerId, brokerAccountId), snapshot));
+        endConfirmedCloses(brokerAccountId, snapshot);
+        return result;
+    }
+
+    /** The synchronization is already saved: a close that cannot be ended now stays to be checked. */
+    private void endConfirmedCloses(UUID brokerAccountId, BrokerAccountSnapshotV2Dto snapshot) {
+        if (!isAuthoritative(snapshot.positionAvailability()) || !isAuthoritative(snapshot.dealAvailability())) return;
+        try {
+            positionCloses.endConfirmedCloses(brokerAccountId, snapshot.positions().stream()
+                    .map(BrokerPositionSnapshotV2Dto::brokerPositionReference)
+                    .collect(java.util.stream.Collectors.toSet()));
+        } catch (RuntimeException exception) {
+            log.warn("position_close_not_ended brokerAccountId={} failureType={}", brokerAccountId,
+                    exception.getClass().getSimpleName());
+        }
     }
 
     private com.hope.trading.trading_core.brokeraccount.domain.BrokerAccount requireLiveAccount(
