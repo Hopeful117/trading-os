@@ -1,0 +1,40 @@
+@let readiness = view();
+<section class="readiness" aria-labelledby="readiness-title" data-testid="thesis-readiness">
+  <h4 id="readiness-title">
+    {{ readiness.ready ? 'Un plan peut être préparé' : 'Pourquoi aucun plan n’est possible' }}
+  </h4>
+
+  @if (readiness.missingInformation.length > 0) {
+    <div class="readiness-group" data-testid="readiness-missing">
+      <strong>Information manquante</strong>
+      <ul>
+        @for (item of readiness.missingInformation; track item) {
+          <li>{{ item }}</li>
+        }
+      </ul>
+    </div>
+  }
+
+  @if (readiness.marketNotConfirmed.length > 0) {
+    <div class="readiness-group" data-testid="readiness-market">
+      <strong>Le marché ne confirme pas</strong>
+      <ul>
+        @for (item of readiness.marketNotConfirmed; track item) {
+          <li>{{ item }}</li>
+        }
+      </ul>
+    </div>
+  }
+
+  @if (
+    !readiness.ready &&
+    readiness.missingInformation.length === 0 &&
+    readiness.marketNotConfirmed.length === 0
+  ) {
+    <p>L’analyse n’a pas retenu ce marché. Le détail se trouve dans les preuves ci-dessous.</p>
+  }
+
+  @for (limit of readiness.limits; track limit) {
+    <p class="readiness-limit" data-testid="readiness-limit">{{ limit }}</p>
+  }
+</section>

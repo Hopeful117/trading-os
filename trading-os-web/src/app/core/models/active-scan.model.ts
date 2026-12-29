@@ -60,11 +60,15 @@ export interface ActiveScanScopeResolutionResponse {
   resolvedAt: string;
 }
 
+/** Forex quote evidence. The server applies it to Forex CFD markets only. */
+export type TradeabilityEvidenceProfile = 'FOREX_QUOTE_BASIC';
+
 export interface CreateActiveScanRequest {
   accountId: string;
   objective?: string;
   requestedMarketIds?: string[];
   scopeMode?: ActiveScanScopeMode;
+  tradeabilityEvidenceProfile?: TradeabilityEvidenceProfile;
   sourcePassiveOpportunityId?: string;
   sourcePassiveOpportunityVersion?: number;
 }

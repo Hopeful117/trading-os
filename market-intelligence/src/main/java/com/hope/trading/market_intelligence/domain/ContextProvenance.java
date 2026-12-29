@@ -63,4 +63,10 @@ public record ContextProvenance(
                 normalizationVersion, evidencePolicy, evidenceFingerprint, observationCount,
                 evaluationCutoff, null, null);
     }
+
+    public ContextProvenance evaluatedAt(Instant cutoff) {
+        return new ContextProvenance(source, sourceOccurredAt, fetchedAt, sourceReference, sourceVersion,
+                normalizationVersion, evidencePolicy, evidenceFingerprint, observationCount,
+                cutoff, capturedAt, knownAt);
+    }
 }

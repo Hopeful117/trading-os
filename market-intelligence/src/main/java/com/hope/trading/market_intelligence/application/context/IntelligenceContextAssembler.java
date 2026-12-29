@@ -17,6 +17,9 @@ import java.time.Instant;
 @Component
 public class IntelligenceContextAssembler {
     private static final Logger log = LoggerFactory.getLogger(IntelligenceContextAssembler.class);
+    private static final List<ContextSectionType> LIVE_COLLECTION_ORDER = List.of(
+            ContextSectionType.MARKET_IDENTITY, ContextSectionType.HISTORICAL_OHLC,
+            ContextSectionType.NEWS, ContextSectionType.MARKET_SNAPSHOT);
     private final Map<ContextSectionType, ContextContributor> contributors;
     private final Clock clock;
 
@@ -42,12 +45,17 @@ public class IntelligenceContextAssembler {
             throw new IllegalArgumentException(
                     "Strict observed analysis requires an explicit evaluation cutoff");
         }
-        Instant cutoff = request.evaluationCutoff() == null
-                ? clock.instant()
-                : request.evaluationCutoff();
-        IntelligenceAnalysisRequest boundedRequest = request.withEvaluationCutoff(cutoff);
         Map<ContextSectionType, ContextSection> sections =
                 new EnumMap<>(ContextSectionType.class);
+        Instant cutoff;
+        if (request.liveScan()) {
+            cutoff = collectLiveEvidence(request, requirements, sections);
+        } else {
+            cutoff = request.evaluationCutoff() == null
+                    ? clock.instant()
+                    : request.evaluationCutoff();
+        }
+        IntelligenceAnalysisRequest boundedRequest = request.withEvaluationCutoff(cutoff);
         requirements.forEach(requirement ->
                 sections.computeIfAbsent(
                         requirement.sectionType(),
@@ -66,6 +74,28 @@ public class IntelligenceContextAssembler {
                 ContextFingerprintFactory.fingerprint(boundedRequest, requirements, sections),
                 sections
         );
+    }
+
+    /**
+     * A live scan collects its evidence after it was requested. Its cutoff is set once the
+     * evidence is there, the quote last, and becomes the only cutoff of the analysis.
+     */
+    private Instant collectLiveEvidence(
+            IntelligenceAnalysisRequest request,
+            List<ContextRequirement> requirements,
+            Map<ContextSectionType, ContextSection> sections
+    ) {
+        IntelligenceAnalysisRequest unbounded = request.withEvaluationCutoff(null);
+        LIVE_COLLECTION_ORDER.forEach(type -> requirements.stream()
+                .filter(requirement -> requirement.sectionType() == type)
+                .findFirst()
+                .ifPresent(requirement -> sections.put(type, load(unbounded, requirement))));
+        Instant collectedAt = clock.instant();
+        Instant cutoff = request.evaluationCutoff() != null
+                && request.evaluationCutoff().isAfter(collectedAt)
+                ? request.evaluationCutoff() : collectedAt;
+        sections.replaceAll((type, section) -> section.evaluatedAt(cutoff));
+        return cutoff;
     }
 
     private ContextQuality quality(

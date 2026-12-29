@@ -86,4 +86,19 @@ class NewsPersistenceTest {
         assertThat(events.findById(saved.toDomain().id()).orElseThrow().toDomain().source())
                 .isEqualTo("BLS");
     }
+
+    @Test
+    void knowsWhenTheCalendarWasLastRead() {
+        assertThat(events.findLatestFetchedAt()).isNull();
+        Instant first = Instant.parse("2026-01-01T12:00:00Z");
+        for (int index = 0; index < 2; index++) {
+            events.save(EconomicEventEntity.from(new EconomicEvent(
+                    null, "xoomar", "BLS", "read-" + index, "CPI " + index, "inflation", first, null,
+                    List.of("USD"), List.of(), ImpactLevel.HIGH, EconomicEventStatus.SCHEDULED,
+                    null, null, null, "%", first, first.plusSeconds(index * 60L), "xoomar-v1")));
+        }
+        events.flush();
+
+        assertThat(events.findLatestFetchedAt()).isEqualTo(first.plusSeconds(60));
+    }
 }

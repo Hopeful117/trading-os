@@ -167,8 +167,9 @@ Primary scenario:
 - [ ] At least one cTrader opportunity passes the Market Thesis gate and
       becomes a TradePlan. The only recorded attempt was `NO_TRADE`
       (2026-11-13). Manual plans do reach the risk decision and the order on
-      cTrader. Two defects block every cTrader opportunity today. See
-      [Story 0270](architecture/stories/0270-ctrader-opportunity-to-plan/story.md).
+      cTrader. The defects that blocked every cTrader opportunity are corrected
+      by [Story 0270](architecture/stories/0270-ctrader-opportunity-to-plan/story.md).
+      It still needs a real scan after installation, in a favourable market.
 - [ ] Minimum explanation available per opportunity in the product (why it
       exists: observation, conditions, strategy metadata). The Decision Workspace
       shows the thesis, its evidence and its conditions. No page shows the

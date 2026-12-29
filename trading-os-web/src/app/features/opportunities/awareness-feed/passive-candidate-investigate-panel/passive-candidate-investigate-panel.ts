@@ -94,6 +94,7 @@ export class PassiveCandidateInvestigatePanel implements OnInit {
           accountId: this.selectedAccountId(),
           scopeMode: 'SELECTED',
           requestedMarketIds: [candidate.marketId],
+          tradeabilityEvidenceProfile: 'FOREX_QUOTE_BASIC',
           sourcePassiveOpportunityId: candidate.opportunityId,
           sourcePassiveOpportunityVersion: candidate.opportunityVersion,
         },

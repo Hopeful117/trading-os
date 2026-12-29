@@ -4,6 +4,7 @@ import com.hope.trading.market_intelligence.domain.*;
 import com.hope.trading.market_intelligence.domain.artifact.*;
 import com.hope.trading.market_intelligence.domain.capability.*;
 import com.hope.trading.market_intelligence.domain.execution.AnalysisResultQuality;
+import com.hope.trading.market_intelligence.domain.tradeability.ForexCfdMarket;
 import com.hope.trading.market_intelligence.domain.tradeability.TradeabilityAssessment;
 import com.hope.trading.market_intelligence.domain.tradeability.TradeabilityCalculator;
 import com.hope.trading.market_intelligence.domain.tradeability.TradeabilityCapabilityContent;
@@ -93,6 +94,12 @@ public final class TradeabilityAnalysisCapability
         if (!(snapshotArtifact.content() instanceof MarketSnapshotContext snapshot)) {
             throw new IllegalStateException("Tradeability requires a cutoff-compatible market snapshot");
         }
+        if (forexQuoteBasicLiveCurrent && artifacts.stream().map(StoredArtifact::content)
+                .filter(MarketIdentityContext.class::isInstance).map(MarketIdentityContext.class::cast)
+                .noneMatch(ForexCfdMarket::matches)) {
+            throw new IllegalStateException(
+                    "FOREX_QUOTE_BASIC requires an admitted Forex CFD market identity");
+        }
         UUID snapshotMarketId = snapshot.marketId();
         if (snapshotMarketId == null
                 || artifacts.stream().anyMatch(artifact -> artifact.key().scope().marketId() != null
@@ -181,7 +188,7 @@ public final class TradeabilityAnalysisCapability
             }
             ContextSection identitySection = context.section(ContextSectionType.MARKET_IDENTITY).orElse(null);
             if (request.tradeabilityEvidenceProfile() == TradeabilityEvidenceProfile.FOREX_QUOTE_BASIC
-                    && !isForexCfd(identitySection)) {
+                    && !ForexCfdMarket.matches(identitySection)) {
                 return CapabilityAnalysisResult.empty(
                         "FOREX_QUOTE_BASIC requires an admitted Forex CFD market identity");
             }
@@ -365,23 +372,6 @@ public final class TradeabilityAnalysisCapability
                 && provenance.fetchedAt() != null
                 && !provenance.fetchedAt().isAfter(cutoff);
     }
-
-    private boolean isForexCfd(ContextSection section) {
-        if (section == null || !(section.payload() instanceof MarketIdentityContext identity)) {
-            return false;
-        }
-        return "CFD".equalsIgnoreCase(identity.productType())
-                && FIAT_CURRENCIES.contains(normalizeCurrency(identity.baseAsset()))
-                && FIAT_CURRENCIES.contains(normalizeCurrency(identity.quoteAsset()));
-    }
-
-    private String normalizeCurrency(String value) {
-        return value == null ? "" : value.trim().toUpperCase(java.util.Locale.ROOT);
-    }
-
-    private static final Set<String> FIAT_CURRENCIES = Set.of(
-            "AUD", "CAD", "CHF", "CNH", "CZK", "DKK", "EUR", "GBP", "HKD", "HUF",
-            "ILS", "JPY", "MXN", "NOK", "NZD", "PLN", "SEK", "SGD", "TRY", "USD", "ZAR");
 
     private ContextSectionType sectionType(ArtifactType type) {
         if (type == ProductionArtifactTypes.MARKET_SNAPSHOT) return ContextSectionType.MARKET_SNAPSHOT;

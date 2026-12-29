@@ -8,6 +8,11 @@ public record ContextSection(
         ContextProvenance provenance,
         String message
 ) {
+    public ContextSection evaluatedAt(java.time.Instant cutoff) {
+        return provenance == null ? this
+                : new ContextSection(type, status, sensitivity, payload, provenance.evaluatedAt(cutoff), message);
+    }
+
     public static ContextSection missing(ContextRequirement requirement, String message) {
         return new ContextSection(
                 requirement.sectionType(),

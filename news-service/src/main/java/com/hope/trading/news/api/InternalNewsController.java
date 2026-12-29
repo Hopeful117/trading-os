@@ -8,10 +8,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
@@ -24,15 +26,19 @@ public class InternalNewsController {
     }
 
     @GetMapping("/context/{marketId}")
-    public ResponseEntity<NewsContextResponse> context(@PathVariable UUID marketId) {
-        NewsCatalogService.NewsContextSnapshot context = catalog.context(marketId, Instant.now());
+    public ResponseEntity<NewsContextResponse> context(
+            @PathVariable UUID marketId,
+            @RequestParam(required = false) Set<String> currencies) {
+        NewsCatalogService.NewsContextSnapshot context =
+                catalog.context(marketId, currencies, Instant.now());
         return ResponseEntity.ok(new NewsContextResponse(
                 context.status(),
                 context.events(),
                 context.news(),
                 context.sourceOccurredAt(),
                 context.fetchedAt(),
-                context.message()));
+                context.message(),
+                context.uncoveredCurrencies()));
     }
 
     public record NewsContextResponse(
@@ -41,7 +47,8 @@ public class InternalNewsController {
             List<FinancialNewsItem> news,
             Instant sourceOccurredAt,
             Instant fetchedAt,
-            String message
+            String message,
+            List<String> uncoveredCurrencies
     ) {
     }
 }

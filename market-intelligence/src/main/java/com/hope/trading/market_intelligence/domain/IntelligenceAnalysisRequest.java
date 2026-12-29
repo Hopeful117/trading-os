@@ -88,6 +88,11 @@ public record IntelligenceAnalysisRequest(
                 TradeabilityEvidenceProfile.UNSUPPORTED, null);
     }
 
+    /** A scan that collects its evidence itself, unlike a passive or a historical analysis. */
+    public boolean liveScan() {
+        return evidencePolicy() == EvidenceAcquisitionPolicy.LIVE_CURRENT && scanId() != null;
+    }
+
     public IntelligenceAnalysisRequest withEvaluationCutoff(Instant cutoff) {
         return copy(cutoff, evidencePolicy(), thesis(), historicalEvidenceSelection(),
                 tradeabilityEvidenceProfile(), interpretationMetadata());

@@ -191,6 +191,18 @@ public final class TradeabilityCalculator {
                     "News context is stale; no absence of risk is inferred", true));
             return observedAt;
         }
+        if (context.uncoveredCurrencies().size() >= 2) {
+            target.add(missing("NEWS_CALENDAR_NOT_COVERED", "NEWS_SERVICE", null,
+                    MarketThesisAvailability.UNAVAILABLE, cutoff, cutoff,
+                    "The economic calendar covers neither currency of the pair; no absence of risk is inferred",
+                    true));
+        } else if (!context.uncoveredCurrencies().isEmpty()) {
+            target.add(missing("NEWS_CALENDAR_COVERAGE_PARTIAL", "NEWS_SERVICE", null,
+                    MarketThesisAvailability.UNAVAILABLE, cutoff, cutoff,
+                    "The economic calendar does not cover "
+                            + String.join(", ", context.uncoveredCurrencies())
+                            + "; no absence of risk is inferred", false));
+        }
         List<NewsEventContext> applicable = context.events().stream()
                 .filter(event -> applies(event, marketId, instrument))
                 .filter(event -> inWindow(event, cutoff))
@@ -247,9 +259,10 @@ public final class TradeabilityCalculator {
         Instant scheduled = event.scheduledAt();
         if (scheduled != null && !scheduled.isBefore(cutoff)
                 && !scheduled.isAfter(cutoff.plus(Duration.ofMinutes(30)))) return true;
-        Instant actual = event.actualAt();
-        return actual != null && !actual.isAfter(cutoff)
-                && !actual.isBefore(cutoff.minus(Duration.ofMinutes(15)));
+        // Without a publication time, the scheduled time opens the post-event window.
+        Instant released = event.actualAt() != null ? event.actualAt() : scheduled;
+        return released != null && !released.isAfter(cutoff)
+                && !released.isBefore(cutoff.minus(Duration.ofMinutes(15)));
     }
 
     private boolean knownAtCutoff(NewsEventContext event, Instant cutoff) {
