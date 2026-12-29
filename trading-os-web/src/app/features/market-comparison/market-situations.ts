@@ -15,7 +15,6 @@ import {
   notReadText,
   numberText,
   priceSourceText,
-  providerText,
   sideText,
 } from '../../core/utils/reading-text';
 
@@ -28,7 +27,7 @@ import {
 })
 export class MarketSituations {
   readonly comparison = input.required<MarketComparison>();
-  /** The answer has no name for a market that was not read. */
+  /** With the provider and the product, because two markets can have the same symbol. */
   readonly names = input.required<ReadonlyMap<string, string>>();
 
   readonly ageText = ageText;
@@ -38,7 +37,6 @@ export class MarketSituations {
   readonly notReadText = notReadText;
   readonly numberText = numberText;
   readonly priceSourceText = priceSourceText;
-  readonly providerText = providerText;
 
   groups() {
     return [
@@ -78,7 +76,10 @@ export class MarketSituations {
       case 'STRUCTURE_BREAK':
         return (
           `Cassure ${direction === 'DOWN' ? 'vers le bas d’un creux' : 'vers le haut d’un sommet'} ` +
-          `à ${price}, en ${durations}, ${dateTimeText(level?.at ?? null)}`
+          `à ${price}, en ${durations}, ${dateTimeText(level?.at ?? null)}` +
+          (isBack(direction, level)
+            ? '. Le prix est repassé de l’autre côté, mais aucune bougie ne s’y est encore terminée'
+            : '')
         );
       default:
         return `Situation inconnue de cette page, en ${durations}`;
@@ -108,4 +109,10 @@ export class MarketSituations {
         return `Avertissement inconnu de cette page${duration}`;
     }
   }
+}
+
+/** A break is over when a candle closes on the other side. The current price can be there before. */
+function isBack(direction: string | null, level: MarketSituation['level']): boolean {
+  if (level === null) return false;
+  return direction === 'DOWN' ? level.distance < 0 : level.distance > 0;
 }

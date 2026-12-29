@@ -7,8 +7,9 @@
       @for (market of group.markets; track market.marketId) {
         <article class="facts-block" data-testid="compared-market">
           <h3>
-            <a [routerLink]="['/markets', market.marketId]">{{ market.symbol }}</a>
-            <small> {{ providerText(market.provider) }}</small>
+            <a [routerLink]="['/markets', market.marketId]">{{
+              names().get(market.marketId) ?? market.symbol
+            }}</a>
           </h3>
           <p>
             <small>

@@ -1,6 +1,6 @@
 # Story 0287: Compare Stops and Quantities Before a Plan
 
-**Status:** Approved on 2026-12-29, developed, waiting for the review of the pull request and the real trial
+**Status:** Approved and merged on 2026-12-29 (PR 365), installed, waiting for the real trial
 **Primary modules:** `trading-core`, `mcp-adapter`
 **Baseline:** `main` at `6db162dc`, the merge of PR 364 (Story 0285)
 

@@ -182,7 +182,7 @@ public class MarketReadingService {
                 average(assessment.ema(), price, atr, decimals),
                 atr == null ? null : new Atr(assessment.atr().period(), round(atr, decimals),
                         assessment.atr().ratio().setScale(2, RoundingMode.HALF_UP), assessment.atr().abnormal()),
-                structureBreak(assessment.structuralBreak()), above, below,
+                structureBreak(assessment.structuralBreak(), series.calculationReadyCandles()), above, below,
                 levels.size() - above.size() - below.size());
     }
 
@@ -208,10 +208,25 @@ public class MarketReadingService {
                 inAtr(distance, atr), ema.slopeClassification());
     }
 
-    private static StructureBreak structureBreak(StructuralBreak value) {
+    /**
+     * The engine looks for a return in the first candles after the break only, to judge the trend. For the trader,
+     * a break is taken back as soon as any later candle closes on the other side of the level, or on it.
+     */
+    static StructureBreak structureBreak(StructuralBreak value, List<TrendContextCandle> candles) {
         if (value.status() == BreakStatus.NONE) return null;
-        return new StructureBreak(value.status(), value.level(),
-                value.candle() == null ? null : value.candle().closeTime(), value.reclaimCandle() != null);
+        Instant at = value.candle() == null ? null : value.candle().closeTime();
+        return new StructureBreak(value.status(), value.level(), at,
+                value.reclaimCandle() != null || takenBack(value, at, candles));
+    }
+
+    private static boolean takenBack(StructuralBreak value, Instant at, List<TrendContextCandle> candles) {
+        int brokenSide = switch (value.status()) {
+            case CONFIRMED_BULLISH_BREAK -> 1;
+            case CONFIRMED_BEARISH_BREAK -> -1;
+            default -> 0;
+        };
+        return brokenSide != 0 && at != null && candles.stream().anyMatch(candle ->
+                candle.closeTime().isAfter(at) && candle.close().compareTo(value.level()) != brokenSide);
     }
 
     private static BigDecimal inAtr(BigDecimal distance, BigDecimal atr) {

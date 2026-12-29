@@ -248,6 +248,17 @@ class MarketLinksServiceTest {
         }
     }
 
+    @Test
+    void separatesTwoProductsOfTheSameProvider() {
+        UUID cfd = market("EUR", "USD", 70, day -> zigzag(day), 1.01);
+        UUID spot = market("EUR", "USD", 70, day -> zigzag(day), 1.01);
+        catalogue.replaceAll(value -> value.marketId().equals(spot) ? new MarketResponse(spot, value.provider(),
+                value.symbol(), value.baseAsset(), value.quoteAsset(), "SPOT", null) : value);
+
+        assertThat(service.read(List.of(cfd, spot)).markets()).extracting(MarketLinks.Market::name)
+                .containsExactly("EUR/USD (CTRADER, CFD)", "EUR/USD (CTRADER, SPOT)");
+    }
+
     private MarketLinksService service(Duration limit) {
         return new MarketLinksService(marketData, readings, daily, Clock.fixed(NOW, ZoneOffset.UTC), limit);
     }

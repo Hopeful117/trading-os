@@ -117,7 +117,9 @@ def compare_markets(
     low of the previous day or week. They sort what to look at. Nobody measured whether they come before a gain:
     never present them as a signal, a ranking or a probability. The order of the markets has no meaning. Tell the
     trader the warnings, and that nothing stands out when it is the case. For the markets not read because of
-    TIME_LIMIT, call again with the same list."""
+    TIME_LIMIT, call again with the same list. Two markets can have the same symbol: name them with their productType,
+    from list_markets. A break of structure ends when a candle closes back across its level; before that, compare the
+    level with the price, and say it when the price is already back on the other side."""
     return _safe_get("/api/v1/intelligence/market-comparison",
                      {"marketIds": [str(market_id) for market_id in market_ids]},
                      timeout_seconds=MARKET_COMPARISON_TIMEOUT)

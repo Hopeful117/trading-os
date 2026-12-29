@@ -34,10 +34,10 @@
               <button
                 type="button"
                 data-testid="chosen"
-                [attr.aria-label]="'Retirer ' + market.symbol"
+                [attr.aria-label]="'Retirer ' + market.symbol + ', ' + marketOriginText(market)"
                 (click)="remove(vm.chosen, market)"
               >
-                {{ market.symbol }} <small>{{ providerText(market.provider) }}</small>
+                {{ market.symbol }} <small>{{ marketOriginText(market) }}</small>
                 <span aria-hidden="true">×</span>
               </button>
             </li>
@@ -65,7 +65,7 @@
               @for (market of vm.found; track market.marketId) {
                 <li>
                   <button type="button" data-testid="found" (click)="add(vm.chosen, market)">
-                    + {{ market.symbol }} <small>{{ providerText(market.provider) }}</small>
+                    + {{ market.symbol }} <small>{{ marketOriginText(market) }}</small>
                   </button>
                 </li>
               } @empty {
