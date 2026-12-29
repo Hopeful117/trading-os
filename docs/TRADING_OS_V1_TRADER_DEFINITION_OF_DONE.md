@@ -275,8 +275,8 @@ Mocks and unit tests do NOT satisfy this section.
 ### H — Analysis tools
 
 They help the trader to choose a market, read it and check an idea. They give
-facts calculated by Trading OS, never a signal. All of them are developed and
-merged. None has been tried with real prices.
+facts calculated by Trading OS, never a signal. Those of Stories 0274
+to 0282 are merged. None has been tried with real prices.
 
 A tool is finished when all these points are true:
 
@@ -302,6 +302,8 @@ it is written down and corrected later.
 - [ ] `read_market_watch`: new situations over one day of trading (Story 0280).
 - [ ] `read_market_links`: strong currencies and linked markets (Story 0281).
 - [ ] `check_idea_overlap`: idea against the open positions (Story 0282).
+- [ ] `follow_positions`: open positions against the market (Story 0283). Approved
+      on 2026-12-29, in development.
 
 A tool added later under the rule of §15 gets its own line here.
 

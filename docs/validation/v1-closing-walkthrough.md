@@ -20,8 +20,8 @@ Les résultats vont dans un rapport séparé, sans numéro de compte ni identifi
 | D. Pannes et redémarrage | Non | Non | Oui, pour arrêter un service |
 | E. Outils d'analyse dans Claude | Oui | Non | Oui, pour les réglages des marchés et de la veille |
 
-La partie E peut être faite avant les autres. `check_idea_overlap` s'essaie pendant la partie C, car il faut une
-position ouverte.
+La partie E peut être faite avant les autres. `check_idea_overlap` et `follow_positions` s'essaient pendant la
+partie C, car il faut une position ouverte.
 
 ## A. Lire et comprendre
 
@@ -49,7 +49,7 @@ Le marché peut refuser pendant plusieurs jours. Aucun seuil n'est modifié pour
 
 ## C. Un ordre, puis les trois essais
 
-Un plan manuel suffit : EUR/USD, 1 000 unités, avec un stop loss. Suivre le
+Un plan manuel suffit : EUR/USD, 1 000 unités, avec un stop loss et un objectif. Suivre le
 [mode d'emploi du relais](../../scripts/ctrader-drill-relay/README.md) pour les essais 1 et 2.
 
 1. **Refus par cTrader.** Relais en mode `refus`.
@@ -62,6 +62,9 @@ Un plan manuel suffit : EUR/USD, 1 000 unités, avec un stop loss. Suivre le
    - [ ] Une seule position dans cTrader.
    - [ ] Avant de la fermer, demander à Claude si une idée répète cette position (`check_idea_overlap`), à l'achat puis
          à la vente, sur EUR/USD et sur GBP/USD. Les réponses sont cohérentes avec la position et les graphiques.
+   - [ ] Avant de la fermer, demander à Claude de suivre les positions ouvertes (`follow_positions`, Story 0283, une
+         fois installée). La position doit avoir un stop et un objectif. Le stop, l'objectif et les niveaux sont ceux du
+         graphique cTrader, les distances sont justes, et les annonces des prochaines 24 heures sont celles du calendrier.
    - [ ] La position est fermée à la fin, depuis Trading OS ou cTrader.
 3. **Retour à la normale.** Le relais est retiré et l'exécution est de nouveau désactivée.
 4. **Demande répétée.** À faire peu après un ordre exécuté. L'exécution peut rester désactivée.
