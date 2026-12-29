@@ -9,6 +9,9 @@ trader-user perspective.
 
 2026-08-23. Checklists (§7, §8, §17) re-audited 2026-12-27 against `ac34bc1`.
 Updated the same day for Stories 0249 and 0250.
+Updated 2026-12-29 at `6ffe8fd` with the two orders executed on 2026-12-28
+([report](validation/ctrader-demo-execution-2026-12-28.md)) and the
+[known limits](V1_KNOWN_LIMITS_AND_OPERATIONS.md).
 
 Sections 3 to 5 keep the August baseline as history. Where they differ from
 §7, §8 or §17, the re-audited sections apply. The re-audit read code and stored
@@ -149,7 +152,7 @@ Primary scenario:
 - [x] UI: view the deterministic risk decision (approved/refused + reason).
 - [x] UI: explicit human approve/reject action on the plan (Story 0048).
 - [x] UI: observe execution result/state after the decision (Stories 0048,
-      0061, PAPER only).
+      0061). Seen on cTrader on 2026-12-28.
 
 ### B — Market intelligence usability
 
@@ -163,9 +166,12 @@ Primary scenario:
       opportunity can remain listed for that long).
 - [ ] At least one cTrader opportunity passes the Market Thesis gate and
       becomes a TradePlan. The only recorded attempt was `NO_TRADE`
-      (2026-11-13).
+      (2026-11-13). Manual plans do reach the risk decision and the order on
+      cTrader.
 - [ ] Minimum explanation available per opportunity in the product (why it
-      exists: observation, conditions, strategy metadata).
+      exists: observation, conditions, strategy metadata). The Decision Workspace
+      shows the thesis, its evidence and its conditions. No page shows the
+      strategy or says that it is not validated.
 
 ### C — Strategy legitimacy
 
@@ -189,15 +195,14 @@ Honest current state:
 - [x] Every TradePlan passes through the Risk Domain before execution.
 - [x] A risk refusal actually blocks execution.
 - [x] The trader sees the refusal/approval reason in the product.
-- [ ] Risk evaluation (T0) and execution-time revalidation (T1) both complete
-      on a cTrader account. Story 0249 lets T1 reuse the T0 margin for up to
-      4 min 45 s, then request a new one. To confirm in the demo run.
+- [x] Risk evaluation (T0) and execution-time revalidation (T1) both complete
+      on a cTrader account. Seen on 2026-12-28 for both orders.
 - [x] No silent bypass path (execution requires validated plan state).
 
 ### E — Broker execution
 
 Adapter defects corrected by Story 0249 and covered by tests against a local
-fake cTrader server. The demo run below must confirm them with the real provider:
+fake cTrader server. The real provider confirmed the first and the last:
 
 - [x] An accepted order is recognised by its cTrader order id.
 - [x] An unclear answer after sending is `Unknown`, never a rejection.
@@ -209,15 +214,21 @@ before anything is sent, although the manual ticket offers LIMIT.
 
 Proof on a cTrader demo or FTMO account:
 
-- [ ] Controlled E2E external execution PROVEN on a cTrader demo or FTMO
-      account, clearly identified in the run report.
-- [ ] Success/failure behavior documented from that real run.
+- [x] Controlled E2E external execution PROVEN on a cTrader demo or FTMO
+      account, clearly identified in the
+      [run report](validation/ctrader-demo-execution-2026-12-28.md).
+- [ ] Success/failure behavior documented from that real run. Success and
+      refusals by Trading OS are documented. A refusal by cTrader itself has not
+      been seen.
 - [ ] Idempotency verified under retry (same idempotency key → same outcome).
+      Automated tests only.
 - [ ] Unknown-outcome handling exercised (timeout → reconciliation path).
+      Automated tests only.
 - [ ] Reconciliation reachable automatically or via an explicit operational
-      procedure documented as acceptable for V1. A manual "Check broker status"
-      action exists; no automatic job does.
-- [ ] Execution enabled deliberately for the run. `docker-compose.yml` sets
+      procedure documented as acceptable for V1. The manual
+      [procedure](V1_KNOWN_LIMITS_AND_OPERATIONS.md#an-order-without-a-clear-result)
+      is written; the human engineer must accept it. No automatic job exists.
+- [x] Execution enabled deliberately for the run. `docker-compose.yml` sets
       `CTRADER_SAFETY_EXECUTION_ENABLED` to `"false"`.
 
 Mocks and unit tests do NOT satisfy this section.
@@ -228,8 +239,8 @@ Mocks and unit tests do NOT satisfy this section.
       plan and human trigger.
 - [x] AI cannot bypass risk or human approval (AI not implemented; governance
       ADRs forbid it).
-- [ ] Confirmed after UI work: every order in the journey traces back to an
-      explicit human decision in the product (PAPER done; cTrader pending).
+- [x] Confirmed after UI work: every order in the journey traces back to an
+      explicit human decision in the product (PAPER, then cTrader on 2026-12-28).
 
 ### G — Runtime reliability
 
@@ -239,21 +250,25 @@ Mocks and unit tests do NOT satisfy this section.
       of truth; bootstrap failures visible).
 - [ ] External failures visible to the trader (analysis failure states
       surfaced, not swallowed). Scan failure states exist in the UI; to
-      confirm in the closing walk-through.
+      confirm in the closing walk-through. Story 0267 made refusals and failures
+      readable on the site and in Claude.
 - [ ] Post-restart behavior acceptable and documented (catch-up semantics).
-- [ ] Mono-instance limitations documented as known V1 constraints if still
-      present.
+      [Documented](V1_KNOWN_LIMITS_AND_OPERATIONS.md#after-a-restart); the human
+      engineer must accept it.
+- [x] Mono-instance limitations documented as known V1 constraints
+      ([list](V1_KNOWN_LIMITS_AND_OPERATIONS.md#one-instance-only)).
 
 ## 8. Closure blockers (journey order)
 
-1. **T0 and T1 on cTrader** (§D): confirm both on the demo account.
-2. **One actionable cTrader opportunity or manual plan** reaching a risk
-   decision (§B).
-3. **cTrader demo E2E proof** (§E), including a rejection, a retry and an
-   unknown outcome.
-4. **Strategy legitimacy human decision** (§C choice (a) or (b)).
-5. **Closing walk-through and documentation**: evidence view, failure states,
-   restart behavior, mono-instance limits (§A, §G).
+1. **Strategy legitimacy human decision** (§C choice (a) or (b)).
+2. **Three broker drills** (§E): repeated request, refusal by cTrader, lost
+   answer. The [report](validation/ctrader-demo-execution-2026-12-28.md) says how
+   to run the first; the other two still need a method.
+3. **One cTrader opportunity that becomes a plan** (§B). Manual plans already
+   work.
+4. **Closing walk-through** (§A, §B, §G): evidence view, strategy status, failure
+   states, and acceptance of the restart behavior and of the manual
+   reconciliation.
 
 ## 9. Important but non-blocking gaps
 
@@ -351,10 +366,10 @@ A journey is usable only when ALL of the following hold:
 - [x] Trader approves or rejects explicitly.
 - [ ] Approved orders execute on a cTrader demo or FTMO account with
       proven success/failure/idempotency/unknown-outcome behavior.
-- [ ] Trader observes the resulting state (positions/trade records). PAPER
-      done; cTrader pending.
+- [x] Trader observes the resulting state (positions/trade records). PAPER,
+      then cTrader on 2026-12-28.
 - [ ] Strategy-legitimacy human decision recorded (§C).
-- [ ] Known limitations documented (mono-instance, legacy exception if kept,
+- [x] Known limitations documented (mono-instance, legacy exception if kept,
       reconciliation procedure if manual).
 
 Until every box is checked, Trading OS V1 remains an ENGINEERING PROTOTYPE —
