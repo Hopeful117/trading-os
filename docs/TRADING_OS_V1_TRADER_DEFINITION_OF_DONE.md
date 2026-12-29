@@ -167,7 +167,8 @@ Primary scenario:
 - [ ] At least one cTrader opportunity passes the Market Thesis gate and
       becomes a TradePlan. The only recorded attempt was `NO_TRADE`
       (2026-11-13). Manual plans do reach the risk decision and the order on
-      cTrader.
+      cTrader. Two defects block every cTrader opportunity today. See
+      [Story 0270](architecture/stories/0270-ctrader-opportunity-to-plan/story.md).
 - [ ] Minimum explanation available per opportunity in the product (why it
       exists: observation, conditions, strategy metadata). The Decision Workspace
       shows the thesis, its evidence and its conditions. No page shows the
@@ -180,7 +181,11 @@ Honest current state:
 - [x] Documented: **0 empirically VALIDATED + ENABLED strategies.**
 - [x] Only LEGACY_OHLC_TREND runs, under BOOTSTRAP_CONTROLLED_RUN
       (UNVALIDATED fixture) — explicit temporary human-approved exception.
-- [ ] **Human decision recorded** choosing ONE of:
+- [x] **Human decision recorded** on 2026-12-29: option (a). The human engineer
+      accepts to close V1 with a strategy whose value is not proven, provided
+      that this limit is displayed. The display is
+      [Story 0271](architecture/stories/0271-show-unvalidated-strategy/story.md),
+      still to be developed. The options were:
       - (a) close V1 with the legacy exception explicitly accepted and
         time-boxed for the trader journey (documented limitation: produced
         opportunities carry no demonstrated empirical value), OR
@@ -260,12 +265,13 @@ Mocks and unit tests do NOT satisfy this section.
 
 ## 8. Closure blockers (journey order)
 
-1. **Strategy legitimacy human decision** (§C choice (a) or (b)).
+1. **Display of the unvalidated strategy** (§C). The decision is made; the
+   display is Story 0271.
 2. **Three broker drills** (§E): repeated request, refusal by cTrader, lost
    answer. The [report](validation/ctrader-demo-execution-2026-12-28.md) says how
-   to run the first; the other two still need a method.
-3. **One cTrader opportunity that becomes a plan** (§B). Manual plans already
-   work.
+   to run the first. Story 0272 proposes a method for the other two.
+3. **One cTrader opportunity that becomes a plan** (§B). It needs Story 0270,
+   then a favourable market. Manual plans already work.
 4. **Closing walk-through** (§A, §B, §G): evidence view, strategy status, failure
    states, and acceptance of the restart behavior and of the manual
    reconciliation.
