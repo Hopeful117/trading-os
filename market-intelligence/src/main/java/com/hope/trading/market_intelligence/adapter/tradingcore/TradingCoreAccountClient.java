@@ -1,6 +1,6 @@
 package com.hope.trading.market_intelligence.adapter.tradingcore;
 
-import com.hope.trading.market_intelligence.adapter.config.FeignAuthorizationConfiguration;
+import com.hope.trading.market_intelligence.adapter.config.CallerAuthorizationFeignConfiguration;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -14,7 +14,7 @@ import java.util.UUID;
 
 @FeignClient(
         name = "trading-core",
-        configuration = FeignAuthorizationConfiguration.class
+        configuration = CallerAuthorizationFeignConfiguration.class
 )
 public interface TradingCoreAccountClient {
     @GetMapping("/api/v1/accounts/{accountId}")
