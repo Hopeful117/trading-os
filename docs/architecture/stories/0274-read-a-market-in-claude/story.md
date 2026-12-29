@@ -2,7 +2,7 @@
 
 **Status:** Proposed on 2026-12-29, waiting for the approval of the human engineer
 **Primary modules:** `market-intelligence`, `mcp-adapter`
-**Baseline:** `main` at `f0db7d59`
+**Baseline:** `main` at `f0db7d50`
 
 ## Goal
 
