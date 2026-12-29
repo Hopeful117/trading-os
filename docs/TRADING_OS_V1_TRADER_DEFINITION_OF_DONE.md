@@ -425,16 +425,17 @@ A new tool enters V1 only when the five answers are yes:
    sending account data to an outside service?
 5. **Short trial.** Can the trader check it on the cTrader chart in one session?
 
-**End of the list.** The list closes when the trader chooses the commit to install
-for the closing walkthrough. A tool that is not merged at that time goes after V1,
-even with five yes. A tool that fails its trial is corrected, or taken out of V1
-by a written decision of the trader.
+**No end date for now.** On 2026-12-29, the human engineer decided to keep the list
+open. Each new tool that follows the rule adds a line to §7 H and a trial to the
+closing walkthrough. V1 cannot close while a line is open, so its end is not known.
+The human engineer can close the list at any time. A tool that fails its trial is
+corrected, or taken out of V1 by a written decision of the trader.
 
 The rule applied to the ideas already written in the Stories:
 
 | Idea | Place | Reason |
 |---|---|---|
-| Show the tools on the site | V1 possible, if merged before the list closes | Five yes |
+| Show the tools on the site | V1 possible | Five yes |
 | Euro announcements that block an opportunity | After V1 | Changes which plans are refused |
 | Plans on indices | After V1 | Needs a new financial contract |
 | Message on the phone | After V1 | Uses a new outside service, to be accepted first |

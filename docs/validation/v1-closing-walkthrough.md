@@ -6,8 +6,8 @@ Les résultats vont dans un rapport séparé, sans numéro de compte ni identifi
 
 ## Avant de commencer
 
-- [ ] La version installée contient la PR 360 et les outils ajoutés ensuite à la V1. Son commit est noté : à partir de
-      là, plus aucun outil n'entre dans la V1.
+- [ ] La version installée contient la PR 360 et les outils ajoutés ensuite à la V1. Son commit est noté.
+      Un outil fusionné plus tard est installé et essayé à son tour, sans refaire les autres parties.
 - [ ] `mcp-adapter` est à jour, Claude a été redémarré et il voit les outils de la partie E.
 - [ ] Le compte simulé est synchronisé et n'a aucune position ouverte.
 - [ ] L'exécution des ordres est désactivée. Elle sera autorisée seulement pour la partie C.
