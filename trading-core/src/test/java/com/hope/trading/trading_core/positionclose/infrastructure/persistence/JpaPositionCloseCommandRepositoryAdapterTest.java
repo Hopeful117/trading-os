@@ -99,13 +99,14 @@ class JpaPositionCloseCommandRepositoryAdapterTest {
     }
 
     @Test
-    void findActiveByBrokerAccountAndScopeDelegatesWithStatuses() {
+    void findActiveForPositionDelegatesWithStatuses() {
         UUID brokerAccountId = UUID.randomUUID();
         String scope = brokerAccountId + ":XXBTZUSD:short";
-        when(repository.findActiveByBrokerAccountAndScope(eq(brokerAccountId), eq(scope)))
+        when(repository.findForPosition(brokerAccountId, "ref", scope,
+                JpaPositionCloseCommandRepository.ACTIVE))
                 .thenReturn(List.of());
 
-        List<PositionCloseCommand> result = adapter.findActiveByBrokerAccountAndScope(brokerAccountId, scope);
+        List<PositionCloseCommand> result = adapter.findActiveForPosition(brokerAccountId, "ref", scope);
 
         assertThat(result).isEmpty();
     }
@@ -118,13 +119,13 @@ class JpaPositionCloseCommandRepositoryAdapterTest {
                 null, null, null, Instant.now(), Instant.now(), 0L);
         PositionCloseCommandEntity savedEntity = createEntity();
         savedEntity.id = command.id;
-        when(repository.save(any())).thenReturn(savedEntity);
+        when(repository.saveAndFlush(any())).thenReturn(savedEntity);
 
         PositionCloseCommand result = adapter.save(command);
 
         assertThat(result).isNotNull();
         assertThat(result.id).isEqualTo(command.id);
-        verify(repository).save(any(PositionCloseCommandEntity.class));
+        verify(repository).saveAndFlush(any(PositionCloseCommandEntity.class));
     }
 
     @Test

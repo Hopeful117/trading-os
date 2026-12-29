@@ -1,8 +1,18 @@
 export type PositionCloseStatus =
-  'CREATED' | 'SUBMITTED' | 'ACKNOWLEDGED' | 'REJECTED' | 'UNKNOWN' | 'CLOSED' | 'NOT_SUBMITTED';
+  | 'CREATED'
+  | 'SUBMITTED'
+  | 'ACKNOWLEDGED'
+  | 'REJECTED'
+  | 'UNKNOWN'
+  | 'CLOSED'
+  | 'PARTIALLY_CLOSED'
+  | 'NOT_SUBMITTED'
+  | 'NOT_EXECUTED'
+  | 'SUPERSEDED';
 
 export type ReconciliationResult =
   | 'EXPOSURE_CONFIRMED_ABSENT'
+  | 'EXPOSURE_CONFIRMED_PARTIAL'
   | 'COMMAND_CONFIRMED_NOT_EXECUTED'
   | 'RECONCILIATION_INCONCLUSIVE'
   | null;
@@ -16,6 +26,8 @@ export interface PositionCloseResponse {
   failureDetail?: string | null;
   resolvedMutationScope: string | null;
   reconciliationResult: ReconciliationResult;
+  brokerPositionReference?: string | null;
+  requestedAt?: string | null;
 }
 
 export interface PositionCloseRequest {

@@ -7,6 +7,7 @@ import com.hope.trading.trading_core.brokeraccount.domain.BrokerAccount;
 import com.hope.trading.trading_core.brokeraccount.domain.BrokerConnectionStatus;
 import com.hope.trading.trading_core.brokeraccount.domain.ExecutionMode;
 import com.hope.trading.trading_core.execution.infrastructure.persistence.JpaBrokerOrderRepository;
+import com.hope.trading.trading_core.positionclose.infrastructure.persistence.JpaPositionCloseCommandRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -14,8 +15,11 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * Keeps the facts of connected cTrader accounts recent without any user action. It only reads the
@@ -25,12 +29,13 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 public class AutomaticAccountSynchronizationService {
-    /** A synchronization completed just after an order may have read the account just before it. */
+    /** A synchronization completed just after an order or a close may have read the account just before it. */
     private static final Duration SNAPSHOT_DURATION_MARGIN = Duration.ofSeconds(30);
 
     private final BrokerAccountRepository brokerAccounts;
     private final AutomaticSynchronizationAttemptRepository attempts;
     private final JpaBrokerOrderRepository orders;
+    private final JpaPositionCloseCommandRepository closes;
     private final BrokerSynchronizationService synchronization;
     private final AutomaticSynchronizationProperties properties;
     private final Clock clock;
@@ -60,15 +65,17 @@ public class AutomaticAccountSynchronizationService {
         Instant last = lastActivity(account, attempt);
         if (!now.isBefore(last.plus(properties.interval()))) return true;
 
-        Instant orderAt = orders.findLatestAcknowledgement(account.id()).orElse(null);
-        if (orderAt == null || isCovered(orderAt, account, attempt)) return false;
-        return !now.isBefore(orderAt.plus(properties.orderDelay()))
+        Instant acceptedAt = Stream.of(orders.findLatestAcknowledgement(account.id()),
+                        closes.findLatestAcceptance(account.id()))
+                .flatMap(Optional::stream).max(Comparator.naturalOrder()).orElse(null);
+        if (acceptedAt == null || isCovered(acceptedAt, account, attempt)) return false;
+        return !now.isBefore(acceptedAt.plus(properties.orderDelay()))
                 && !now.isBefore(last.plus(properties.minimumDelay()));
     }
 
-    private boolean isCovered(Instant orderAt, BrokerAccount account, AutomaticSynchronizationAttempt attempt) {
-        return attempt != null && !orderAt.isAfter(attempt.lastAttemptAt())
-                || !orderAt.isAfter(account.lastSynchronizedAt().minus(SNAPSHOT_DURATION_MARGIN));
+    private boolean isCovered(Instant acceptedAt, BrokerAccount account, AutomaticSynchronizationAttempt attempt) {
+        return attempt != null && !acceptedAt.isAfter(attempt.lastAttemptAt())
+                || !acceptedAt.isAfter(account.lastSynchronizedAt().minus(SNAPSHOT_DURATION_MARGIN));
     }
 
     private void synchronize(BrokerAccount account) {

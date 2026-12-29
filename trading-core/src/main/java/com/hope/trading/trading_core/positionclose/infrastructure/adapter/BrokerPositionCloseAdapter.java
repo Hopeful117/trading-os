@@ -3,6 +3,7 @@ package com.hope.trading.trading_core.positionclose.infrastructure.adapter;
 import com.hope.trading.trading_core.positionclose.application.port.BrokerPositionClosePort;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.util.UUID;
 import java.math.BigDecimal;
 
@@ -31,15 +32,12 @@ public class BrokerPositionCloseAdapter implements BrokerPositionClosePort {
     }
 
     @Override
-    public BrokerReconcileResponse reconcileClose(String resolvedMutationScope, String idempotencyKey) {
-        String[] parts = resolvedMutationScope.split(":", 2);
-        return reconcileClose(UUID.fromString(parts[0]), resolvedMutationScope, idempotencyKey);
-    }
-
-    @Override
-    public BrokerReconcileResponse reconcileClose(UUID brokerAccountId, String resolvedMutationScope, String idempotencyKey) {
-        var request = new BrokerPositionCloseClient.ReconcileCloseRequest(brokerAccountId, resolvedMutationScope, idempotencyKey);
+    public BrokerReconcileResponse reconcileClose(UUID brokerAccountId, String resolvedMutationScope, String idempotencyKey,
+                                                  Instant attemptedAt) {
+        var request = new BrokerPositionCloseClient.ReconcileCloseRequest(brokerAccountId, resolvedMutationScope,
+                idempotencyKey, attemptedAt);
         var response = client.reconcileClose(request);
-        return new BrokerReconcileResponse(response.outcome(), response.reconciliationResult(), response.remainingQuantity());
+        return new BrokerReconcileResponse(response.outcome(), response.reconciliationResult(), response.remainingQuantity(),
+                response.settled());
     }
 }

@@ -87,6 +87,10 @@ public final class Refusals {
         add("POSITION_ALREADY_CLOSED", ACT_FIRST, "Cette position est déjà fermée.");
         add("POSITION_CLOSE_IN_PROGRESS", CHECK_OUTCOME,
                 "Une fermeture de cette position est déjà enregistrée. Vérifiez son résultat avant de recommencer.");
+        add("POSITION_CLOSE_NOT_SENT", RETRY_LATER,
+                "La position n’a pas pu être vérifiée chez le broker. Aucune demande de fermeture n’a été envoyée. "
+                        + "Vérifiez que la position est toujours ouverte, puis réessayez.");
+        add("POSITION_CLOSE_NOT_FOUND", CORRECT_REQUEST, "Cette demande de fermeture est introuvable.");
         add("POSITION_CLOSE_CONFLICT", CHECK_OUTCOME,
                 "Une autre action a modifié cette position en même temps. Vérifiez la position avant de recommencer.");
         add("EXECUTION_MODE_MISMATCH", ACT_FIRST, "Ce compte n’est pas un compte de simulation.");

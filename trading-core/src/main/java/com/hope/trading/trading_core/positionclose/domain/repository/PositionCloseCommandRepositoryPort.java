@@ -13,8 +13,13 @@ public interface PositionCloseCommandRepositoryPort {
 
     List<PositionCloseCommand> findByAccountId(UUID accountId);
 
-    List<PositionCloseCommand> findActiveByBrokerAccountAndScope(UUID brokerAccountId, String resolvedMutationScope);
+    List<PositionCloseCommand> findActiveByAccountId(UUID accountId);
 
+    /** The unfinished closes that a new close of this position could repeat. */
+    List<PositionCloseCommand> findActiveForPosition(UUID brokerAccountId, String brokerPositionReference,
+                                                     String resolvedMutationScope);
+
+    /** Writes at once, so that a second active close of the same position fails here. */
     PositionCloseCommand save(PositionCloseCommand command);
 
     void delete(PositionCloseCommand command);

@@ -11,7 +11,6 @@ import java.util.UUID;
 @Table(name = "position_close_command")
 public class PositionCloseCommandEntity {
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "id", nullable = false, updatable = false)
     public UUID id;
 
@@ -55,6 +54,9 @@ public class PositionCloseCommandEntity {
 
     @Column(name = "updated_at", nullable = false)
     public Instant updatedAt;
+
+    @Column(name = "attempted_at")
+    public Instant attemptedAt;
 
     @Version
     @Column(name = "version", nullable = false)

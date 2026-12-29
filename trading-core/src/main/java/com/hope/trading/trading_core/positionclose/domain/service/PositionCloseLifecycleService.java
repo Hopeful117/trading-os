@@ -27,7 +27,11 @@ public final class PositionCloseLifecycleService {
 
     public static PositionCloseCommand transitionToSubmitted(PositionCloseCommand command, Instant now) {
         requireState(command, PositionCloseStatus.CREATED);
-        return withStatus(command, PositionCloseStatus.SUBMITTED, now);
+        return new PositionCloseCommand(command.id, command.accountId, command.brokerAccountId,
+                command.brokerPositionReference, command.resolvedMutationScope, command.closeQuantity,
+                command.remainingQuantity, command.idempotencyKey, PositionCloseStatus.SUBMITTED,
+                command.reconciliationResult, command.externalOrderId, command.failureReason,
+                command.createdAt, now, command.version, now);
     }
 
     public static PositionCloseCommand transitionToAcknowledged(PositionCloseCommand command,
@@ -60,7 +64,7 @@ public final class PositionCloseLifecycleService {
 
     public static PositionCloseCommand reconcile(PositionCloseCommand command,
             ReconciliationCloseResult result, BigDecimal remainingQuantity, Instant now) {
-        if (!command.isReconcilable()) {
+        if (!command.isReconcilable(now)) {
             throw new IllegalStateException("Command not in reconcilable state: " + command.status);
         }
         if (result == ReconciliationCloseResult.EXPOSURE_CONFIRMED_ABSENT) {
@@ -76,6 +80,15 @@ public final class PositionCloseLifecycleService {
         return withReconciliationResult(command, command.status, result, command.remainingQuantity, now);
     }
 
+    /** Ends the request, so that the position can be closed by a new one. */
+    public static PositionCloseCommand endNotExecuted(PositionCloseCommand command, Instant now) {
+        if (!command.isReconcilable(now)) {
+            throw new IllegalStateException("Command not in reconcilable state: " + command.status);
+        }
+        return withReconciliationResult(command, PositionCloseStatus.NOT_EXECUTED,
+                ReconciliationCloseResult.COMMAND_CONFIRMED_NOT_EXECUTED, command.remainingQuantity, now);
+    }
+
     private static void requireState(PositionCloseCommand command, PositionCloseStatus expected) {
         if (command.status != expected) {
             throw new IllegalStateException("Invalid state transition: expected " + expected + " but was " + command.status);
@@ -87,7 +100,8 @@ public final class PositionCloseLifecycleService {
                 command.brokerPositionReference, command.resolvedMutationScope, command.closeQuantity,
                 command.remainingQuantity, command.idempotencyKey, status, command.reconciliationResult,
                 command.externalOrderId, command.failureReason,
-                command.createdAt, now, command.version + 1);
+                command.createdAt, now, command.version,
+                command.attemptedAt);
     }
 
     private static PositionCloseCommand withStatusAndExternalId(PositionCloseCommand command,
@@ -96,7 +110,8 @@ public final class PositionCloseLifecycleService {
                 command.brokerPositionReference, command.resolvedMutationScope, command.closeQuantity,
                 command.remainingQuantity, command.idempotencyKey, status, command.reconciliationResult,
                 externalOrderId, command.failureReason,
-                command.createdAt, now, command.version + 1);
+                command.createdAt, now, command.version,
+                now);
     }
 
     private static PositionCloseCommand withFailureReason(PositionCloseCommand command,
@@ -105,7 +120,8 @@ public final class PositionCloseLifecycleService {
                 command.brokerPositionReference, command.resolvedMutationScope, command.closeQuantity,
                 command.remainingQuantity, command.idempotencyKey, status, command.reconciliationResult,
                 command.externalOrderId, failureReason,
-                command.createdAt, now, command.version + 1);
+                command.createdAt, now, command.version,
+                now);
     }
 
     private static PositionCloseCommand withReconciliationResult(PositionCloseCommand command,
@@ -114,6 +130,7 @@ public final class PositionCloseLifecycleService {
                 command.brokerPositionReference, command.resolvedMutationScope, command.closeQuantity,
                 remainingQuantity, command.idempotencyKey, status, result, command.externalOrderId,
                 command.failureReason,
-                command.createdAt, now, command.version + 1);
+                command.createdAt, now, command.version,
+                command.attemptedAt);
     }
 }

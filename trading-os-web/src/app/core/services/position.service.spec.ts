@@ -50,6 +50,14 @@ describe('PositionService', () => {
     req.flush({});
   });
 
+  it('should get the unfinished closes', () => {
+    service.getUnfinishedCloses('acc-1').subscribe();
+
+    const req = httpMock.expectOne(`${environment.gatewayUrl}v1/accounts/acc-1/positions/close`);
+    expect(req.request.method).toBe('GET');
+    req.flush([]);
+  });
+
   it('should reconcile close', () => {
     service.reconcileClose('acc-1', 'cmd-1').subscribe();
 

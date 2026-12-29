@@ -9,6 +9,7 @@ import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountServ
 import com.hope.trading.trading_core.brokeraccount.domain.BrokerAccount;
 import com.hope.trading.trading_core.brokeraccount.domain.ExecutionMode;
 import com.hope.trading.trading_core.execution.infrastructure.persistence.JpaBrokerOrderRepository;
+import com.hope.trading.trading_core.positionclose.infrastructure.persistence.JpaPositionCloseCommandRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -39,6 +40,7 @@ class AutomaticSynchronizationPersistenceTest {
     @Autowired BrokerAccountRepository brokerAccounts;
     @Autowired AutomaticSynchronizationAttemptRepository attempts;
     @Autowired JpaBrokerOrderRepository orders;
+    @Autowired JpaPositionCloseCommandRepository closes;
     @Autowired BrokerSynchronizationService synchronization;
     @Autowired JdbcTemplate jdbc;
     @MockitoBean BrokerAccountSnapshotV2Client snapshots;
@@ -63,7 +65,7 @@ class AutomaticSynchronizationPersistenceTest {
                         new BrokerAccountFactsV2Dto("EUR", new BigDecimal("99999"), new BigDecimal("99999"),
                                 BigDecimal.ZERO, new BigDecimal("99999")),
                         List.of(), List.of(), "COMPLETE", "FRESH", now, now, List.of()));
-        var service = new AutomaticAccountSynchronizationService(brokerAccounts, attempts, orders, synchronization,
+        var service = new AutomaticAccountSynchronizationService(brokerAccounts, attempts, orders, closes, synchronization,
                 new AutomaticSynchronizationProperties(true, Duration.ofMinutes(30), Duration.ofSeconds(10),
                         Duration.ofSeconds(130)), Clock.fixed(now, ZoneOffset.UTC));
 

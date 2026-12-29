@@ -144,9 +144,65 @@ class CTraderPositionManagementCapabilityTest {
     void reconciliationReportsCommandNotExecutedWhenExposureIsUnchanged() {
         givenConnectedConnection();
         givenObservation(position("42", "EURUSD", "2"));
-        var result = capability().reconcile(new BrokerModels.ReconcileCloseRequest(
-                ACCOUNT, "CTRADER|1001|42|EURUSD|2|" + NOW, "close-key"));
-        assertThat(result).isInstanceOf(BrokerModels.CommandConfirmedNotExecuted.class);
+        assertThat(reconcileFullClose(NOW.minusSeconds(60)))
+                .isEqualTo(new BrokerModels.CommandConfirmedNotExecuted(true));
+    }
+
+    @Test
+    void anUnchangedPositionIsNotEnoughWhenTheRequestIsRecentTooOldOrUndated() {
+        givenConnectedConnection();
+        givenObservation(position("42", "EURUSD", "2"));
+        var notSettled = new BrokerModels.Inconclusive("CTRADER_CLOSE_ABSENCE_NOT_SETTLED");
+
+        assertThat(reconcileFullClose(NOW.minusSeconds(59))).isEqualTo(notSettled);
+        assertThat(reconcileFullClose(NOW.minus(java.time.Duration.ofDays(8)))).isEqualTo(notSettled);
+        assertThat(reconcileFullClose(null)).isEqualTo(notSettled);
+    }
+
+    @Test
+    void anUnchangedPositionWithAClosingDealIsInconclusive() {
+        givenConnectedConnection();
+        givenObservation(observation(List.of(position("42", "EURUSD", "2")), closingDeal("1", "42", NOW.minusSeconds(80))));
+
+        assertThat(reconcileFullClose(NOW.minusSeconds(90)))
+                .isEqualTo(new BrokerModels.Inconclusive("CTRADER_POSITION_CONTRADICTS_DEALS"));
+    }
+
+    @Test
+    void severalClosingDealsConfirmOneClose() {
+        givenConnectedConnection();
+        givenObservation(observation(List.of(), closingDeal("0.5", "42", NOW.minusSeconds(80)),
+                closingDeal("1.5", "42", NOW.minusSeconds(79))));
+
+        assertThat(reconcileFullClose(NOW.minusSeconds(90))).isInstanceOf(BrokerModels.ExposureConfirmedAbsent.class);
+    }
+
+    @Test
+    void dealsOfAnotherPositionOrBeforeTheRequestDoNotConfirmAClose() {
+        givenConnectedConnection();
+        givenObservation(observation(List.of(), closingDeal("1", "42", NOW.minusSeconds(80)),
+                closingDeal("1", "43", NOW.minusSeconds(80)), closingDeal("1", "42", NOW.minusSeconds(200))));
+
+        assertThat(reconcileFullClose(NOW.minusSeconds(90)))
+                .isEqualTo(new BrokerModels.Inconclusive("CTRADER_CLOSE_DEAL_NOT_CONFIRMED"));
+    }
+
+    private BrokerModels.ReconciliationCloseResult reconcileFullClose(Instant attemptedAt) {
+        return capability().reconcile(new BrokerModels.ReconcileCloseRequest(ACCOUNT,
+                "CTRADER|1001|42|EURUSD|2|" + NOW.minusSeconds(100), "close-key", attemptedAt));
+    }
+
+    private CTraderReadOnlyObservation observation(List<CTraderReadOnlyObservation.Position> positions,
+                                                   CTraderReadOnlyObservation.Deal... deals) {
+        return new CTraderReadOnlyObservation("1001", "USD", BigDecimal.valueOf(50000), BigDecimal.valueOf(50000),
+                BigDecimal.ZERO, BigDecimal.valueOf(50000), positions, List.of(), List.of(deals), NOW, NOW, NOW,
+                true, List.of());
+    }
+
+    private CTraderReadOnlyObservation.Deal closingDeal(String quantity, String positionId, Instant executedAt) {
+        return new CTraderReadOnlyObservation.Deal("deal-" + executedAt + positionId, positionId, "EURUSD",
+                new BigDecimal(quantity), "SELL", BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ONE,
+                executedAt, true);
     }
 
     @Test

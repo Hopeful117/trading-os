@@ -116,6 +116,12 @@ public final class BrokerRejectionText {
         return "Raison inconnue de Trading OS (code " + code + ").";
     }
 
+    /** Like {@link #sentence}, and says where to close when Trading OS may not send the close. */
+    public static String ofClose(String code) {
+        return "CTRADER_EXECUTION_IS_DISABLED_BY_SAFETY_POLICY".equals(code)
+                ? sentence(code) + " Fermez la position dans cTrader." : sentence(code);
+    }
+
     /** The reason of an execution attempt, or null when there is nothing to explain. */
     public static String ofAttempt(String resultCode) {
         if (resultCode == null) return null;

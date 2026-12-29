@@ -43,6 +43,9 @@ import {
 const CLOSE_OUTCOME_UNKNOWN =
   'Trading OS n’a pas reçu de réponse claire. La position est peut-être fermée. Vérifiez-la avant de recommencer.';
 
+/** Trading OS checks a request without an answer only once its call to the broker must have ended. */
+const INTERRUPTED_AFTER_MS = 120_000;
+
 interface AccountsState {
   accounts: Account[];
   loading: boolean;
@@ -73,6 +76,7 @@ interface PositionCloseState {
   resolvedMutationScope: string | null;
   reconciliationResult: ReconciliationResult | null;
   commandId: string | null;
+  requestedAt: string | null;
   showConfirmation: boolean;
   inFlight: boolean;
 }
@@ -87,6 +91,8 @@ interface PositionsViewModel {
   lastEmpty: LastEmptySnapshot | null;
   closeStates: Map<string, PositionCloseState>;
   closeResults: PositionCloseState[];
+  /** The unfinished closes could not be read. */
+  closesUnavailable: boolean;
 }
 
 @Component({
@@ -149,41 +155,47 @@ export class Positions {
           lastEmpty: null,
           closeStates: new Map(),
           closeResults: this.closeResultStates(selectedAccountId),
+          closesUnavailable: false,
         });
       }
 
       return merge(timer(0, 10_000), this.refreshPositions).pipe(
         switchMap(() =>
-          this.positionService.getPositions(selectedAccountId).pipe(
-            map((positions) => {
-              this.lastPositionsByAccount.set(selectedAccountId, positions);
-              return {
-                accountsState,
-                selectedAccountId,
-                accountSelectionError,
-                positions,
-                positionsLoading: false,
-                positionsError: null,
-                lastEmpty: null,
-                closeStates: this.closeStates,
-                closeResults: this.closeResultStates(selectedAccountId),
-              };
-            }),
-            catchError((error: unknown) => {
-              const lastEmpty = this.lastEmptySnapshot(error);
-              if (lastEmpty) this.lastPositionsByAccount.delete(selectedAccountId);
-              return of({
-                accountsState,
-                selectedAccountId,
-                accountSelectionError,
-                positions: this.lastPositionsByAccount.get(selectedAccountId) ?? [],
-                positionsLoading: false,
-                positionsError: lastEmpty ? null : this.positionsErrorMessage(error),
-                lastEmpty,
-                closeStates: this.closeStates,
-                closeResults: this.closeResultStates(selectedAccountId),
-              });
-            }),
+          this.withUnfinishedCloses(
+            selectedAccountId,
+            this.positionService.getPositions(selectedAccountId).pipe(
+              map((positions) => {
+                this.lastPositionsByAccount.set(selectedAccountId, positions);
+                return {
+                  accountsState,
+                  selectedAccountId,
+                  accountSelectionError,
+                  positions,
+                  positionsLoading: false,
+                  positionsError: null,
+                  lastEmpty: null,
+                  closeStates: this.closeStates,
+                  closeResults: this.closeResultStates(selectedAccountId),
+                  closesUnavailable: false,
+                };
+              }),
+              catchError((error: unknown) => {
+                const lastEmpty = this.lastEmptySnapshot(error);
+                if (lastEmpty) this.lastPositionsByAccount.delete(selectedAccountId);
+                return of({
+                  accountsState,
+                  selectedAccountId,
+                  accountSelectionError,
+                  positions: this.lastPositionsByAccount.get(selectedAccountId) ?? [],
+                  positionsLoading: false,
+                  positionsError: lastEmpty ? null : this.positionsErrorMessage(error),
+                  lastEmpty,
+                  closeStates: this.closeStates,
+                  closeResults: this.closeResultStates(selectedAccountId),
+                  closesUnavailable: false,
+                });
+              }),
+            ),
           ),
         ),
         startWith({
@@ -196,6 +208,7 @@ export class Positions {
           lastEmpty: null,
           closeStates: new Map(),
           closeResults: this.closeResultStates(selectedAccountId),
+          closesUnavailable: false,
         }),
       );
     }),
@@ -220,6 +233,58 @@ export class Positions {
     ),
   );
 
+  private withUnfinishedCloses(
+    accountId: string,
+    viewModel$: Observable<PositionsViewModel>,
+  ): Observable<PositionsViewModel> {
+    const closesUnavailable$ = this.positionService.getUnfinishedCloses(accountId).pipe(
+      map((closes) => {
+        this.restoreCloseStates(accountId, closes);
+        return false;
+      }),
+      catchError(() => of(true)),
+      startWith(false),
+    );
+    return combineLatest([viewModel$, closesUnavailable$]).pipe(
+      map(([viewModel, closesUnavailable]) => ({
+        ...viewModel,
+        closeResults: this.closeResultStates(accountId),
+        closesUnavailable,
+      })),
+    );
+  }
+
+  /** Trading OS keeps the unfinished closes; this page forgets them when it is reloaded. */
+  private restoreCloseStates(accountId: string, closes: PositionCloseResponse[]): void {
+    for (const close of closes) {
+      if (!close.brokerPositionReference) continue;
+      const state = this.getCloseState(close.brokerPositionReference, accountId);
+      if (state.inFlight) continue;
+      state.source = 'BROKER';
+      this.applyClose(state, close);
+    }
+    const unfinished = new Set(closes.map((close) => close.commandId));
+    for (const state of this.closeResultStates(accountId)) {
+      const endedElsewhere =
+        state.source === 'BROKER' &&
+        !state.inFlight &&
+        state.commandId !== null &&
+        !unfinished.has(state.commandId) &&
+        this.isActiveStatus(state.status);
+      if (endedElsewhere) state.status = null;
+    }
+  }
+
+  private applyClose(state: PositionCloseState, response: PositionCloseResponse): void {
+    state.commandId = response.commandId;
+    state.status = response.status;
+    state.externalOrderId = response.externalOrderId;
+    state.failureReason = this.closeReason(response.status, response);
+    state.resolvedMutationScope = response.resolvedMutationScope;
+    state.reconciliationResult = response.reconciliationResult;
+    state.requestedAt = response.requestedAt ?? state.requestedAt;
+  }
+
   selectAccount(accountId: string): void {
     this.selectedAccountId.next(accountId);
   }
@@ -242,6 +307,7 @@ export class Positions {
         resolvedMutationScope: null,
         reconciliationResult: null,
         commandId: null,
+        requestedAt: null,
         showConfirmation: false,
         inFlight: false,
       };
@@ -279,12 +345,7 @@ export class Positions {
         : this.positionService.closePosition(accountId, position.positionId, idempotencyKey);
     closeRequest.pipe(finalize(() => (state.inFlight = false))).subscribe({
       next: (response) => {
-        state.commandId = response.commandId;
-        state.status = response.status as PositionCloseStatus;
-        state.externalOrderId = response.externalOrderId;
-        state.failureReason = this.closeReason(response.status, response);
-        state.resolvedMutationScope = response.resolvedMutationScope;
-        state.reconciliationResult = response.reconciliationResult;
+        this.applyClose(state, response);
         state.showConfirmation = false;
         this.refreshPositions.next();
       },
@@ -308,12 +369,7 @@ export class Positions {
     const resolvedAccountId = state.accountId ?? accountId;
     this.positionService.reconcileClose(resolvedAccountId, state.commandId).subscribe({
       next: (response) => {
-        state.commandId = response.commandId;
-        state.status = response.status as PositionCloseStatus;
-        state.externalOrderId = response.externalOrderId;
-        state.failureReason = this.closeReason(response.status, response);
-        state.resolvedMutationScope = response.resolvedMutationScope;
-        state.reconciliationResult = response.reconciliationResult;
+        this.applyClose(state, response);
         this.refreshPositions.next();
       },
       error: (error: unknown) => {
@@ -365,7 +421,6 @@ export class Positions {
       : "HH:mm 'le' dd/MM/yyyy";
   }
 
-  /** cTrader positions come from the last synchronization and are closed in cTrader. */
   contractIssueLabel(issue: string): string {
     switch (issue) {
       case 'MARKET_UNKNOWN':
@@ -377,6 +432,14 @@ export class Positions {
       default:
         return 'les caractéristiques du contrat sont incomplètes';
     }
+  }
+
+  accountName(accounts: Account[], accountId: string): string {
+    return accounts.find((account) => account.accountId === accountId)?.name ?? accountId;
+  }
+
+  accountCurrency(accounts: Account[], accountId: string): string | undefined {
+    return accounts.find((account) => account.accountId === accountId)?.baseCurrency;
   }
 
   isCTrader(position: OpenPositionDashboardView): boolean {
@@ -427,8 +490,14 @@ export class Positions {
         return 'Incertain';
       case 'CLOSED':
         return 'Fermée';
+      case 'PARTIALLY_CLOSED':
+        return 'Fermée en partie';
       case 'NOT_SUBMITTED':
         return 'Non soumise';
+      case 'NOT_EXECUTED':
+        return 'Non exécutée';
+      case 'SUPERSEDED':
+        return 'Remplacée';
     }
   }
 
@@ -439,6 +508,7 @@ export class Positions {
       case 'SUBMITTED':
         return 'pending';
       case 'ACKNOWLEDGED':
+      case 'PARTIALLY_CLOSED':
         return 'acknowledged';
       case 'REJECTED':
         return 'rejected';
@@ -447,6 +517,8 @@ export class Positions {
       case 'CLOSED':
         return 'closed';
       case 'NOT_SUBMITTED':
+      case 'NOT_EXECUTED':
+      case 'SUPERSEDED':
         return 'not-submitted';
     }
   }
@@ -464,15 +536,28 @@ export class Positions {
     return status === 'ACKNOWLEDGED' || status === 'UNKNOWN';
   }
 
+  /** A request interrupted before its answer was recorded can be checked too. */
+  canCheck(state: PositionCloseState): boolean {
+    if (state.commandId === null) return false;
+    return (
+      this.isReconcilable(state.status) ||
+      (state.status === 'SUBMITTED' &&
+        state.requestedAt !== null &&
+        Date.now() - Date.parse(state.requestedAt) >= INTERRUPTED_AFTER_MS)
+    );
+  }
+
   reconciliationLabel(result: ReconciliationResult | null): string {
     if (!result) return '';
     switch (result) {
       case 'EXPOSURE_CONFIRMED_ABSENT':
         return 'Exposition confirmée absente';
+      case 'EXPOSURE_CONFIRMED_PARTIAL':
+        return 'Une partie de la position reste ouverte';
       case 'COMMAND_CONFIRMED_NOT_EXECUTED':
         return 'Commande non exécutée';
       case 'RECONCILIATION_INCONCLUSIVE':
-        return 'Réconciliation inconclusive';
+        return 'Vérification non concluante. Réessayez dans une minute.';
     }
   }
 

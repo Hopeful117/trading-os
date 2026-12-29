@@ -25,8 +25,15 @@ cannot be sent again. Prepare a new plan after checking cTrader.
 
 ## A Close Without a Clear Result
 
-Close cTrader positions in cTrader. The site does not offer the action, because the check after a lost answer can
-conclude too early that the position was not closed. Proposed Story 0269 corrects this.
+With Story 0269, the Positions page can close a whole cTrader position. No real close has been sent this way yet.
+
+- An accepted or uncertain close stays on the page, also after a restart. A new close of this position is refused
+  until the first one has a final result.
+- "Réconcilier" checks the result. During the first minute, a position that is still open proves nothing, and the
+  result stays unknown. For a request interrupted by a restart, the button appears after two minutes.
+- When the check proves that the close was not executed, the position can be closed again.
+- A check that stays inconclusive must be settled in cTrader.
+- When the sending of orders is disabled, nothing is sent and the page says to close in cTrader.
 
 ## After a Restart
 

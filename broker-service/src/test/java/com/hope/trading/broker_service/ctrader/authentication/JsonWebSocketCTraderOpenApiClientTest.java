@@ -126,7 +126,7 @@ class JsonWebSocketCTraderOpenApiClientTest {
 
         CTraderAuthenticationException exception = (CTraderAuthenticationException) invoke(method, client,
                 2102, mapper.readTree("""
-                        {"clientMsgId":"corr-1","payloadType":2142,
+                        {"clientMsgId":"corr-1","payloadType":2164,
                          "payload":{"ctidTraderAccountId":49289512,
                          "reason":"Access Token is expired"}}
                         """), "corr-1");
@@ -137,7 +137,7 @@ class JsonWebSocketCTraderOpenApiClientTest {
             assertThat(diagnostic.stage()).isEqualTo("ACCOUNT_AUTH");
             assertThat(diagnostic.requestPayloadType()).isEqualTo(2102);
             assertThat(diagnostic.requestMessage()).isEqualTo("ProtoOAAccountAuthReq");
-            assertThat(diagnostic.responsePayloadType()).isEqualTo(2142);
+            assertThat(diagnostic.responsePayloadType()).isEqualTo(2164);
             assertThat(diagnostic.responseMessage()).isEqualTo("ProtoOAAccountDisconnectEvent");
             assertThat(diagnostic.providerReason()).isEqualTo("Access Token is expired");
             assertThat(diagnostic.correlationId()).isEqualTo("corr-1");
@@ -147,7 +147,7 @@ class JsonWebSocketCTraderOpenApiClientTest {
     @Test
     void recognizesUncorrelatedAccountDisconnectForTheBoundSession() throws Exception {
         JsonNode response = mapper.readTree("""
-                {"payloadType":2142,"payload":{"ctidTraderAccountId":49289512,
+                {"payloadType":2164,"payload":{"ctidTraderAccountId":49289512,
                  "reason":"account disabled"}}
                 """);
 

@@ -3,6 +3,7 @@ package com.hope.trading.broker_service.broker.api.dto;
 import com.hope.trading.broker_service.broker.domain.model.BrokerModels.*;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.UUID;
 
 public final class PositionCloseApiDtos { private PositionCloseApiDtos() {}
@@ -35,16 +36,24 @@ public final class PositionCloseApiDtos { private PositionCloseApiDtos() {}
         }
     }
 
-    public record ReconcileCloseApiRequest(@NotNull UUID brokerAccountId, @NotBlank @Size(max=200) String resolvedMutationScope, @NotBlank @Size(max=200) String idempotencyKey) {
-        public ReconcileCloseRequest toModel() { return new ReconcileCloseRequest(brokerAccountId, resolvedMutationScope, idempotencyKey); }
+    public record ReconcileCloseApiRequest(@NotNull UUID brokerAccountId, @NotBlank @Size(max=200) String resolvedMutationScope, @NotBlank @Size(max=200) String idempotencyKey,
+                                           Instant attemptedAt) {
+        public ReconcileCloseApiRequest(UUID brokerAccountId, String resolvedMutationScope, String idempotencyKey) {
+            this(brokerAccountId, resolvedMutationScope, idempotencyKey, null);
+        }
+        public ReconcileCloseRequest toModel() { return new ReconcileCloseRequest(brokerAccountId, resolvedMutationScope, idempotencyKey, attemptedAt); }
     }
 
-    public record ReconcileCloseApiResponse(String outcome, String reconciliationResult, java.math.BigDecimal remainingQuantity) {
+    public record ReconcileCloseApiResponse(String outcome, String reconciliationResult, java.math.BigDecimal remainingQuantity,
+                                            boolean settled) {
+        public ReconcileCloseApiResponse(String outcome, String reconciliationResult, java.math.BigDecimal remainingQuantity) {
+            this(outcome, reconciliationResult, remainingQuantity, false);
+        }
         public static ReconcileCloseApiResponse from(ReconciliationCloseResult r) {
             return switch (r) {
                 case ExposureConfirmedAbsent ignored -> new ReconcileCloseApiResponse("EXPOSURE_CONFIRMED_ABSENT", "EXPOSURE_CONFIRMED_ABSENT", null);
                 case ExposureConfirmedPartial x -> new ReconcileCloseApiResponse("EXPOSURE_CONFIRMED_PARTIAL", "EXPOSURE_CONFIRMED_PARTIAL", x.remainingQuantity());
-                case CommandConfirmedNotExecuted ignored -> new ReconcileCloseApiResponse("COMMAND_CONFIRMED_NOT_EXECUTED", "COMMAND_CONFIRMED_NOT_EXECUTED", null);
+                case CommandConfirmedNotExecuted x -> new ReconcileCloseApiResponse("COMMAND_CONFIRMED_NOT_EXECUTED", "COMMAND_CONFIRMED_NOT_EXECUTED", null, x.settled());
                 case Inconclusive x -> new ReconcileCloseApiResponse("INCONCLUSIVE", "INCONCLUSIVE: " + x.reasonCode(), null);
             };
         }
