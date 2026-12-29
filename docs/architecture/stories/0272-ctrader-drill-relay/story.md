@@ -1,6 +1,6 @@
 # Story 0272: Relay for the Two Remaining cTrader Drills
 
-**Status:** Proposed, waiting for the approval of the human engineer
+**Status:** Approved by the human engineer on 2026-12-29. Developed, waiting for the review
 **Primary module:** new tool in `scripts/ctrader-drill-relay`
 **Baseline:** `main` at `ab143d89`
 
@@ -39,14 +39,14 @@ The refusal is a real answer from cTrader, but to a request changed by the relay
 
 ## Acceptance Criteria
 
-- [ ] The mode is required at the start. It applies to one order, then the relay passes everything on unchanged.
-- [ ] In refusal mode, if the minimum volume is not known, the order is not passed on.
-- [ ] In lost-answer mode, the order is sent once and is identical.
-- [ ] The relay connects only to the official cTrader addresses, with an encrypted connection.
-- [ ] It listens only on the local computer or on the private network of the containers.
-- [ ] It never writes tokens, secrets or account numbers, on screen or in a file.
-- [ ] Removing one configuration line and restarting Broker Service restores the direct connection.
-- [ ] Tests cover both modes, the messages passed on unchanged and an early disconnection.
+- [x] The mode is required at the start. It applies to one order, then the relay passes everything on unchanged.
+- [x] In refusal mode, if the minimum volume is not known, the order is not passed on.
+- [x] In lost-answer mode, the order is sent once and is identical.
+- [x] The relay connects only to the official cTrader addresses, with an encrypted connection.
+- [x] It listens only on the local computer or on the private network of the containers.
+- [x] It never writes tokens, secrets or account numbers, on screen or in a file.
+- [x] One command restores the direct connection. It also disables execution again.
+- [x] Tests cover both modes, the messages passed on unchanged and an early disconnection.
 
 ## Constraints
 
@@ -72,3 +72,22 @@ The refusal is a real answer from cTrader, but to a request changed by the relay
 
 - Tests of the relay and `git diff --check`.
 - Drills with an open market, on the simulated account, with the trader present. Each result goes in a run report.
+
+## Findings During Development
+
+- The normal configuration sets execution to `false` directly in `docker-compose.yml`. The drill therefore uses a second
+  Compose file, which is never loaded by the normal start. No line of `.env` has to be changed, and starting Broker
+  Service normally removes both settings. This replaces the criterion about one configuration line.
+- When `CTRADER_MARKET_DATA_WEBSOCKET_ENDPOINT` is empty, Market Data uses the address of Broker Service. The
+  instructions ask to check it before a drill.
+- In refusal mode, an order that is not passed on gives an unknown result in Trading OS, because the relay never writes
+  an answer in the name of cTrader. The relay says that nothing was sent.
+
+## Validation Results
+
+- Relay: 13 tests passed with a local server.
+- The real cTrader client of Broker Service was run once through the relay, with the local fake server. Refusal gave
+  `CTRADER_REFUSED_TRADING_BAD_VOLUME`, lost answer gave an unknown result with one order sent, and the next order
+  passed unchanged. That test was not kept, because it needs Python during the Java tests.
+- The relay container was started with the drill file. It listened on the container network with no open port.
+- Not done: any connection to the real cTrader, and the drills.
