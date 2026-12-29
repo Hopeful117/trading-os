@@ -132,6 +132,20 @@ public class MarketDataSectionFactory {
                 status == ContextSectionStatus.STALE ? "Market data is stale" : null);
     }
 
+    /** Completed candles read by a live scan, judged by the age of the latest completed candle. */
+    public ContextSection liveOhlc(
+            ContextPayload payload,
+            String interval,
+            Instant latestCompletedCloseTime,
+            Instant occurredAt,
+            Instant fetchedAt
+    ) {
+        Instant now = clock.instant();
+        Instant evaluatedAt = isFuture(fetchedAt, now) ? fetchedAt : now;
+        return historicalOhlcAvailableAt(
+                payload, interval, latestCompletedCloseTime, occurredAt, fetchedAt, evaluatedAt);
+    }
+
     public ContextSection snapshot(
             ContextPayload payload,
             String snapshotStatus,

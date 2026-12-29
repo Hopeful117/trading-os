@@ -1,0 +1,35 @@
+.readiness {
+  display: grid;
+  gap: 0.6rem;
+  border: 1px solid #294662;
+  border-radius: 0.4rem;
+  background: #101f30;
+  color: #c8d9ea;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  padding: 0.75rem;
+}
+
+h4,
+p,
+ul {
+  margin: 0;
+}
+
+h4 {
+  color: #e6eef8;
+  font-size: 0.95rem;
+}
+
+ul {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 0.25rem;
+  padding-left: 1.1rem;
+}
+
+.readiness-limit {
+  border-left: 3px solid #a8753e;
+  color: #f2d6a0;
+  padding-left: 0.6rem;
+}

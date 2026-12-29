@@ -199,4 +199,25 @@ class XoomarEconomicCalendarSourceTest {
                 .isInstanceOf(XoomarEconomicCalendarSourceException.class)
                 .hasMessageContaining("500");
     }
+
+    @Test
+    void givesTheDollarOnlyToReleasesOfKnownAmericanAgencies() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://xoomar.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("https://xoomar.test/api/markets/calendar?from=2026-10-05&to=2026-10-12"))
+                .andRespond(withSuccess("""
+                        {"updatedAt": "2026-10-05T10:00:00Z", "data": [
+                          {"id": "a", "eventName": "CPI", "source": "bls", "importance": "high",
+                           "scheduledAt": "2026-10-08T12:30:00Z"},
+                          {"id": "b", "eventName": "Other", "source": "unknown", "importance": "high",
+                           "scheduledAt": "2026-10-08T12:30:00Z"}]}
+                        """, MediaType.APPLICATION_JSON));
+        XoomarEconomicCalendarSource source = new XoomarEconomicCalendarSource(builder.build());
+
+        var events = source.economicEvents(FROM, TO);
+
+        assertThat(source.coveredCurrencies()).containsExactly("USD");
+        assertThat(events.get(0).currencies()).containsExactly("USD");
+        assertThat(events.get(1).currencies()).isEmpty();
+    }
 }

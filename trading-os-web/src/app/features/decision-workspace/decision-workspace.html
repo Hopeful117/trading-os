@@ -866,6 +866,8 @@
                               </span>
                             </div>
 
+                            <app-strategy-notice [strategy]="activeOpportunity.strategy" />
+
                             @if (activeOpportunity.thesis; as thesis) {
                               <section
                                 class="market-section thesis-gate thesis-terminal"
@@ -910,6 +912,8 @@
                                     >
                                   </article>
                                 </div>
+
+                                <app-thesis-readiness [thesis]="thesis" />
 
                                 @if (activeOpportunity.ranking; as ranking) {
                                   <section

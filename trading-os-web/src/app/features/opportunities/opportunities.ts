@@ -22,6 +22,7 @@ import { MarketService } from '../../core/services/market.service';
 import { OpportunityService } from '../../core/services/opportunity.service';
 import { TradePreparationFailure } from '../../core/utils/trade-flow-error';
 import { PassiveAwarenessFeed } from './awareness-feed/passive-awareness-feed';
+import { StrategyNotice } from '../../shared/strategy-notice/strategy-notice';
 import { ScanPanel } from './scan-panel/scan-panel';
 
 export type OpportunitiesTab = 'active' | 'awareness';
@@ -33,7 +34,7 @@ export type OpportunitiesView =
 
 @Component({
   selector: 'app-opportunities',
-  imports: [AsyncPipe, DatePipe, DecimalPipe, ScanPanel, PassiveAwarenessFeed],
+  imports: [AsyncPipe, DatePipe, DecimalPipe, ScanPanel, PassiveAwarenessFeed, StrategyNotice],
   templateUrl: './opportunities.html',
   styleUrl: './opportunities.scss',
 })

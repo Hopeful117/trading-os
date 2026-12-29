@@ -46,6 +46,12 @@ describe('Opportunities', () => {
       validUntil: '2026-08-24T10:30:00Z',
       createdAt: '2026-08-24T09:55:00Z',
       strategyMatchId: 'match-1',
+      strategy: {
+        strategyId: 'strategy-1',
+        version: 1,
+        name: 'Test',
+        validationStatus: 'UNVALIDATED',
+      },
       marketId: 'market-1',
       thesis: {
         id: 'thesis-1',
@@ -219,6 +225,14 @@ describe('Opportunities', () => {
       expect(decisionCell.textContent).not.toContain('Not evaluated');
       expect(rowText.indexOf('NO TRADE')).toBeLessThan(rowText.indexOf('LONG'));
       expect(rowText.indexOf('LONG')).toBeLessThan(rowText.indexOf('0.72'));
+    });
+
+    it('shows the validation state of each strategy without opening the opportunity', () => {
+      const labels = [
+        ...fixture.nativeElement.querySelectorAll('[data-testid="strategy-label"]'),
+      ].map((label) => label.textContent.trim());
+
+      expect(labels).toEqual(['Stratégie non validée', 'Validation de la stratégie inconnue']);
     });
 
     it('renders the setup reference price with an honest fallback for legacy rows', () => {

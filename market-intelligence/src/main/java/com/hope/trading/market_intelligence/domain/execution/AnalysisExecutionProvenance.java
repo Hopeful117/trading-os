@@ -149,4 +149,10 @@ public record AnalysisExecutionProvenance(
         historicalEvidenceSelection = historicalEvidenceSelection == null
                 ? null : historicalEvidenceSelection.trim();
     }
+
+    public AnalysisExecutionProvenance withEvaluationCutoff(Instant cutoff) {
+        return new AnalysisExecutionProvenance(marketId, mode, objective, strategyVersion, accountId,
+                scanId, scanMarketId, cutoff, evidencePolicy, tradeabilityEvidenceProfile, executionOrigin,
+                reconstructionRequestFingerprint, historicalEvidenceSelection, interpretationMetadata);
+    }
 }

@@ -8,7 +8,7 @@ import java.util.Map;
 @ConfigurationProperties(prefix = "news.provider")
 public class NewsProviderProperties {
     private boolean enabled;
-    private Duration maxAge = Duration.ofMinutes(15);
+    private Duration maxAge = Duration.ofMinutes(35);
     private Map<String, String> attributions = Map.of();
 
     public boolean enabled() {

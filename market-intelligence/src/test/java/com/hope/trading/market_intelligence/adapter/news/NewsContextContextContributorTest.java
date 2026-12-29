@@ -1,5 +1,7 @@
 package com.hope.trading.market_intelligence.adapter.news;
 
+import com.hope.trading.market_intelligence.adapter.marketdata.MarketDataClient;
+import com.hope.trading.market_intelligence.adapter.marketdata.MarketResponse;
 import com.hope.trading.market_intelligence.domain.AnalysisExecutionMode;
 import com.hope.trading.market_intelligence.domain.ContextSection;
 import com.hope.trading.market_intelligence.domain.ContextSectionStatus;
@@ -12,7 +14,10 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class NewsContextContextContributorTest {
@@ -20,11 +25,11 @@ class NewsContextContextContributorTest {
     void exposesProviderUnavailableWithoutFabricatingFacts() {
         NewsClient client = mock(NewsClient.class);
         UUID marketId = UUID.randomUUID();
-        when(client.findContext(marketId)).thenReturn(new NewsClient.NewsContextResponse(
+        when(client.findContext(eq(marketId), any())).thenReturn(new NewsClient.NewsContextResponse(
                 "UNAVAILABLE", null, null, null, null,
                 "No production news provider is configured"));
 
-        NewsContextContextContributor contributor = new NewsContextContextContributor(client);
+        NewsContextContextContributor contributor = new NewsContextContextContributor(client, markets());
 
         assertThat(contributor.contribute(new IntelligenceAnalysisRequest(
                 UUID.randomUUID(), marketId, AnalysisExecutionMode.ACTIVE, "context"))
@@ -36,7 +41,7 @@ class NewsContextContextContributorTest {
         NewsClient client = mock(NewsClient.class);
         UUID marketId = UUID.randomUUID();
         Instant now = Instant.parse("2026-10-05T10:00:00Z");
-        when(client.findContext(marketId)).thenReturn(new NewsClient.NewsContextResponse(
+        when(client.findContext(eq(marketId), any())).thenReturn(new NewsClient.NewsContextResponse(
                 "AVAILABLE",
                 List.of(new NewsClient.NewsEventResponse(UUID.randomUUID(), "xoomar", "BLS", "event-1",
                         "CPI", "ECONOMIC", now, null, List.of("EUR"), "HIGH", "SCHEDULED",
@@ -46,7 +51,7 @@ class NewsContextContextContributorTest {
                         List.of("EUR"), List.of(), "MEDIUM", now, now, "v1")),
                 now, now, null));
 
-        ContextSection section = new NewsContextContextContributor(client).contribute(
+        ContextSection section = new NewsContextContextContributor(client, markets()).contribute(
                 new IntelligenceAnalysisRequest(UUID.randomUUID(), marketId, AnalysisExecutionMode.ACTIVE, "context"));
 
         assertThat(section.status()).isEqualTo(ContextSectionStatus.AVAILABLE);
@@ -67,10 +72,10 @@ class NewsContextContextContributorTest {
         NewsClient client = mock(NewsClient.class);
         UUID marketId = UUID.randomUUID();
         Instant now = Instant.parse("2026-10-05T10:00:00Z");
-        when(client.findContext(marketId)).thenReturn(new NewsClient.NewsContextResponse(
+        when(client.findContext(eq(marketId), any())).thenReturn(new NewsClient.NewsContextResponse(
                 "STALE", null, null, now, now, "delayed"));
 
-        ContextSection section = new NewsContextContextContributor(client).contribute(
+        ContextSection section = new NewsContextContextContributor(client, markets()).contribute(
                 new IntelligenceAnalysisRequest(UUID.randomUUID(), marketId, AnalysisExecutionMode.ACTIVE, "context"));
 
         assertThat(section.status()).isEqualTo(ContextSectionStatus.STALE);
@@ -82,9 +87,9 @@ class NewsContextContextContributorTest {
     void convertsProviderFailuresToUnavailableContext() {
         NewsClient client = mock(NewsClient.class);
         UUID marketId = UUID.randomUUID();
-        when(client.findContext(marketId)).thenThrow(new IllegalStateException("news unavailable"));
+        when(client.findContext(eq(marketId), any())).thenThrow(new IllegalStateException("news unavailable"));
 
-        ContextSection section = new NewsContextContextContributor(client).contribute(
+        ContextSection section = new NewsContextContextContributor(client, markets()).contribute(
                 new IntelligenceAnalysisRequest(UUID.randomUUID(), marketId, AnalysisExecutionMode.ACTIVE, "context"));
 
         assertThat(section.status()).isEqualTo(ContextSectionStatus.UNAVAILABLE);
@@ -94,9 +99,9 @@ class NewsContextContextContributorTest {
     void treatsNullProviderResponseAsUnavailableContext() {
         NewsClient client = mock(NewsClient.class);
         UUID marketId = UUID.randomUUID();
-        when(client.findContext(marketId)).thenReturn(null);
+        when(client.findContext(eq(marketId), any())).thenReturn(null);
 
-        ContextSection section = new NewsContextContextContributor(client).contribute(
+        ContextSection section = new NewsContextContextContributor(client, markets()).contribute(
                 new IntelligenceAnalysisRequest(UUID.randomUUID(), marketId, AnalysisExecutionMode.ACTIVE, "context"));
 
         assertThat(section.status()).isEqualTo(ContextSectionStatus.UNAVAILABLE);
@@ -107,10 +112,10 @@ class NewsContextContextContributorTest {
     void treatsProviderResponseWithoutStatusAsUnavailableContext() {
         NewsClient client = mock(NewsClient.class);
         UUID marketId = UUID.randomUUID();
-        when(client.findContext(marketId)).thenReturn(
+        when(client.findContext(eq(marketId), any())).thenReturn(
                 new NewsClient.NewsContextResponse(null, null, null, null, null, null));
 
-        ContextSection section = new NewsContextContextContributor(client).contribute(
+        ContextSection section = new NewsContextContextContributor(client, markets()).contribute(
                 new IntelligenceAnalysisRequest(UUID.randomUUID(), marketId, AnalysisExecutionMode.ACTIVE, "context"));
 
         assertThat(section.status()).isEqualTo(ContextSectionStatus.UNAVAILABLE);
@@ -120,18 +125,18 @@ class NewsContextContextContributorTest {
     void preservesUnsupportedAndIncompleteStatuses() {
         NewsClient client = mock(NewsClient.class);
         UUID marketId = UUID.randomUUID();
-        when(client.findContext(marketId)).thenReturn(new NewsClient.NewsContextResponse(
+        when(client.findContext(eq(marketId), any())).thenReturn(new NewsClient.NewsContextResponse(
                 "UNSUPPORTED", null, null, null, null, "Provider is not supported"));
 
-        ContextSection section = new NewsContextContextContributor(client).contribute(
+        ContextSection section = new NewsContextContextContributor(client, markets()).contribute(
                 new IntelligenceAnalysisRequest(UUID.randomUUID(), marketId, AnalysisExecutionMode.ACTIVE, "context"));
 
         assertThat(section.status()).isEqualTo(ContextSectionStatus.UNSUPPORTED);
 
-        when(client.findContext(marketId)).thenReturn(new NewsClient.NewsContextResponse(
+        when(client.findContext(eq(marketId), any())).thenReturn(new NewsClient.NewsContextResponse(
                 "INCOMPLETE", null, null, null, null, "Provider returned incomplete facts"));
 
-        ContextSection incomplete = new NewsContextContextContributor(client).contribute(
+        ContextSection incomplete = new NewsContextContextContributor(client, markets()).contribute(
                 new IntelligenceAnalysisRequest(UUID.randomUUID(), marketId, AnalysisExecutionMode.ACTIVE, "context"));
 
         assertThat(incomplete.status()).isEqualTo(ContextSectionStatus.INCOMPLETE);
@@ -141,10 +146,10 @@ class NewsContextContextContributorTest {
     void mapsUnknownProviderStatusToUnavailableContext() {
         NewsClient client = mock(NewsClient.class);
         UUID marketId = UUID.randomUUID();
-        when(client.findContext(marketId)).thenReturn(
+        when(client.findContext(eq(marketId), any())).thenReturn(
                 new NewsClient.NewsContextResponse("UNKNOWN", null, null, null, null, null));
 
-        ContextSection section = new NewsContextContextContributor(client).contribute(
+        ContextSection section = new NewsContextContextContributor(client, markets()).contribute(
                 new IntelligenceAnalysisRequest(UUID.randomUUID(), marketId, AnalysisExecutionMode.ACTIVE, "context"));
 
         assertThat(section.status()).isEqualTo(ContextSectionStatus.UNAVAILABLE);
@@ -157,7 +162,7 @@ class NewsContextContextContributorTest {
         UUID marketId = UUID.randomUUID();
         Instant cutoff = Instant.parse("2026-10-05T10:00:00Z");
         Instant future = cutoff.plusSeconds(60);
-        when(client.findContext(marketId)).thenReturn(new NewsClient.NewsContextResponse(
+        when(client.findContext(eq(marketId), any())).thenReturn(new NewsClient.NewsContextResponse(
                 "AVAILABLE",
                 List.of(new NewsClient.NewsEventResponse(UUID.randomUUID(), "calendar", "source", "future",
                         "Future event", "ECONOMIC", future, null, List.of("EUR"), "HIGH", "SCHEDULED",
@@ -167,7 +172,7 @@ class NewsContextContextContributorTest {
                         null, future, future, "v1")),
                 cutoff, future, null));
 
-        ContextSection section = new NewsContextContextContributor(client).contribute(
+        ContextSection section = new NewsContextContextContributor(client, markets()).contribute(
                 new IntelligenceAnalysisRequest(UUID.randomUUID(), marketId, AnalysisExecutionMode.ACTIVE,
                         "context", null, null, null, cutoff));
 
@@ -182,10 +187,10 @@ class NewsContextContextContributorTest {
         UUID marketId = UUID.randomUUID();
         Instant cutoff = Instant.parse("2026-10-05T10:00:00Z");
         Instant future = cutoff.plusSeconds(60);
-        when(client.findContext(marketId)).thenReturn(new NewsClient.NewsContextResponse(
+        when(client.findContext(eq(marketId), any())).thenReturn(new NewsClient.NewsContextResponse(
                 "AVAILABLE", List.of(), List.of(), future, future, null));
 
-        ContextSection section = new NewsContextContextContributor(client).contribute(
+        ContextSection section = new NewsContextContextContributor(client, markets()).contribute(
                 new IntelligenceAnalysisRequest(UUID.randomUUID(), marketId, AnalysisExecutionMode.ACTIVE,
                         "context", null, null, null, cutoff));
 
@@ -200,7 +205,7 @@ class NewsContextContextContributorTest {
         UUID marketId = UUID.randomUUID();
         Instant cutoff = Instant.parse("2026-10-05T10:00:00Z");
         Instant future = cutoff.plusSeconds(60);
-        when(client.findContext(marketId)).thenReturn(new NewsClient.NewsContextResponse(
+        when(client.findContext(eq(marketId), any())).thenReturn(new NewsClient.NewsContextResponse(
                 "AVAILABLE",
                 List.of(
                         new NewsClient.NewsEventResponse(UUID.randomUUID(), "calendar", "source", "past",
@@ -211,7 +216,7 @@ class NewsContextContextContributorTest {
                                 null, null, null, null, future, future, "v1")),
                 List.of(), cutoff, future, null));
 
-        ContextSection section = new NewsContextContextContributor(client).contribute(
+        ContextSection section = new NewsContextContextContributor(client, markets()).contribute(
                 new IntelligenceAnalysisRequest(UUID.randomUUID(), marketId, AnalysisExecutionMode.ACTIVE,
                         "context", null, null, null, cutoff));
 
@@ -226,7 +231,7 @@ class NewsContextContextContributorTest {
         UUID marketId = UUID.randomUUID();
         Instant cutoff = Instant.parse("2026-10-05T10:00:00Z");
         Instant future = cutoff.plusSeconds(60);
-        when(client.findContext(marketId)).thenReturn(new NewsClient.NewsContextResponse(
+        when(client.findContext(eq(marketId), any())).thenReturn(new NewsClient.NewsContextResponse(
                 "AVAILABLE",
                 List.of(new NewsClient.NewsEventResponse(UUID.randomUUID(), "calendar", "source", "future",
                         "Future event", "ECONOMIC", null, future, List.of(), "LOW", "SCHEDULED",
@@ -236,7 +241,7 @@ class NewsContextContextContributorTest {
                         null, future, future, "v1")),
                 cutoff, cutoff, null));
 
-        ContextSection section = new NewsContextContextContributor(client).contribute(
+        ContextSection section = new NewsContextContextContributor(client, markets()).contribute(
                 new IntelligenceAnalysisRequest(UUID.randomUUID(), marketId, AnalysisExecutionMode.ACTIVE,
                         "context", null, null, null, cutoff));
 
@@ -250,14 +255,14 @@ class NewsContextContextContributorTest {
         NewsClient client = mock(NewsClient.class);
         UUID marketId = UUID.randomUUID();
         Instant future = Instant.parse("2026-10-05T10:01:00Z");
-        when(client.findContext(marketId)).thenReturn(new NewsClient.NewsContextResponse(
+        when(client.findContext(eq(marketId), any())).thenReturn(new NewsClient.NewsContextResponse(
                 "AVAILABLE",
                 List.of(new NewsClient.NewsEventResponse(UUID.randomUUID(), "calendar", "source", "event",
                         "Event", "ECONOMIC", future, null, List.of(), "LOW", "SCHEDULED",
                         null, null, null, null, future, future, "v1")),
                 List.of(), future, future, null));
 
-        ContextSection section = new NewsContextContextContributor(client).contribute(
+        ContextSection section = new NewsContextContextContributor(client, markets()).contribute(
                 new IntelligenceAnalysisRequest(UUID.randomUUID(), marketId, AnalysisExecutionMode.ACTIVE,
                         "context"));
 
@@ -271,14 +276,14 @@ class NewsContextContextContributorTest {
         UUID marketId = UUID.randomUUID();
         Instant cutoff = Instant.parse("2026-10-05T10:00:00Z");
         Instant future = cutoff.plusSeconds(60);
-        when(client.findContext(marketId)).thenReturn(new NewsClient.NewsContextResponse(
+        when(client.findContext(eq(marketId), any())).thenReturn(new NewsClient.NewsContextResponse(
                 "STALE",
                 List.of(new NewsClient.NewsEventResponse(UUID.randomUUID(), "calendar", "source", "future",
                         "Future event", "ECONOMIC", future, null, List.of(), "LOW", "SCHEDULED",
                         null, null, null, null, future, future, "v1")),
                 List.of(), cutoff, cutoff, "delayed"));
 
-        ContextSection section = new NewsContextContextContributor(client).contribute(
+        ContextSection section = new NewsContextContextContributor(client, markets()).contribute(
                 new IntelligenceAnalysisRequest(UUID.randomUUID(), marketId, AnalysisExecutionMode.ACTIVE,
                         "context", null, null, null, cutoff));
 
@@ -293,14 +298,38 @@ class NewsContextContextContributorTest {
         UUID marketId = UUID.randomUUID();
         Instant cutoff = Instant.parse("2026-10-05T10:00:00Z");
         Instant future = cutoff.plusSeconds(60);
-        when(client.findContext(marketId)).thenReturn(new NewsClient.NewsContextResponse(
+        when(client.findContext(eq(marketId), any())).thenReturn(new NewsClient.NewsContextResponse(
                 "AVAILABLE", List.of(), List.of(), cutoff, future, null));
 
-        ContextSection section = new NewsContextContextContributor(client).contribute(
+        ContextSection section = new NewsContextContextContributor(client, markets()).contribute(
                 new IntelligenceAnalysisRequest(UUID.randomUUID(), marketId, AnalysisExecutionMode.ACTIVE,
                         "context", null, null, null, cutoff));
 
         assertThat(section.status()).isEqualTo(ContextSectionStatus.INCOMPLETE);
         assertThat(section.payload()).isNull();
+    }
+
+    @Test
+    void asksForTheTwoCurrenciesOfTheMarketAndKeepsTheUncoveredOnes() {
+        NewsClient client = mock(NewsClient.class);
+        UUID marketId = UUID.randomUUID();
+        when(client.findContext(eq(marketId), any())).thenReturn(new NewsClient.NewsContextResponse(
+                "AVAILABLE", List.of(), List.of(), null, Instant.parse("2026-08-01T12:00:00Z"), null,
+                List.of("EUR")));
+
+        ContextSection section = new NewsContextContextContributor(client, markets()).contribute(
+                new IntelligenceAnalysisRequest(
+                        UUID.randomUUID(), marketId, AnalysisExecutionMode.ACTIVE, "context"));
+
+        verify(client).findContext(marketId, List.of("EUR", "USD"));
+        assertThat(section.status()).isEqualTo(ContextSectionStatus.AVAILABLE);
+        assertThat(((NewsContext) section.payload()).uncoveredCurrencies()).containsExactly("EUR");
+    }
+
+    private static MarketDataClient markets() {
+        MarketDataClient markets = mock(MarketDataClient.class);
+        when(markets.findMarket(any())).thenAnswer(call -> new MarketResponse(
+                call.getArgument(0), "CTRADER", "EURUSD", "eur", "USD", "CFD", null));
+        return markets;
     }
 }

@@ -1,6 +1,6 @@
 # Story 0270: Let a cTrader Opportunity Become a Plan
 
-**Status:** Proposed, waiting for the approval of the human engineer
+**Status:** Approved by the human engineer on 2026-12-29. Developed, waiting for the review
 **Primary modules:** `market-intelligence`, `news-service`, `trading-os-web`
 **Baseline:** `main` at `ab143d89`
 
@@ -59,14 +59,14 @@ today, the result is `NO_TRADE`. With a readable calendar and no nearby event, i
 
 ## Acceptance Criteria
 
-- [ ] A scan of a cTrader Forex market from the site runs the tradeability analysis.
-- [ ] The profile has no effect on a market that is not a Forex CFD, and does not replace `LEVEL_II_REQUIRED`.
-- [ ] An event in EUR or USD is found for EUR/USD, and a JPY event is not.
-- [ ] An important event within the existing window still blocks.
-- [ ] A calendar that is unavailable, incomplete or too old still prevents `CANDIDATE`.
-- [ ] A quote collected during the live scan is accepted. A quote that is too old is still refused.
-- [ ] A test goes from the scan to the plan with favourable evidence, and each missing required evidence blocks it.
-- [ ] A blocked opportunity shows its reason on the site.
+- [x] A scan of a cTrader Forex market from the site runs the tradeability analysis.
+- [x] The profile has no effect on a market that is not a Forex CFD, and does not replace `LEVEL_II_REQUIRED`.
+- [x] An event in EUR or USD is found for EUR/USD, and a JPY event is not.
+- [x] An important event within the existing window still blocks.
+- [x] A calendar that is unavailable, incomplete or too old still prevents `CANDIDATE`.
+- [x] A quote collected during the live scan is accepted. A quote that is too old is still refused.
+- [x] A test goes from the scan to the plan with favourable evidence, and each missing required evidence blocks it.
+- [x] A blocked opportunity shows its reason on the site.
 - [ ] After installation, a scan on the real account no longer reports missing tradeability or calendar evidence while
       the calendar is up to date.
 
@@ -100,3 +100,25 @@ today, the result is `NO_TRADE`. With a readable calendar and no nearby event, i
 - Tests of the modified modules, production build of the site and `git diff --check`.
 - After installation, one scan of EUR/USD with an open market. A plan also needs a favourable market, so it may take
   several scans on several days.
+
+## Findings During Development
+
+- **A sixth cause blocked cTrader.** Market Data returns the candle that is still forming. The analysis of the range
+  then failed. A live scan now keeps only closed candles, and their age is counted from their close.
+- **An important event just published was not seen** when the provider gave no publication time. The scheduled time now
+  opens the existing 15-minute window.
+- **The calendar covers American announcements only.** XOOMAR publishes releases from US agencies. It documents no
+  currency, so the adapter gives USD only to an event from an agency it knows. Any other event without a currency makes
+  the calendar incomplete.
+- **Decision of the human engineer on 2026-12-29:** a plan stays possible on EUR/USD, and the site says that the
+  announcements of the other currency must be checked by the trader. The missing coverage is saved with the thesis.
+- **A pair with no covered currency, such as EUR/JPY, stays blocked.** The decision above does not cover this case, and
+  nothing is known about the announcements of either currency.
+- Not verified: the passive scans were not changed. The installed calendar was not read from here.
+
+## Validation Results
+
+- Market Intelligence: 1,173 tests passed. `CTraderScanToPlanTest` goes from the scan to the plan.
+- News Service: all tests passed.
+- Site: 739 of 740 tests passed, then the test that expected the old request was corrected and its file passed.
+  Production build done. The new block was checked on a wide screen and on a phone, with test data.

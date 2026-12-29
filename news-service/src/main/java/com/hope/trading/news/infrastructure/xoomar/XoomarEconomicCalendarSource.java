@@ -23,13 +23,19 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 
 @Component
 @ConditionalOnProperty(prefix = "news.xoomar", name = "enabled", havingValue = "true")
 public class XoomarEconomicCalendarSource implements EconomicCalendarSourcePort {
     private static final String SOURCE_NAME = "xoomar";
     private static final String NORMALIZATION_VERSION = "xoomar-v1";
+
+    /** XOOMAR documents its coverage as US releases from these agencies only. */
+    private static final Set<String> US_AGENCIES = Set.of("bls", "bea", "census", "fed", "dol", "treasury");
+    private static final String US_CURRENCY = "USD";
 
     private final RestClient client;
 
@@ -99,8 +105,7 @@ public class XoomarEconomicCalendarSource implements EconomicCalendarSourcePort 
                 firstText(event.sector(), event.type()),
                 scheduledAt,
                 null,
-                event.currency() == null || event.currency().isBlank()
-                        ? List.of() : List.of(event.currency()),
+                currencies(event),
                 List.of(),
                 mapImpact(event.importance()),
                 value(event.actual()) == null ? EconomicEventStatus.SCHEDULED : EconomicEventStatus.RELEASED,
@@ -111,6 +116,20 @@ public class XoomarEconomicCalendarSource implements EconomicCalendarSourcePort 
                 sourceUpdatedAt,
                 fetchedAt,
                 NORMALIZATION_VERSION);
+    }
+
+    @Override
+    public Set<String> coveredCurrencies() {
+        return Set.of(US_CURRENCY);
+    }
+
+    /** A release without a currency gets one only when its agency is a known US agency. */
+    private static List<String> currencies(XoomarCalendarEvent event) {
+        if (hasText(event.currency())) {
+            return List.of(event.currency());
+        }
+        return event.source() != null && US_AGENCIES.contains(event.source().trim().toLowerCase(Locale.ROOT))
+                ? List.of(US_CURRENCY) : List.of();
     }
 
     private static ImpactLevel mapImpact(String value) {

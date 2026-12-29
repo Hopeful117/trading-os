@@ -1,5 +1,7 @@
 package com.hope.trading.market_intelligence.adapter.news;
 
+import com.hope.trading.market_intelligence.adapter.marketdata.MarketDataClient;
+import com.hope.trading.market_intelligence.adapter.marketdata.MarketResponse;
 import com.hope.trading.market_intelligence.application.context.ContextContributor;
 import com.hope.trading.market_intelligence.domain.*;
 import org.springframework.stereotype.Component;
@@ -7,15 +9,20 @@ import org.springframework.stereotype.Component;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.UUID;
+import java.util.stream.Stream;
 
 @Component
 public class NewsContextContextContributor implements ContextContributor {
     private static final String NEWS_UNAVAILABLE = "News context is unavailable";
     private final NewsClient newsClient;
+    private final MarketDataClient marketDataClient;
 
-    public NewsContextContextContributor(NewsClient newsClient) {
+    public NewsContextContextContributor(NewsClient newsClient, MarketDataClient marketDataClient) {
         this.newsClient = newsClient;
+        this.marketDataClient = marketDataClient;
     }
 
     @Override
@@ -27,7 +34,8 @@ public class NewsContextContextContributor implements ContextContributor {
     public ContextSection contribute(IntelligenceAnalysisRequest request) {
         ContextRequirement requirement = ContextRequirement.optionalPublic(sectionType());
         try {
-            NewsClient.NewsContextResponse response = newsClient.findContext(request.marketId());
+            NewsClient.NewsContextResponse response = newsClient.findContext(
+                    request.marketId(), currencies(request.marketId()));
             if (response == null || response.status() == null) {
                 return ContextSection.unavailable(requirement, NEWS_UNAVAILABLE);
             }
@@ -53,6 +61,16 @@ public class NewsContextContextContributor implements ContextContributor {
         } catch (RuntimeException unavailable) {
             return ContextSection.unavailable(requirement, NEWS_UNAVAILABLE);
         }
+    }
+
+    private List<String> currencies(UUID marketId) {
+        MarketResponse market = marketDataClient.findMarket(marketId);
+        return Stream.of(market.baseAsset(), market.quoteAsset())
+                .filter(Objects::nonNull)
+                .map(value -> value.trim().toUpperCase(Locale.ROOT))
+                .filter(value -> !value.isEmpty())
+                .distinct()
+                .toList();
     }
 
     private ContextSectionStatus statusOf(String status) {
@@ -197,7 +215,7 @@ public class NewsContextContextContributor implements ContextContributor {
     ) {
         return new ContextSection(sectionType(), status, ContextSensitivity.PUBLIC,
                 new NewsContext(request.marketId(), events, items, response.sourceOccurredAt(),
-                        response.fetchedAt()),
+                        response.fetchedAt(), response.uncoveredCurrencies()),
                 provenance(response, events, items, request.evaluationCutoff(), request.evidencePolicy()),
                 contextMessage(status, factsExcluded, missingTemporalFacts));
     }
