@@ -309,6 +309,9 @@ it is written down and corrected later.
       Claude and the cTrader chart give the same facts.
 - [ ] "Comparer les marchés" on the site (Story 0285). Approved on 2026-12-29. The
       situations, the currencies and the links are the same as in Claude.
+- [ ] `compare_plan_sizes`: one to five stops before a plan, with the quantity, the
+      risk, the gain at each target and the limit of the account (Story 0287).
+      Approved on 2026-12-29.
 
 A tool added later under the rule of §15 gets its own line here.
 
