@@ -10,7 +10,8 @@ Les résultats vont dans le [rapport des essais](v1-closing-run.md), sans numér
       Un outil fusionné plus tard est installé et essayé à son tour, sans refaire les autres parties.
 - [ ] `mcp-adapter` est à jour, Claude a été redémarré et il voit les outils de la partie E.
 - [ ] Le compte simulé est synchronisé et n'a aucune position ouverte.
-- [ ] L'exécution des ordres est désactivée. Elle sera autorisée seulement pour la partie C.
+- [ ] L'état de l'exécution des ordres est connu. Le trader l'a activée en continu le 29 décembre 2026, dans son réglage
+      local. Elle vaut pour tous les comptes cTrader connectés : bien choisir le compte de chaque plan.
 
 | Partie | Marché ouvert | Ordre envoyé | Accord du trader |
 |---|---|---|---|
@@ -70,8 +71,8 @@ Un plan manuel suffit : EUR/USD, 1 000 unités, avec un stop loss et un objectif
    - [ ] En dernier, si les règles du compte le permettent, retirer le stop dans cTrader, puis relire la position. Claude
          et le site disent qu'il n'y a pas de stop. Fermer la position juste après.
    - [ ] La position est fermée à la fin, depuis Trading OS ou cTrader.
-3. **Retour à la normale.** Le relais est retiré et l'exécution est de nouveau désactivée.
-4. **Demande répétée.** À faire peu après un ordre exécuté. L'exécution peut rester désactivée.
+3. **Retour à la normale.** Le relais est retiré et les réglages habituels sont de retour.
+4. **Demande répétée.** À faire peu après un ordre exécuté. L'exécution peut être active ou non.
    Sur une page de Trading OS où le trader est connecté, lancer
    [`repeat-last-order-request.js`](../../scripts/repeat-last-order-request.js) dans le navigateur.
    - [ ] Le résultat contient `reussi: true` : trois refus et aucune nouvelle exécution.

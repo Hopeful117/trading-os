@@ -28,12 +28,14 @@ Choisir `refus` ou `reponse-perdue` :
 ```bash
 export CTRADER_DRILL_MODE=refus
 export CTRADER_DRILL_EXECUTION=true
-drill="docker compose -f docker-compose.yml -f scripts/ctrader-drill-relay/docker-compose.drill.yml"
+local=""; [ -f docker-compose.override.yml ] && local="-f docker-compose.override.yml"
+drill="docker compose -f docker-compose.yml $local -f scripts/ctrader-drill-relay/docker-compose.drill.yml"
 $drill up -d --no-deps --no-build --force-recreate ctrader-relay broker-service
 docker logs -f ctrader-relay
 ```
 
-La deuxième ligne autorise l'exécution des ordres jusqu'au retour à la normale. Attendre le message
+La deuxième ligne autorise l'exécution des ordres jusqu'au retour à la normale. La troisième garde les réglages locaux de
+`docker-compose.override.yml` : sans elle, Docker les ignore. L'image `python:3.13-slim` est téléchargée la première fois. Attendre le message
 « Relais prêt » et environ une minute, le temps que Broker Service redémarre.
 
 ## 2. Faire l'essai
@@ -62,7 +64,7 @@ affiche « NON transmis », aucun ordre n'est parti.
 
 ## 3. Revenir à la normale
 
-À faire après **chaque** essai. Cette commande retire le relais et désactive de nouveau l'exécution des ordres :
+À faire après **chaque** essai. Cette commande retire le relais et reprend les réglages habituels :
 
 ```bash
 docker compose up -d --no-deps --no-build --force-recreate broker-service
@@ -70,7 +72,8 @@ docker rm -f ctrader-relay
 unset CTRADER_DRILL_MODE CTRADER_DRILL_EXECUTION
 ```
 
-Vérifier le résultat. La première ligne doit commencer par `wss://`, la seconde doit être `false` :
+Vérifier le résultat. La première ligne doit commencer par `wss://`. La seconde est `false`, sauf si le trader a activé l'exécution en continu
+dans `docker-compose.override.yml` :
 
 ```bash
 docker exec broker-service printenv CTRADER_WEBSOCKET_ENDPOINT CTRADER_SAFETY_EXECUTION_ENABLED
