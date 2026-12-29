@@ -382,10 +382,12 @@ public final class BrokerModels {
     }
     public record PositionSnapshot(String instrument, BigDecimal signedQuantity, BigDecimal entryPrice,
                                    Instant observedAt, String brokerPositionReference,
-                                   BigDecimal margin, BigDecimal stopLoss) {
+                                   BigDecimal margin, BigDecimal stopLoss,
+                                   /* Absent when the provider or an older snapshot does not give them. */
+                                   BigDecimal takeProfit, Instant openedAt) {
         public PositionSnapshot(String instrument, BigDecimal signedQuantity, BigDecimal entryPrice,
                                 Instant observedAt, String brokerPositionReference) {
-            this(instrument, signedQuantity, entryPrice, observedAt, brokerPositionReference, null, null);
+            this(instrument, signedQuantity, entryPrice, observedAt, brokerPositionReference, null, null, null, null);
         }
     }
 

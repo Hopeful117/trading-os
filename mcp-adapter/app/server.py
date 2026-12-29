@@ -19,8 +19,8 @@ mcp = MCPServer("trading-os-research")
 MARKET_READING_TIMEOUT = 30.0
 # Trading OS answers after 25 seconds at most, with the markets it could read.
 MARKET_COMPARISON_TIMEOUT = 40.0
-# The positions are read first, then the links, which can take as long as a comparison.
-IDEA_OVERLAP_TIMEOUT = 60.0
+# The positions are read first, then the markets, which can take as long as a comparison.
+OPEN_POSITIONS_TIMEOUT = 60.0
 
 
 def _safe_get(path: str, params: dict[str, object] | None = None, **options: float) -> str:
@@ -348,7 +348,27 @@ def check_idea_overlap(
     refusal, a risk evaluation, or an advice to open or close a position."""
     return _safe_get(f"/api/v1/agent/broker-accounts/{broker_account_id}/idea-overlap",
                      {"marketId": str(market_id), "direction": direction},
-                     timeout_seconds=IDEA_OVERLAP_TIMEOUT)
+                     timeout_seconds=OPEN_POSITIONS_TIMEOUT)
+
+
+@mcp.tool()
+def follow_positions(
+    broker_account_id: Annotated[UUID, Field(description="Authorized broker-account UUID.")],
+) -> str:
+    """Compare the open positions of one account with their markets. Use it when the trader asks where the positions
+    are. It needs the permission to read the positions of the account. It creates, changes and closes nothing.
+
+    For each position: the price at which it would close now, the move since the entry (positive is a gain), the
+    distance to the stop loss and to the target, the ratio of what remains, the levels on the way and the trend. Tell the
+    trader first a stop loss that is MISSING, then one that is PASSED: with PASSED, for the stop or the target, the
+    position may already be closed, so say it is to be checked in the broker. UNKNOWN means that the broker data does not
+    say, never that there is none. With a reason, the market could not be read; for TIME_LIMIT, call again. Give the time
+    positionsObservedAt and the age of a price in the trader's time zone: a LAST_CLOSED_CANDLE is not a live price.
+    announcements lists the next 24 hours without those of low importance. With a problem or uncoveredCurrencies, never
+    say that nothing is due. Commission, overnight fees and slippage are not included. These are facts: never turn them
+    into an advice to close, to hold or to move a stop loss. The trader decides."""
+    return _safe_get(f"/api/v1/agent/broker-accounts/{broker_account_id}/position-follow-up",
+                     timeout_seconds=OPEN_POSITIONS_TIMEOUT)
 
 
 @mcp.tool()

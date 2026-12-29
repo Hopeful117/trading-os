@@ -142,6 +142,23 @@ class CTraderAuthoritativeSnapshotCapabilityTest {
     }
 
     @Test
+    void aPositionStoredBeforeTheTargetStaysReadable() throws Exception {
+        var json = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules();
+        String current = json.writeValueAsString(new com.hope.trading.broker_service.broker.domain.model.BrokerModels
+                .PositionSnapshot("EUR/USD", BigDecimal.ONE, BigDecimal.ONE, now, "1", null, BigDecimal.ONE,
+                BigDecimal.TEN, now));
+        assertThat(current).contains("takeProfit", "openedAt");
+
+        var older = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(current);
+        older.remove(List.of("takeProfit", "openedAt"));
+        var read = json.treeToValue(older,
+                com.hope.trading.broker_service.broker.domain.model.BrokerModels.PositionSnapshot.class);
+        assertThat(read.stopLoss()).isEqualByComparingTo("1");
+        assertThat(read.takeProfit()).isNull();
+        assertThat(read.openedAt()).isNull();
+    }
+
+    @Test
     void unknownAccountModelsMapToNeutralUnknownWithoutGuessing() {
         UUID accountId = UUID.randomUUID();
         UUID credential = UUID.randomUUID();
