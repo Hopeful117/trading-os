@@ -74,6 +74,29 @@ class MiAgentAccessPolicyFilterTest {
     }
 
     @Test
+    void allowsOnlyTheReadOfOneMarketAmongTheAnalyses() throws Exception {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(agent(), "token"));
+        assertThat(statusOf("GET", "/api/v1/intelligence/market-readings/" + scopeId)).isEqualTo(200);
+        for (String methodAndPath : new String[]{
+                "POST /api/v1/intelligence/market-readings/" + scopeId,
+                "GET /api/v1/intelligence/market-readings",
+                "GET /api/v1/intelligence/market-readings/" + scopeId + "/anything",
+                "GET /api/v1/intelligence/trend-context/" + scopeId,
+                "GET /api/v1/intelligence/decision-context/" + scopeId,
+                "POST /api/v1/intelligence/analyses"}) {
+            String[] parts = methodAndPath.split(" ", 2);
+            assertThat(statusOf(parts[0], parts[1])).as(methodAndPath).isEqualTo(403);
+        }
+    }
+
+    private int statusOf(String method, String path) throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        filter.doFilter(new MockHttpServletRequest(method, path), response, new MockFilterChain());
+        return response.getStatus();
+    }
+
+    @Test
     void rejectsHistoricalAgentRoutesWithMalformedPath() throws Exception {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(agent(), "token"));

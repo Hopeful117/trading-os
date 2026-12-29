@@ -13,6 +13,7 @@ Direct application tools:
 - `list_markets`
 - `get_active_scan`
 - `start_market_scan`
+- `read_market`
 - `get_market_thesis`
 - `get_opportunities`
 - `list_authorized_accounts`
@@ -50,6 +51,12 @@ creates or authorizes an execution. It needs the
 `trade-plan-decision:submit-confirmed` permission on the plan's broker account,
 which the trader grants in the Agents page. `TRADING_OS_WEB_URL` sets the address
 used in links; its default is `http://localhost:17085`.
+
+`read_market` returns one reading of a market, calculated when it is asked (Story 0274):
+the trend, the nearest price levels and the ATR on each timeframe, with their distance
+from the reference price. It needs no scan, account or grant, and it stores nothing.
+It gives facts calculated from past prices, not a trading signal. A timeframe that is
+old or missing is marked as such.
 
 `start_market_scan` starts an account-scoped Market Intelligence scan through the
 public Gateway using an explicit bounded list of canonical market IDs. It

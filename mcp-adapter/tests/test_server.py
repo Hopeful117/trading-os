@@ -18,7 +18,7 @@ class FakeClient:
         self.response = '{"source":"gateway"}'
         self.error: GatewayClientError | None = None
 
-    def get(self, path: str, params: dict | None = None) -> str:
+    def get(self, path: str, params: dict | None = None, timeout_seconds: float | None = None) -> str:
         self.calls.append((path, params))
         if self.error is not None:
             raise self.error
@@ -50,6 +50,7 @@ async def test_server_exposes_bounded_tools(fake_client):
         "prepare_trade_plan",
         "get_active_scan",
         "start_market_scan",
+        "read_market",
         "get_market_thesis",
         "get_opportunities",
         "get_opportunity",
@@ -308,6 +309,33 @@ async def test_market_scan_requires_selected_markets(fake_client):
 
 
 @pytest.mark.asyncio
+async def test_read_market_only_reads_the_reading_of_that_market(fake_client):
+    fake_client.response = '{"symbol":"EUR/USD","timeframes":[]}'
+    async with Client(server.mcp, raise_exceptions=True) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        result = await client.call_tool("read_market", {"market_id": "00000000-0000-0000-0000-000000000001"})
+
+    assert set(tools["read_market"].input_schema["properties"]) == {"market_id"}
+    assert "not a signal" in " ".join(tools["read_market"].description.split())
+    assert result.content[0].text == fake_client.response
+    assert fake_client.calls == [
+        ("/api/v1/intelligence/market-readings/00000000-0000-0000-0000-000000000001", None)]
+    assert fake_client.post_calls == []
+
+
+@pytest.mark.asyncio
+async def test_read_market_gives_the_reason_when_the_candles_cannot_be_read(fake_client):
+    fake_client.error = GatewayClientError("Les prix passés ne peuvent pas être lus.",
+                                           code="MARKET_READING_UNAVAILABLE", status=503, retryable=True)
+    async with Client(server.mcp, raise_exceptions=True) as client:
+        result = await client.call_tool("read_market", {"market_id": "00000000-0000-0000-0000-000000000001"})
+
+    answer = json.loads(result.content[0].text)
+    assert "MARKET_READING_UNAVAILABLE" in json.dumps(answer)
+    assert "timeframes" not in answer
+
+
+@pytest.mark.asyncio
 async def test_tool_schema_rejects_invalid_direction(fake_client):
     async with Client(server.mcp, raise_exceptions=True) as client:
         result = await client.call_tool(
@@ -490,6 +518,7 @@ async def test_server_starts_over_stdio():
         "prepare_trade_plan",
         "get_active_scan",
         "start_market_scan",
+            "read_market",
             "get_market_thesis",
             "get_opportunities",
             "get_opportunity",

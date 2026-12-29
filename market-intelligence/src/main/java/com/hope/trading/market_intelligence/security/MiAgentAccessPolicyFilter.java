@@ -36,6 +36,7 @@ public class MiAgentAccessPolicyFilter extends OncePerRequestFilter {
                     || request.getRequestURI().startsWith("/api/v1/opportunities/")
                  || request.getRequestURI().equals("/api/v1/passive-awareness")
                  || request.getRequestURI().equals("/api/v1/intelligence/market-theses/latest")
+                 || path.matches("/api/v1/intelligence/market-readings/" + uuid)
                 || request.getRequestURI().matches(
                 "/api/v1/intelligence/market-theses/[0-9a-fA-F-]+/versions/[0-9]+"))) {
             return true;
