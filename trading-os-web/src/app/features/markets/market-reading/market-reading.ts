@@ -10,19 +10,15 @@ import {
   ageText,
   atrText,
   dateTimeText,
+  directionText,
   distanceText,
   intervalText,
   numberText,
   priceSourceText,
+  sideText,
   statusText,
 } from '../../../core/utils/reading-text';
 import { ComingAnnouncementsList } from '../../../shared/market-facts/coming-announcements';
-
-const DIRECTIONS: Record<string, string> = {
-  UP: 'Tendance à la hausse',
-  DOWN: 'Tendance à la baisse',
-  NEUTRAL: 'Sans tendance nette',
-};
 
 const PHASES: Record<string, string> = {
   DIRECTIONAL: 'le mouvement suit la tendance',
@@ -76,15 +72,13 @@ export class MarketReadingPanel {
   readonly ageText = ageText;
   readonly atrText = atrText;
   readonly dateTimeText = dateTimeText;
+  readonly directionText = directionText;
   readonly distanceText = distanceText;
   readonly intervalText = intervalText;
   readonly numberText = numberText;
   readonly priceSourceText = priceSourceText;
+  readonly sideText = sideText;
   readonly statusText = statusText;
-
-  directionText(direction: string | null): string {
-    return DIRECTIONS[direction ?? ''] ?? 'Tendance inconnue';
-  }
 
   phaseText(phase: string | null): string {
     return PHASES[phase ?? ''] ?? 'phase inconnue';
@@ -93,11 +87,6 @@ export class MarketReadingPanel {
   /** The highest first, like on a chart. */
   fromTheTop(levels: ReadingLevel[]): ReadingLevel[] {
     return [...levels].sort((first, second) => second.price - first.price);
-  }
-
-  sideText(distance: number): string {
-    if (distance === 0) return 'au niveau du prix';
-    return `${distanceText(distance)} ${distance > 0 ? 'au-dessus' : 'en dessous'}`;
   }
 
   highsAndLows(day: ReadingPeriod | null, week: ReadingPeriod | null): HighOrLow[] {
