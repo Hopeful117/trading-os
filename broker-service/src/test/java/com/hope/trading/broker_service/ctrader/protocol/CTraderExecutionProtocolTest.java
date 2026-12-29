@@ -48,7 +48,7 @@ class CTraderExecutionProtocolTest {
     private static final String CLIENT_ORDER_ID =
             UUID.nameUUIDFromBytes(KEY.getBytes(StandardCharsets.UTF_8)).toString();
     private static final int NEW_ORDER = 2106;
-    private static final int CLOSE_POSITION = 2110;
+    private static final int CLOSE_POSITION = 2111;
     private static final int EXECUTION_EVENT = 2126;
     private static final int ORDER_ERROR = 2132;
     private static final int RECONCILE = 2124;
