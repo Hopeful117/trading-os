@@ -25,6 +25,7 @@ class TradeIdeaServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-29T14:05:00Z");
 
     private final MarketReadingService readings = mock(MarketReadingService.class);
+    private DayAndWeek dayAndWeek = DayAndWeek.without(TimeframeStatus.MISSING);
     private final TradeIdeaService ideas = new TradeIdeaService(readings);
 
     @BeforeEach
@@ -154,6 +155,53 @@ class TradeIdeaServiceTest {
         assertThat(missing.levelsBeforeTargets()).isEmpty();
     }
 
+    @Test
+    void findsTheDayAndTheWeekOnTheWayAndTheRangeATargetAsksFor() {
+        dayAndWeek = new DayAndWeek(TimeframeStatus.AVAILABLE, period("1.1040", "1.0970"),
+                period("1.1010", "1.0980"), period("1.1100", "1.0900"), null, new BigDecimal("0.0060"), 14,
+                new BigDecimal("50"));
+        market(quote("1.0998", "1.1000"));
+
+        TradeIdeaCheck.DayAndWeekCheck buy = check(TradeDirection.LONG, EntryType.MARKET, null,
+                "1.0960", "1.1030", "1.1040", "1.1120").dayAndWeek();
+        assertThat(buy.usualRangeUsedPercent()).isEqualByComparingTo("50");
+        assertThat(buy.beforeStop()).extracting(TradeIdeaCheck.Reference::type)
+                .containsExactly(DayAndWeek.ReferenceType.PREVIOUS_DAY_LOW);
+        assertThat(buy.beforeStop().getFirst().distance()).isEqualByComparingTo("0.0030");
+        assertThat(buy.beforeTargets()).extracting(value -> value.reference().type()).containsExactly(
+                DayAndWeek.ReferenceType.PREVIOUS_DAY_HIGH, DayAndWeek.ReferenceType.PREVIOUS_WEEK_HIGH);
+        assertThat(buy.beforeTargets()).extracting(TradeIdeaCheck.TargetReference::onTheWayToTargets)
+                .containsExactly(List.of(2, 3), List.of(3));
+        // From the low of the day, 1.0980, to each target.
+        assertThat(buy.dayRangeIfReached()).extracting(value -> value.percentOfUsualRange().toPlainString())
+                .containsExactly("83.33", "100.00", "233.33");
+
+        TradeIdeaCheck.DayAndWeekCheck sale = check(TradeDirection.SHORT, EntryType.LIMIT, "1.1020",
+                "1.1050", "1.0890").dayAndWeek();
+        assertThat(sale.beforeStop()).extracting(TradeIdeaCheck.Reference::type)
+                .containsExactly(DayAndWeek.ReferenceType.PREVIOUS_DAY_HIGH);
+        assertThat(sale.beforeTargets()).extracting(value -> value.reference().type()).containsExactly(
+                DayAndWeek.ReferenceType.PREVIOUS_DAY_LOW, DayAndWeek.ReferenceType.PREVIOUS_WEEK_LOW);
+        // The price must first go up to the limit order, 1.1020.
+        assertThat(sale.dayRangeIfReached().getFirst().percentOfUsualRange()).isEqualByComparingTo("216.67");
+    }
+
+    @Test
+    void namesTheMissingDayAndWeek() {
+        TradeIdeaCheck.DayAndWeekCheck missing = check(TradeDirection.LONG, EntryType.MARKET, null,
+                "1.0960", "1.1060").dayAndWeek();
+
+        assertThat(missing.status()).isEqualTo(TimeframeStatus.MISSING);
+        assertThat(missing.beforeStop()).isEmpty();
+        assertThat(missing.beforeTargets()).isEmpty();
+        assertThat(missing.dayRangeIfReached()).isEmpty();
+    }
+
+    private static DayAndWeek.Period period(String high, String low) {
+        return new DayAndWeek.Period(NOW, new BigDecimal(low), new BigDecimal(high), new BigDecimal(low), null,
+                null, null);
+    }
+
     private void refused(String code, TradeDirection direction, String entry, String stop, String... targets) {
         assertThatThrownBy(() -> check(direction, entry == null ? EntryType.MARKET : EntryType.LIMIT,
                 entry, stop, targets)).isInstanceOfSatisfying(MarketReadingException.class, refusal -> {
@@ -189,7 +237,7 @@ class TradeIdeaServiceTest {
                         "1.0950", "1.0980", "1.1030", "1.1060", "1.1090", "1.1150"),
                 timeframe("FIFTEEN_MINUTES", TimeframeStatus.INSUFFICIENT_HISTORY, TrendDirection.NEUTRAL, null,
                         "1.0970"),
-                timeframe("FOUR_HOURS", TimeframeStatus.MISSING, null, null))));
+                timeframe("FOUR_HOURS", TimeframeStatus.MISSING, null, null)), dayAndWeek));
     }
 
     private static MarketReading.Timeframe timeframe(String interval, TimeframeStatus status, TrendDirection trend,

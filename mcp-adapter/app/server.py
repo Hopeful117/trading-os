@@ -110,10 +110,10 @@ def compare_markets(
     """Compare several markets and say which ones are in a known situation, and why. Use it when the trader looks for
     an idea, then read_market on the market they pick. It creates and stores nothing.
 
-    The situations are a pullback in a trend, an aligned trend, a near level and a break of structure. They sort what
-    to look at. Nobody measured whether they come before a gain: never present them as a signal, a ranking or a
-    probability. The order of the markets has no meaning. Tell the trader the warnings, and that nothing stands out
-    when it is the case. For the markets not read because of TIME_LIMIT, call again with the same list."""
+    The situations are a pullback in a trend, an aligned trend, a near level, a break of structure and a near high or
+    low of the previous day or week. They sort what to look at. Nobody measured whether they come before a gain:
+    never present them as a signal, a ranking or a probability. The order of the markets has no meaning. Tell the
+    trader the warnings, and that nothing stands out when it is the case. For the markets not read because of TIME_LIMIT, call again with the same list."""
     return _safe_get("/api/v1/intelligence/market-comparison",
                      {"marketIds": [str(market_id) for market_id in market_ids]},
                      timeout_seconds=MARKET_COMPARISON_TIMEOUT)
@@ -124,8 +124,9 @@ def read_market(
     market_id: Annotated[UUID, Field(description="Trading OS market UUID, from list_markets.")],
 ) -> str:
     """Read trend, price levels and usual move size of one market on several timeframes. Use it before proposing a
-    stop loss or targets. These are facts calculated from past prices: not a signal, a probability or a sign that a
-    trade is good. Check each timeframe's status and the source and age of the reference price, and tell the trader
+    stop loss or targets. It also gives the previous and current day and week, and the part of a usual daily range
+    already used; the day is the one of the provider's chart, not the risk day of an account. These are
+    facts calculated from past prices: not a signal, a probability or a sign that a trade is good. Check each timeframe's status and the source and age of the reference price, and tell the trader
     what is old or missing. A level's distance is positive above the reference price."""
     return _safe_get(f"/api/v1/intelligence/market-readings/{market_id}", timeout_seconds=MARKET_READING_TIMEOUT)
 
@@ -142,7 +143,9 @@ def check_trade_idea(
     """Compare a stop loss and targets with the market before prepare_trade_plan. It creates and stores nothing.
 
     It returns the distances in price and in ATR, the price levels before the stop and before each target, the
-    reward against the risk, the spread and the trend. Present them as facts calculated from past prices: they give
+    reward against the risk, the spread, the trend, the highs and lows of the previous day and week on the way, and
+    the range the day would have if each target were reached, in percent of a usual day. A target can also be reached
+    on a later day. Present them as facts calculated from past prices: they give
     no verdict and no probability, so never say that a trade is good because of them. Tell the trader the source and
     the age of the current price, what is old or missing, and that commissions and overnight fees are not included.
     No level in the way means none in the few candles of that timeframe; older levels are not known. The Trade Plan

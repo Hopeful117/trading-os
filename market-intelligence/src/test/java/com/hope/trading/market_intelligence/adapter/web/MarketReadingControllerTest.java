@@ -46,7 +46,7 @@ class MarketReadingControllerTest {
     @Test
     void answersAnAgentAndTheTrader() throws Exception {
         when(readings.read(marketId)).thenReturn(new MarketReading(marketId, "CTRADER", "EUR/USD", Instant.EPOCH,
-                null, TrendTimeframeAlignment.CONFLICTING, List.of(), List.of()));
+                null, TrendTimeframeAlignment.CONFLICTING, List.of(), List.of(), null));
         for (Object principal : List.of(
                 new MiAgentPrincipal(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1, "token"),
                 new MiUserPrincipal(UUID.randomUUID(), "trader", "trader@example.com"))) {
@@ -80,7 +80,7 @@ class MarketReadingControllerTest {
     void comparesTheRequestedMarkets() throws Exception {
         UUID other = UUID.randomUUID();
         when(comparisons.compare(List.of(marketId, other))).thenReturn(new MarketComparison(Instant.EPOCH,
-                new MarketComparison.Rules(new BigDecimal("0.5"), false), List.of(), List.of(),
+                new MarketComparison.Rules(new BigDecimal("0.5"), new BigDecimal("100"), false), List.of(), List.of(),
                 List.of(new MarketComparison.NotRead(other, MarketComparison.NotReadReason.TIME_LIMIT))));
         var request = get("/api/v1/intelligence/market-comparison")
                 .param("marketIds", marketId.toString(), other.toString());

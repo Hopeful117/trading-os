@@ -30,7 +30,8 @@ public record TradeIdeaCheck(
         Stop stopLoss,
         List<Target> targets,
         List<Cost> costsNotIncluded,
-        List<Timeframe> timeframes
+        List<Timeframe> timeframes,
+        DayAndWeekCheck dayAndWeek
 ) {
     /** A buyer pays the ask and a seller receives the bid. The last finished candle replaces an unknown price. */
     public enum PriceSource { ASK, BID, LAST_TRADE, LAST_CLOSED_CANDLE }
@@ -67,6 +68,20 @@ public record TradeIdeaCheck(
             Level nearestLevelBeyondStop,
             List<TargetLevel> levelsBeforeTargets
     ) { }
+
+    /**
+     * The highs and lows of the previous day and week on the way, with their distance from the entry. The range of
+     * the day if a target is reached is in percent of a usual day. Without a current day, it is absent.
+     */
+    public record DayAndWeekCheck(TimeframeStatus status, Instant dayStart, BigDecimal usualDailyRange,
+                                  BigDecimal usualRangeUsedPercent, List<Reference> beforeStop,
+                                  List<TargetReference> beforeTargets, List<TargetDayRange> dayRangeIfReached) { }
+
+    public record Reference(DayAndWeek.ReferenceType type, BigDecimal price, BigDecimal distance) { }
+
+    public record TargetReference(Reference reference, List<Integer> onTheWayToTargets) { }
+
+    public record TargetDayRange(int target, BigDecimal percentOfUsualRange) { }
 
     public record TargetDistance(int target, BigDecimal distanceInAtr) { }
 

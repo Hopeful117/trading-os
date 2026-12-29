@@ -58,6 +58,9 @@ used in links; its default is `http://localhost:17085`.
 and why (Story 0276): a pullback in a trend, an aligned trend, a near level or a break of
 structure. The situations sort what to look at; they were not measured on past results.
 It needs no scan, account or grant, and it stores nothing.
+The highs and lows of the previous day and week count as levels too (Story 0277). They come
+from the daily candles of the provider, and `read_market` and `check_trade_idea` use them
+as well, with the usual daily range.
 
 `read_market` returns one reading of a market, calculated when it is asked (Story 0274):
 the trend, the nearest price levels and the ATR on each timeframe, with their distance

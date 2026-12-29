@@ -26,6 +26,10 @@ public class MarketComparisonService {
     static final int MAX_MARKETS = 10;
     /** A choice to sort what to look at. It was not measured on past results. */
     static final BigDecimal NEAR_LEVEL_IN_ATR = new BigDecimal("0.5");
+    /** Also a choice: the day has already covered the range of a usual day. */
+    static final BigDecimal USUAL_RANGE_USED = BigDecimal.valueOf(100);
+    private static final String DAY = "ONE_DAY";
+    private static final String WEEK = "ONE_WEEK";
     private static final Duration TIME_LIMIT = Duration.ofSeconds(25);
     private static final Duration PRICES_LIMIT = Duration.ofSeconds(6);
     private static final Duration PRICE_TIMEOUT = Duration.ofSeconds(2);
@@ -70,7 +74,7 @@ public class MarketComparisonService {
                 (market.situations().isEmpty() ? withoutSituation : withSituation).add(market);
             }
         }
-        return new MarketComparison(clock.instant(), new Rules(NEAR_LEVEL_IN_ATR, false),
+        return new MarketComparison(clock.instant(), new Rules(NEAR_LEVEL_IN_ATR, USUAL_RANGE_USED, false),
                 withSituation, withoutSituation, notRead);
     }
 
@@ -144,7 +148,7 @@ public class MarketComparisonService {
                         .map(timeframe -> new Trend(timeframe.interval(), timeframe.direction(), timeframe.phase()))
                         .toList(),
                 situations(timeframe(reading, TrendContextRole.BIAS), timeframe(reading, TrendContextRole.SETUP),
-                        price.price()),
+                        price.price(), reading.dayAndWeek()),
                 warnings(reading));
     }
 
@@ -154,7 +158,8 @@ public class MarketComparisonService {
                 .filter(timeframe -> timeframe.interval().equals(definition.interval())).findFirst().orElse(null);
     }
 
-    private static List<Situation> situations(Timeframe bias, Timeframe setup, BigDecimal price) {
+    private static List<Situation> situations(Timeframe bias, Timeframe setup, BigDecimal price,
+                                              DayAndWeek dayAndWeek) {
         List<Situation> situations = new ArrayList<>();
         BigDecimal atr = setup == null || setup.atr() == null || setup.atr().value().signum() == 0
                 ? null : setup.atr().value();
@@ -169,7 +174,28 @@ public class MarketComparisonService {
             nearLevel(timeframe, atr).ifPresent(situations::add);
             structureBreak(timeframe, price, atr).ifPresent(situations::add);
         }
+        nearDayOrWeekLevel(dayAndWeek, price, atr).ifPresent(situations::add);
         return situations;
+    }
+
+    /** The nearest high or low of the previous day or week, when the price is close enough. */
+    private static Optional<Situation> nearDayOrWeekLevel(DayAndWeek dayAndWeek, BigDecimal price, BigDecimal atr) {
+        if (atr == null) return Optional.empty();
+        return dayAndWeek.references().stream()
+                .min(Comparator.comparing((DayAndWeek.Reference value) -> value.price().subtract(price).abs())
+                        .thenComparing(DayAndWeek.Reference::type))
+                .filter(value -> value.price().subtract(price).abs()
+                        .compareTo(atr.multiply(NEAR_LEVEL_IN_ATR)) <= 0)
+                .map(value -> {
+                    BigDecimal distance = value.price().subtract(price);
+                    boolean day = value.type() == DayAndWeek.ReferenceType.PREVIOUS_DAY_HIGH
+                            || value.type() == DayAndWeek.ReferenceType.PREVIOUS_DAY_LOW;
+                    boolean high = value.type() == DayAndWeek.ReferenceType.PREVIOUS_DAY_HIGH
+                            || value.type() == DayAndWeek.ReferenceType.PREVIOUS_WEEK_HIGH;
+                    return new Situation(SituationType.NEAR_DAY_OR_WEEK_LEVEL, List.of(day ? DAY : WEEK), null,
+                            new Level(value.price(), high ? SwingType.HIGH : SwingType.LOW, value.periodStart(),
+                                    distance, inAtr(distance, atr)));
+                });
     }
 
     /** The nearest level of the timeframe, when the price is close enough. */
@@ -199,11 +225,7 @@ public class MarketComparisonService {
     private static List<Warning> warnings(MarketReading reading) {
         List<Warning> warnings = new ArrayList<>();
         for (Timeframe timeframe : reading.timeframes()) {
-            if (timeframe.status() == TimeframeStatus.STALE) {
-                warnings.add(new Warning(WarningType.OLD_DATA, timeframe.interval()));
-            } else if (timeframe.status() != TimeframeStatus.AVAILABLE) {
-                warnings.add(new Warning(WarningType.MISSING_DATA, timeframe.interval()));
-            }
+            data(timeframe.status(), timeframe.interval()).ifPresent(warnings::add);
             if (timeframe.phase() == TrendPhase.EXTENDED) {
                 warnings.add(new Warning(WarningType.EXTENDED_MOVE, timeframe.interval()));
             }
@@ -211,11 +233,24 @@ public class MarketComparisonService {
                 warnings.add(new Warning(WarningType.ABNORMAL_ATR, timeframe.interval()));
             }
         }
+        data(reading.dayAndWeek().status(), DAY).ifPresent(warnings::add);
+        BigDecimal used = reading.dayAndWeek().usualRangeUsedPercent();
+        if (used != null && used.compareTo(USUAL_RANGE_USED) >= 0) {
+            warnings.add(new Warning(WarningType.USUAL_DAILY_RANGE_USED, DAY));
+        }
         if (!reading.contradictions().isEmpty() || reading.alignment() == TrendTimeframeAlignment.CONFLICTING
                 || reading.alignment() == TrendTimeframeAlignment.TRIGGER_CONTRADICTION) {
             warnings.add(new Warning(WarningType.TIMEFRAMES_DISAGREE, null));
         }
         return warnings;
+    }
+
+    private static Optional<Warning> data(TimeframeStatus status, String interval) {
+        return switch (status) {
+            case AVAILABLE -> Optional.empty();
+            case STALE -> Optional.of(new Warning(WarningType.OLD_DATA, interval));
+            default -> Optional.of(new Warning(WarningType.MISSING_DATA, interval));
+        };
     }
 
     private static BigDecimal inAtr(BigDecimal distance, BigDecimal atr) {
