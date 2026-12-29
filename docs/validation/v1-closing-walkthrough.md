@@ -71,7 +71,7 @@ Un plan manuel suffit : EUR/USD, 1 000 unités, avec un stop loss et un objectif
    - [ ] En dernier, si les règles du compte le permettent, retirer le stop dans cTrader, puis relire la position. Claude
          et le site disent qu'il n'y a pas de stop. Fermer la position juste après.
    - [ ] La position est fermée à la fin, dans cTrader. La fermeture depuis Trading OS a échoué le 29 décembre 2026 et
-         attend une correction.
+         a son propre essai au point 5.
 3. **Retour à la normale.** Le relais est retiré et les réglages habituels sont de retour.
 4. **Demande répétée.** À faire peu après un ordre exécuté. L'exécution peut être active ou non.
    Sur une page de Trading OS où le trader est connecté, lancer
@@ -79,7 +79,7 @@ Un plan manuel suffit : EUR/USD, 1 000 unités, avec un stop loss et un objectif
    - [ ] Le résultat contient `reussi: true` : trois refus et aucune nouvelle exécution.
    - [ ] Aucun nouvel ordre dans cTrader.
 
-5. **Fermeture depuis Trading OS.** Seulement après la correction du numéro de message, avec une petite position.
+5. **Fermeture depuis Trading OS.** Avec la correction de la PR 371 et une petite position.
    - [ ] Trading OS confirme la fermeture.
    - [ ] La position n'existe plus dans cTrader.
 

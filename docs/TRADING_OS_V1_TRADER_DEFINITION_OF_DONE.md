@@ -239,9 +239,8 @@ Proof on a cTrader demo or FTMO account:
       demo account on 2026-12-29
       ([report](validation/v1-closing-run.md#exercices-ctrader)).
 - [ ] Closing a cTrader position from Trading OS (Story 0269). It failed on
-      2026-12-29: the position stayed open, because the message number is wrong.
-      To do again after the correction. Until then, positions are closed in
-      cTrader.
+      2026-12-29: the position stayed open, because the message number was wrong.
+      PR 371 corrects it. To do again.
 - [x] Reconciliation reachable automatically or via an explicit operational
       procedure documented as acceptable for V1. The manual
       [procedure](V1_KNOWN_LIMITS_AND_OPERATIONS.md#an-order-without-a-clear-result)
