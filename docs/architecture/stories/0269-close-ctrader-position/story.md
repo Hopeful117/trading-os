@@ -117,3 +117,14 @@ Found by reading the code. No close has been sent to cTrader from Trading OS.
 - **Automated tests.** Broker Service uses the local fake cTrader server. Trading Core uses PostgreSQL for the saved
   request, the interruption, two closes at the same time and the migration.
 - **Not done.** No close was sent to cTrader. The real trial remains.
+
+## First Real Trial (2026-12-29): Failed
+
+The position stayed open and the page showed an uncertain result. The trader closed it in cTrader.
+
+The close request used message number 2110, which is `PROTO_OA_AMEND_POSITION_SLTP_REQ`. The official number of
+`PROTO_OA_CLOSE_POSITION_REQ` is 2111. The request had no stop loss and no take profit, so it probably removed the
+protection of the position. This was not checked in cTrader.
+
+The number is corrected, and a test now compares every message number with the official file. The trial must be done
+again.
