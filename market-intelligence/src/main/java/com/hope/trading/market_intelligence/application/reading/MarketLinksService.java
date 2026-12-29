@@ -134,12 +134,16 @@ public class MarketLinksService {
         }
     }
 
-    /** The same market can come from two providers. */
+    /** The same market can come from two providers, or from one provider as two products. */
     private static Map<UUID, String> names(Collection<MarketResponse> markets) {
-        Map<String, Long> count = markets.stream()
-                .collect(Collectors.groupingBy(MarketResponse::symbol, Collectors.counting()));
-        return markets.stream().collect(Collectors.toMap(MarketResponse::marketId, market ->
-                count.get(market.symbol()) == 1 ? market.symbol() : market.symbol() + " (" + market.provider() + ")"));
+        return markets.stream().collect(Collectors.toMap(MarketResponse::marketId, market -> {
+            List<MarketResponse> same = markets.stream()
+                    .filter(other -> other.symbol().equals(market.symbol())).toList();
+            if (same.size() == 1) return market.symbol();
+            boolean twoProducts = market.productType() != null
+                    && same.stream().filter(other -> other.provider().equals(market.provider())).count() > 1;
+            return market.symbol() + " (" + market.provider() + (twoProducts ? ", " + market.productType() : "") + ")";
+        }));
     }
 
     private Outcome outcome(MarketResponse market, String name, MarketPriceSnapshotResponse snapshot) {

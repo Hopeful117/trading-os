@@ -241,6 +241,43 @@ describe('MarketComparisonPage', () => {
     expect(texts('not-read')[0]).toContain('AAA/C3 (cTrader) : le temps de lecture était dépassé');
   });
 
+  it('separates two markets with the same symbol and the same provider', async () => {
+    await open([
+      { ...market('c1', 'EUR/USD'), productType: 'CFD' },
+      { ...market('c2', 'EUR/USD'), productType: 'SPOT' },
+    ]);
+    expect(texts('chosen')).toEqual(['EUR/USD cTrader, CFD ×', 'EUR/USD cTrader, Spot ×']);
+    await compare({
+      ...comparison,
+      withSituation: [compared('c1', { symbol: 'EUR/USD' })],
+      withoutSituation: [compared('c2', { symbol: 'EUR/USD' })],
+      notRead: [],
+    });
+
+    expect(texts('with-situation')[0]).toContain('EUR/USD (cTrader, CFD)');
+    expect(texts('without-situation')[0]).toContain('EUR/USD (cTrader, Spot)');
+  });
+
+  it('says when the price is back on the other side of a break', async () => {
+    const broken = (direction: string, distance: number): MarketSituation => {
+      const value = situation('STRUCTURE_BREAK', ['FOUR_HOURS'], direction, 'HIGH');
+      return { ...value, level: { ...value.level!, distance } };
+    };
+    await open();
+    for (const [direction, distance, back] of [
+      ['UP', 0.005, true],
+      ['UP', -0.005, false],
+      ['DOWN', -0.005, true],
+      ['DOWN', 0.005, false],
+    ] as const) {
+      await compare({
+        ...comparison,
+        withSituation: [compared('c1', { situations: [broken(direction, distance)] })],
+      });
+      expect(texts('with-situation')[0].includes('repassé de l’autre côté')).toBe(back);
+    }
+  });
+
   it('has a sentence for each situation and each warning', async () => {
     await open();
     await compare({

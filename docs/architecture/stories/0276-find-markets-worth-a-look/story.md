@@ -115,6 +115,10 @@ Found by reading the code at the baseline. Nothing was run.
 - **To check in the trial.** The rule of 0.5 ATR may find a near level on many markets. If so, the distance must be reduced.
 - **Not run yet.** No real cTrader price was read. The first acceptance criterion waits for the trial after installation.
 
+- **Correction after the first real trial (2026-12-29).** The engine looks for a return in the two candles after a break
+  only, so a break taken back later was still shown. The reading now looks at every later finished candle, as the rule
+  of the table says. The engine and the trend do not change.
+
 ## Next Increments
 
 This list replaces the one of Story 0274. Each increment gets its own Story and approval.
