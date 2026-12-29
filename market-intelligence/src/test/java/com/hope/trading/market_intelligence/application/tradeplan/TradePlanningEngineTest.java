@@ -123,7 +123,7 @@ class TradePlanningEngineTest {
         when(readings.readAllLevels(market)).thenReturn(new MarketReading(market, "CTRADER", "EUR/USD",
                 TradePlanTestFixtures.NOW, new MarketReading.ReferencePrice(entry,
                 MarketReading.PriceSource.LAST_CLOSED_CANDLE, null, null, TradePlanTestFixtures.NOW, 0),
-                null, List.of(), List.of()));
+                null, List.of(), List.of(), DayAndWeek.without(MarketReading.TimeframeStatus.MISSING)));
 
         BigDecimal checked = new TradeIdeaService(readings).check(new TradeIdea(market, TradeDirection.LONG,
                 EntryType.LIMIT, entry, stop, List.of(target))).targets().getFirst().riskReward();

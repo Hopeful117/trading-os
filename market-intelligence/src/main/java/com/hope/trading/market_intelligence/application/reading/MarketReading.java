@@ -16,7 +16,8 @@ public record MarketReading(
         ReferencePrice referencePrice,
         TrendTimeframeAlignment alignment,
         List<Contradiction> contradictions,
-        List<Timeframe> timeframes
+        List<Timeframe> timeframes,
+        DayAndWeek dayAndWeek
 ) {
     public enum PriceSource { LAST_TRADE, MIDDLE_OF_BID_AND_ASK, LAST_CLOSED_CANDLE }
 

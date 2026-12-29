@@ -22,11 +22,12 @@ public record MarketComparison(
         List<NotRead> notRead
 ) {
     /** Nobody measured whether these situations come before a gain. */
-    public record Rules(BigDecimal nearLevelInAtr, boolean measuredOnPastResults) { }
+    public record Rules(BigDecimal nearLevelInAtr, BigDecimal usualDailyRangeUsedPercent,
+                        boolean measuredOnPastResults) { }
 
-    public enum SituationType { PULLBACK_IN_TREND, ALIGNED_TREND, NEAR_LEVEL, STRUCTURE_BREAK }
+    public enum SituationType { PULLBACK_IN_TREND, ALIGNED_TREND, NEAR_LEVEL, STRUCTURE_BREAK, NEAR_DAY_OR_WEEK_LEVEL }
 
-    public enum WarningType { EXTENDED_MOVE, ABNORMAL_ATR, TIMEFRAMES_DISAGREE, OLD_DATA, MISSING_DATA }
+    public enum WarningType { EXTENDED_MOVE, ABNORMAL_ATR, USUAL_DAILY_RANGE_USED, TIMEFRAMES_DISAGREE, OLD_DATA, MISSING_DATA }
 
     public enum NotReadReason { TIME_LIMIT, UNKNOWN_MARKET, CANDLES_UNAVAILABLE }
 
@@ -41,7 +42,7 @@ public record MarketComparison(
     public record Situation(SituationType type, List<String> intervals, TrendDirection direction, Level level) { }
 
     /**
-     * For a break, the time is the one of the break. The distance is from the price, positive when the level is
+     * For a break, the time is the one of the break. For a day or a week, it is its start. The distance is from the price, positive when the level is
      * above, and measured with the ATR of the setup timeframe.
      */
     public record Level(BigDecimal price, SwingType type, Instant at, BigDecimal distance, BigDecimal distanceInAtr) { }

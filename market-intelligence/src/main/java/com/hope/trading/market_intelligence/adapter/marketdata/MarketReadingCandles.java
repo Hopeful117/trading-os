@@ -23,6 +23,10 @@ public class MarketReadingCandles {
     /** A candle can reach the provider a little after its close. */
     private static final Duration PUBLICATION_DELAY = Duration.ofMinutes(1);
 
+    private static final String DAILY = "ONE_DAY";
+    /** Enough for a usual day (14 finished days) and for a whole previous week. */
+    private static final int DAILY_CANDLES = 20;
+
     private final LiveOhlcEvidenceSource source;
     private final TrendContextProfile profile;
     private final Clock clock;
@@ -34,8 +38,12 @@ public class MarketReadingCandles {
         this.clock = clock;
     }
 
-    /** The candles by timeframe, and the timeframes that could not be read. */
-    public record Candles(Map<TrendContextRole, List<OhlcResponse>> byRole, Set<TrendContextRole> failed) {
+    /**
+     * The candles by timeframe, and the timeframes that could not be read. The daily candles are absent when they
+     * could not be read, and empty when the provider has none.
+     */
+    public record Candles(Map<TrendContextRole, List<OhlcResponse>> byRole, Set<TrendContextRole> failed,
+                          Optional<List<OhlcResponse>> daily) {
         public Candles {
             byRole = Map.copyOf(byRole);
             failed = Set.copyOf(failed);
@@ -62,10 +70,20 @@ public class MarketReadingCandles {
                 failed.add(role);
             }
         });
-        Candles candles = new Candles(byRole, failed);
+        Candles candles = new Candles(byRole, failed, daily(marketId, now));
         // A failure can be over at the next call, so it is not kept.
-        if (failed.isEmpty()) kept.put(marketId, new Kept(candles, keptUntil(candles, now)));
+        if (failed.isEmpty() && candles.daily().isPresent()) kept.put(marketId, new Kept(candles, keptUntil(candles, now)));
         return candles;
+    }
+
+    private Optional<List<OhlcResponse>> daily(UUID marketId, Instant now) {
+        try {
+            return Optional.of(List.copyOf(source.acquire(marketId, DAILY, DAILY_CANDLES, now).observations()));
+        } catch (RuntimeException exception) {
+            log.warn("Market reading candles unavailable market={} interval={} errorType={} message={}",
+                    marketId, DAILY, exception.getClass().getSimpleName(), exception.getMessage());
+            return Optional.empty();
+        }
     }
 
     private List<OhlcResponse> acquire(UUID marketId, TrendContextRoleDefinition definition, Instant now) {

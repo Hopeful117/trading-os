@@ -32,6 +32,7 @@ class MarketComparisonServiceTest {
     private final UUID first = UUID.randomUUID();
     private final UUID second = UUID.randomUUID();
     private final UUID third = UUID.randomUUID();
+    private DayAndWeek dayAndWeek = day(null, null, null);
     private final MarketReadingService readings = mock(MarketReadingService.class);
     private final MarketComparisonService comparisons = service(Duration.ofSeconds(20));
 
@@ -145,6 +146,38 @@ class MarketComparisonServiceTest {
         assertThat(compared(frame(BIAS), frame(SETUP)).warnings()).isEmpty();
     }
 
+    @ParameterizedTest
+    @CsvSource({"1.1010,1.0900,HIGH,1.1010,0.50", "1.1200,1.0991,LOW,1.0991,-0.45"})
+    void findsANearHighOrLowOfTheDayOrTheWeek(String high, String low, SwingType type, String price, String inAtr) {
+        for (boolean day : new boolean[]{true, false}) {
+            DayAndWeek.Period near = period(high, low);
+            DayAndWeek.Period far = period("1.1300", "1.0700");
+            dayAndWeek = day(day ? near : far, day ? far : near, null);
+
+            assertThat(compared(frame(BIAS), frame(SETUP)).situations()).singleElement().satisfies(situation -> {
+                assertThat(situation.type()).isEqualTo(SituationType.NEAR_DAY_OR_WEEK_LEVEL);
+                assertThat(situation.intervals()).containsExactly(day ? "ONE_DAY" : "ONE_WEEK");
+                assertThat(situation.level().type()).isEqualTo(type);
+                assertThat(situation.level().price()).isEqualByComparingTo(price);
+                assertThat(situation.level().distanceInAtr()).isEqualByComparingTo(inAtr);
+            });
+        }
+        dayAndWeek = day(period("1.1011", "1.0989"), null, null);
+        assertThat(compared(frame(BIAS), frame(SETUP)).situations()).isEmpty();
+    }
+
+    @Test
+    void warnsWhenTheUsualDailyRangeIsUsedOrTheDayIsMissing() {
+        dayAndWeek = day(null, null, "100.00");
+        assertThat(compared(frame(BIAS), frame(SETUP)).warnings())
+                .containsExactly(new Warning(WarningType.USUAL_DAILY_RANGE_USED, "ONE_DAY"));
+        dayAndWeek = day(null, null, "99.99");
+        assertThat(compared(frame(BIAS), frame(SETUP)).warnings()).isEmpty();
+        dayAndWeek = DayAndWeek.without(TimeframeStatus.UNAVAILABLE);
+        assertThat(compared(frame(BIAS), frame(SETUP)).warnings())
+                .containsExactly(new Warning(WarningType.MISSING_DATA, "ONE_DAY"));
+    }
+
     @Test
     void groupsTheMarketsInTheOrderOfTheRequest() {
         UUID unknown = UUID.randomUUID();
@@ -241,10 +274,20 @@ class MarketComparisonServiceTest {
         when(readings.readAllLevels(eq(marketId), any())).thenReturn(reading);
     }
 
-    private static MarketReading reading(UUID marketId, TrendTimeframeAlignment alignment, Frame... frames) {
+    private MarketReading reading(UUID marketId, TrendTimeframeAlignment alignment, Frame... frames) {
         return new MarketReading(marketId, "CTRADER", "EUR/USD", NOW, new ReferencePrice(new BigDecimal("1.1000"),
                 PriceSource.MIDDLE_OF_BID_AND_ASK, null, null, NOW, 0), alignment, List.of(),
-                Arrays.stream(frames).map(Frame::build).toList());
+                Arrays.stream(frames).map(Frame::build).toList(), dayAndWeek);
+    }
+
+    private static DayAndWeek day(DayAndWeek.Period previousDay, DayAndWeek.Period previousWeek, String used) {
+        return new DayAndWeek(TimeframeStatus.AVAILABLE, previousDay, null, previousWeek, null,
+                new BigDecimal("0.0100"), 14, used == null ? null : new BigDecimal(used));
+    }
+
+    private static DayAndWeek.Period period(String high, String low) {
+        return new DayAndWeek.Period(NOW, new BigDecimal(low), new BigDecimal(high), new BigDecimal(low),
+                new BigDecimal(low), null, null);
     }
 
     private static Frame frame(String interval) {

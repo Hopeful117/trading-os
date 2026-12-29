@@ -92,7 +92,7 @@ public class MarketReadingService {
         return new MarketReading(marketId, input.provider(), input.symbol(), now, price, assessment.alignment(),
                 assessment.contradictions().stream()
                         .map(value -> new Contradiction(value.code(), value.message())).toList(),
-                timeframes);
+                timeframes, DayAndWeekCalculator.calculate(read.daily(), price, now, decimals));
     }
 
     private TrendContextAssessmentInput input(UUID marketId, MarketReadingCandles.Candles read, Instant now) {

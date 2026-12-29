@@ -182,11 +182,11 @@ class MarketReadingServiceTest {
         readings.read(MARKET);
         clock.now = Instant.parse("2026-12-29T14:14:59Z");
         readings.read(MARKET);
-        verify(marketData, times(3)).findOhlc(any(), any(), anyInt());
+        verify(marketData, times(4)).findOhlc(any(), any(), anyInt());
 
         clock.now = Instant.parse("2026-12-29T14:15:00Z");
         readings.read(MARKET);
-        verify(marketData, times(6)).findOhlc(any(), any(), anyInt());
+        verify(marketData, times(8)).findOhlc(any(), any(), anyInt());
     }
 
     @Test
@@ -198,7 +198,37 @@ class MarketReadingServiceTest {
         clock.now = Instant.parse("2026-12-29T14:16:00Z");
         readings.read(MARKET);
 
-        verify(marketData, times(6)).findOhlc(any(), any(), anyInt());
+        verify(marketData, times(8)).findOhlc(any(), any(), anyInt());
+    }
+
+    @Test
+    void addsTheDayAndTheWeekToTheThreeAnswers() {
+        MarketReading reading = readings.read(MARKET);
+        DayAndWeek day = reading.dayAndWeek();
+        assertThat(day.previousDay().start()).isEqualTo(Instant.parse("2026-12-28T00:00:00Z"));
+        assertThat(day.usualDailyRange()).isPositive();
+        verify(marketData, times(1)).findOhlc(MARKET, "ONE_DAY", 20);
+
+        TradeIdeaCheck idea = new TradeIdeaService(readings).check(new TradeIdea(MARKET, TradeDirection.LONG,
+                EntryType.MARKET, null, new BigDecimal("1.0"), List.of(new BigDecimal("1.2"))));
+        assertThat(idea.dayAndWeek().usualDailyRange()).isEqualTo(day.usualDailyRange());
+        assertThat(idea.dayAndWeek().beforeStop().size() + idea.dayAndWeek().beforeTargets().size()).isEqualTo(4);
+    }
+
+    @Test
+    void keepsTheRestOfTheReadingWithoutDailyCandles() {
+        MarketReading complete = readings.read(MARKET);
+        doThrow(new IllegalStateException("down")).when(marketData).findOhlc(eq(MARKET), eq("ONE_DAY"), anyInt());
+        clock.now = NOW.plus(Duration.ofMinutes(9));
+        assertThat(readings.read(MARKET).dayAndWeek().previousDay()).as("still kept").isNotNull();
+
+        MarketReading without = new MarketReadingService(
+                new MarketReadingCandles(new LiveOhlcEvidenceSource(marketData), profile, clock), marketData,
+                new TrendContextInputMapper(), new TrendContextEngine(), profile, clock).read(MARKET);
+
+        assertThat(without.dayAndWeek()).isEqualTo(DayAndWeek.without(TimeframeStatus.UNAVAILABLE));
+        assertThat(without.timeframes()).isEqualTo(complete.timeframes());
+        assertThat(without.alignment()).isEqualTo(complete.alignment());
     }
 
     @Test
@@ -230,7 +260,7 @@ class MarketReadingServiceTest {
             hidden += shown.fartherLevelsNotShown();
         }
         assertThat(hidden).as("the reading hides some levels").isPositive();
-        verify(marketData, times(3)).findOhlc(any(), any(), anyInt());
+        verify(marketData, times(4)).findOhlc(any(), any(), anyInt());
     }
 
     @Test
@@ -246,7 +276,7 @@ class MarketReadingServiceTest {
 
         assertThat(comparison.notRead()).isEmpty();
         verify(marketData, times(1)).findPriceSnapshots(any());
-        verify(marketData, times(30)).findOhlc(any(), any(), anyInt());
+        verify(marketData, times(40)).findOhlc(any(), any(), anyInt());
         List<MarketComparison.Market> compared = new ArrayList<>(comparison.withSituation());
         compared.addAll(comparison.withoutSituation());
         MarketReading reading = readings.read(markets.getFirst());
@@ -254,9 +284,9 @@ class MarketReadingServiceTest {
         assertThat(compared.getFirst().trends()).extracting(MarketComparison.Trend::direction)
                 .containsExactlyElementsOf(reading.timeframes().stream().map(Timeframe::direction).toList());
         comparisons.compare(markets);
-        verify(marketData, times(30)).findOhlc(any(), any(), anyInt());
+        verify(marketData, times(40)).findOhlc(any(), any(), anyInt());
         String json = new ObjectMapper().registerModule(new JavaTimeModule()).writeValueAsString(comparison);
-        assertThat(json.length()).isLessThan(15_000);
+        assertThat(json.length()).isLessThan(18_000);
     }
 
     @Test
@@ -265,7 +295,7 @@ class MarketReadingServiceTest {
                 .writeValueAsString(readings.read(MARKET));
 
         assertThat(json).doesNotContainIgnoringCase("fingerprint").doesNotContain("sourceId");
-        assertThat(json.length()).isLessThan(8_000);
+        assertThat(json.length()).isLessThan(9_500);
     }
 
     private static void assertCandlePrice(ReferencePrice price) {
@@ -291,6 +321,7 @@ class MarketReadingServiceTest {
         Duration step = switch (interval) {
             case "FOUR_HOURS" -> Duration.ofHours(4);
             case "ONE_HOUR" -> Duration.ofHours(1);
+            case "ONE_DAY" -> Duration.ofDays(1);
             default -> Duration.ofMinutes(15);
         };
         long seconds = step.toSeconds();

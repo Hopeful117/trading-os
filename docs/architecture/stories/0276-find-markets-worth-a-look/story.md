@@ -1,6 +1,6 @@
 # Story 0276: Find the Markets Worth a Look in Claude
 
-**Status:** Approved on 2026-12-29, developed, waiting for the review and the real trial
+**Status:** Approved and merged on 2026-12-29 (PR 354), waiting for the installation and the real trial
 **Primary modules:** `market-intelligence`, `mcp-adapter`
 **Baseline:** `main` at `9b11c85e`
 

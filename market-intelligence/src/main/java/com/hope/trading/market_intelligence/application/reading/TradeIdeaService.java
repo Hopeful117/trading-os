@@ -44,7 +44,32 @@ public class TradeIdeaService {
                 spread(reading.referencePrice(), risk),
                 new Stop(idea.stopLoss(), risk, percent(risk, entry)), targets, List.of(Cost.values()),
                 reading.timeframes().stream()
-                        .map(timeframe -> timeframe(timeframe, idea, entry, risk, targets)).toList());
+                        .map(timeframe -> timeframe(timeframe, idea, entry, risk, targets)).toList(),
+                dayAndWeek(reading.dayAndWeek(), idea, entry, targets));
+    }
+
+    private static DayAndWeekCheck dayAndWeek(DayAndWeek reading, TradeIdea idea, BigDecimal entry,
+                                              List<Target> targets) {
+        Comparator<Reference> nearest = Comparator.comparing(Reference::distance).thenComparing(Reference::type);
+        List<Reference> references = reading.references().stream()
+                .map(value -> new Reference(value.type(), value.price(), distance(entry, value.price())))
+                .sorted(nearest).toList();
+        DayAndWeek.Period day = reading.currentDay();
+        return new DayAndWeekCheck(reading.status(), day == null ? null : day.start(), reading.usualDailyRange(),
+                reading.usualRangeUsedPercent(),
+                references.stream().filter(value -> between(entry, value.price(), idea.stopLoss())).toList(),
+                references.stream().map(value -> new TargetReference(value, targetsAfter(entry, value.price(), targets)))
+                        .filter(value -> !value.onTheWayToTargets().isEmpty()).toList(),
+                day == null || reading.usualDailyRange() == null ? List.of() : targets.stream()
+                        .map(target -> new TargetDayRange(target.number(), DayAndWeekCalculator.percent(
+                                day.high().max(entry).max(target.price())
+                                        .subtract(day.low().min(entry).min(target.price())),
+                                reading.usualDailyRange()))).toList());
+    }
+
+    /** The numbers of the targets that the price reaches only after this level, or exactly on it. */
+    private static List<Integer> targetsAfter(BigDecimal entry, BigDecimal level, List<Target> targets) {
+        return targets.stream().filter(target -> between(entry, level, target.price())).map(Target::number).toList();
     }
 
     /** The side of the quote that the Trade Plan uses, so that both show the same ratio. */
@@ -99,8 +124,7 @@ public class TradeIdeaService {
                 .map(level -> level(level, stop, atr)).min(nearestFirst()).orElse(null);
         List<TargetLevel> beforeTargets = new ArrayList<>();
         for (MarketReading.Level level : levels) {
-            List<Integer> reachedAfter = targets.stream()
-                    .filter(target -> between(entry, level.price(), target.price())).map(Target::number).toList();
+            List<Integer> reachedAfter = targetsAfter(entry, level.price(), targets);
             if (!reachedAfter.isEmpty()) beforeTargets.add(new TargetLevel(level(level, entry, atr), reachedAfter));
         }
         beforeTargets.sort(Comparator.comparing(TargetLevel::level, nearestFirst()));
