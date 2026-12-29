@@ -1,9 +1,11 @@
 package com.hope.trading.news.api;
 
+import com.hope.trading.news.application.CalendarBook;
 import com.hope.trading.news.application.NewsCatalogService;
 import com.hope.trading.news.domain.EconomicEvent;
 import com.hope.trading.news.domain.FinancialNewsItem;
 import com.hope.trading.news.domain.NewsAvailability;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,9 +22,19 @@ import java.util.UUID;
 @RequestMapping("/internal/v1/news")
 public class InternalNewsController {
     private final NewsCatalogService catalog;
+    private final CalendarBook calendar;
 
-    public InternalNewsController(NewsCatalogService catalog) {
+    public InternalNewsController(NewsCatalogService catalog, CalendarBook calendar) {
         this.catalog = catalog;
+        this.calendar = calendar;
+    }
+
+    /** The announcements of the last read of each source, with the state of each source (Story 0278). */
+    @GetMapping("/calendar")
+    public ResponseEntity<CalendarBook.CalendarSnapshot> calendar(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
+        return ResponseEntity.ok(calendar.between(from, to, Instant.now()));
     }
 
     @GetMapping("/context/{marketId}")

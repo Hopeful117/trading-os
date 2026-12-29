@@ -62,6 +62,11 @@ The highs and lows of the previous day and week count as levels too (Story 0277)
 from the daily candles of the provider, and `read_market` and `check_trade_idea` use them
 as well, with the usual daily range.
 
+`read_economic_calendar` lists the announcements of the last 24 hours and of the next one to
+seven days for one to ten markets (Story 0278). The American ones come from XOOMAR, those of the
+euro area and the United Kingdom from biquote. The answer names the state of each source and the
+currencies that no source covers. No announcement never means no risk.
+
 `read_market` returns one reading of a market, calculated when it is asked (Story 0274):
 the trend, the nearest price levels and the ATR on each timeframe, with their distance
 from the reference price. It needs no scan, account or grant, and it stores nothing.

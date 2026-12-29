@@ -1,10 +1,13 @@
 package com.hope.trading.news.config;
 
+import com.hope.trading.news.application.CalendarBook;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.web.client.RestClient;
+
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -18,6 +21,9 @@ import static org.assertj.core.api.Assertions.assertThat;
         "eureka.client.enabled=false",
         "news.provider.enabled=false",
         "news.xoomar.enabled=true",
+        "news.biquote.enabled=true",
+        "news.xoomar.base-url=http://127.0.0.1:1",
+        "news.biquote.base-url=http://127.0.0.1:1",
         "spring.task.scheduling.enabled=false",
         "security.jwt.secret=YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFh",
         "security.jwt.issuer=trading-os-test",
@@ -28,6 +34,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 class XoomarEnabledStartupTest {
     @Autowired
     private RestClient.Builder restClientBuilder;
+
+    @Autowired
+    private CalendarBook calendar;
+
+    @Test
+    void namesBothCalendarsBeforeTheirFirstRead() {
+        Instant now = Instant.now();
+        assertThat(calendar.between(now, now, now).sources())
+                .extracting(source -> source.name() + " " + source.status())
+                .containsExactly("biquote NOT_READ", "xoomar NOT_READ");
+    }
 
     @Test
     void startsWithXoomarEnabled() {

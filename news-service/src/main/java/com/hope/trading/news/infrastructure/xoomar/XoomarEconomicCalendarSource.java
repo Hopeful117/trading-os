@@ -1,7 +1,10 @@
 package com.hope.trading.news.infrastructure.xoomar;
 
+import com.hope.trading.news.application.CalendarBook;
+import com.hope.trading.news.application.CalendarRead;
 import com.hope.trading.news.application.EconomicCalendarSourcePort;
 import com.hope.trading.news.config.XoomarProperties;
+import com.hope.trading.news.domain.CalendarAnnouncement;
 import com.hope.trading.news.domain.EconomicEvent;
 import com.hope.trading.news.domain.EconomicEventStatus;
 import com.hope.trading.news.domain.ImpactLevel;
@@ -16,6 +19,7 @@ import tools.jackson.databind.JsonNode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.Duration;
 import java.time.ZoneOffset;
@@ -38,10 +42,11 @@ public class XoomarEconomicCalendarSource implements EconomicCalendarSourcePort 
     private static final String US_CURRENCY = "USD";
 
     private final RestClient client;
+    private final CalendarBook book;
 
     @Autowired
     public XoomarEconomicCalendarSource(RestClient.Builder restClientBuilder,
-                                       XoomarProperties properties) {
+                                       XoomarProperties properties, CalendarBook book) {
         properties.validate();
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofSeconds(5));
@@ -50,11 +55,16 @@ public class XoomarEconomicCalendarSource implements EconomicCalendarSourcePort 
                 .requestFactory(requestFactory)
                 .baseUrl(properties.baseUrl().toString())
                 .build();
+        this.book = book;
+        book.register(SOURCE_NAME);
     }
 
-    XoomarEconomicCalendarSource(RestClient client) {
+    XoomarEconomicCalendarSource(RestClient client, CalendarBook book) {
         this.client = client;
+        this.book = book;
     }
+
+    /** Also gives this read to the {@link CalendarBook}, so that one request serves both uses. */
 
     @Override
     public List<EconomicEvent> economicEvents(Instant from, Instant to) {
@@ -76,6 +86,9 @@ public class XoomarEconomicCalendarSource implements EconomicCalendarSourcePort 
             }
             Instant fetchedAt = Instant.now();
             Instant sourceUpdatedAt = parseInstant(response.updatedAt());
+            book.publish(new CalendarRead(SOURCE_NAME, fetchedAt, from, to, Set.of("US"), coveredCurrencies(),
+                    response.data().stream().filter(event -> event != null && hasText(event.eventName()))
+                            .map(XoomarEconomicCalendarSource::toAnnouncement).filter(Objects::nonNull).toList()));
             return response.data().stream()
                     .filter(event -> event != null && hasText(event.eventName()))
                     .map(event -> toDomain(event, sourceUpdatedAt, fetchedAt))
@@ -116,6 +129,20 @@ public class XoomarEconomicCalendarSource implements EconomicCalendarSourcePort 
                 sourceUpdatedAt,
                 fetchedAt,
                 NORMALIZATION_VERSION);
+    }
+
+    private static CalendarAnnouncement toAnnouncement(XoomarCalendarEvent event) {
+        Instant scheduledAt = parseInstant(event.scheduledAt());
+        if (scheduledAt == null) {
+            return null;
+        }
+        OffsetDateTime time = scheduledAt.atOffset(ZoneOffset.UTC);
+        // A date without an hour is read as midnight UTC, and no covered agency publishes at that time.
+        boolean dayOnly = time.toLocalTime().equals(LocalTime.MIDNIGHT);
+        return new CalendarAnnouncement(SOURCE_NAME, event.eventName(), event.source(), event.countryCode(),
+                event.periodLabel(), time.toLocalDate(), dayOnly ? null : scheduledAt, mapImpact(event.importance()),
+                currencies(event), value(event.previous()), value(event.forecast()), value(event.actual()),
+                event.unit());
     }
 
     @Override

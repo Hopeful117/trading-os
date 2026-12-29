@@ -113,7 +113,8 @@ def compare_markets(
     The situations are a pullback in a trend, an aligned trend, a near level, a break of structure and a near high or
     low of the previous day or week. They sort what to look at. Nobody measured whether they come before a gain:
     never present them as a signal, a ranking or a probability. The order of the markets has no meaning. Tell the
-    trader the warnings, and that nothing stands out when it is the case. For the markets not read because of TIME_LIMIT, call again with the same list."""
+    trader the warnings, and that nothing stands out when it is the case. For the markets not read because of
+    TIME_LIMIT, call again with the same list."""
     return _safe_get("/api/v1/intelligence/market-comparison",
                      {"marketIds": [str(market_id) for market_id in market_ids]},
                      timeout_seconds=MARKET_COMPARISON_TIMEOUT)
@@ -126,8 +127,8 @@ def read_market(
     """Read trend, price levels and usual move size of one market on several timeframes. Use it before proposing a
     stop loss or targets. It also gives the previous and current day and week, and the part of a usual daily range
     already used; the day is the one of the provider's chart, not the risk day of an account. These are
-    facts calculated from past prices: not a signal, a probability or a sign that a trade is good. Check each timeframe's status and the source and age of the reference price, and tell the trader
-    what is old or missing. A level's distance is positive above the reference price."""
+    facts calculated from past prices: not a signal, a probability or a sign that a trade is good. Check each timeframe's
+    status and the source and age of the reference price, and tell the trader what is old or missing. A level's distance is positive above the reference price."""
     return _safe_get(f"/api/v1/intelligence/market-readings/{market_id}", timeout_seconds=MARKET_READING_TIMEOUT)
 
 
@@ -157,6 +158,27 @@ def check_trade_idea(
         params["entryPrice"] = plain_number(entry_price)
     return _safe_get(f"/api/v1/intelligence/market-readings/{market_id}/trade-idea", params,
                      timeout_seconds=MARKET_READING_TIMEOUT)
+
+
+@mcp.tool()
+def read_economic_calendar(
+    market_ids: Annotated[list[UUID], Field(min_length=1, max_length=10,
+                                            description="Trading OS market UUIDs, from list_markets.")],
+    days: Annotated[int, Field(ge=1, le=7, description="How many days ahead to read.")] = 2,
+    include_low: Annotated[bool, Field(description="Also list the announcements of low importance.")] = False,
+) -> str:
+    """Read the economic announcements that concern some markets: the last 24 hours and the next days. Use it before
+    prepare_trade_plan, instead of a web search. It creates and stores nothing.
+
+    First read the sources and the uncoveredCurrencies of each market, and always tell the trader which currencies
+    are not covered and which source is STALE or NOT_READ. Without an announcement, say that no announcement is known
+    for the covered currencies, never that there is no risk. Times are in UTC: give them in the trader's time zone.
+    When scheduledAt is null, only the day is known, so give no hour. The American source has no forecast. Values and
+    units are given as the source writes them. withoutKnownCurrency lists announcements that may concern any market.
+    Do not predict the effect of an announcement on the price. Name the source of the data."""
+    return _safe_get("/api/v1/intelligence/economic-calendar",
+                     {"marketIds": [str(market_id) for market_id in market_ids], "days": days,
+                      "includeLow": str(include_low).lower()})
 
 
 @mcp.tool()

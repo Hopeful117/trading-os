@@ -1,6 +1,6 @@
 # Story 0277: Use the Day and the Week as References
 
-**Status:** Approved on 2026-12-29, developed, waiting for the review and the real trial
+**Status:** Approved and merged on 2026-12-29 (PR 355), waiting for the installation and the real trial
 **Primary modules:** `market-intelligence`, `mcp-adapter`
 **Baseline:** `main` at `c3530a7f`, the merge of PR 354 (Story 0276)
 

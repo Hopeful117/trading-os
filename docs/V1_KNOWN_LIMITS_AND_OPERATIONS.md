@@ -64,6 +64,9 @@ Run one instance of each service. These parts are not designed for several:
   change. An opportunity is not evidence that a trade is good.
 - **Economic calendar.** It covers American announcements only. For EUR/USD, the trader must check the euro area
   announcements, such as those of the ECB. A pair without the dollar gets no plan from an opportunity.
+  In Claude, `read_economic_calendar` also reads the euro area and the United Kingdom from biquote, a free service
+  without a guarantee (Story 0278). The opportunities and the site do not use it. After a restart of the News Service,
+  a calendar is "not read" until its first read.
 - **Order types.** cTrader accepts `MARKET` orders only through Trading OS. `LIMIT` and `STOP` are refused before
   sending.
 - **Take profit.** It is sent to cTrader but not read back. Check it in cTrader.

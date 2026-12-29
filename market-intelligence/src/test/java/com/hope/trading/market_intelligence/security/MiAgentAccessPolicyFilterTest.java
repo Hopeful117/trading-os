@@ -80,7 +80,12 @@ class MiAgentAccessPolicyFilterTest {
         assertThat(statusOf("GET", "/api/v1/intelligence/market-readings/" + scopeId)).isEqualTo(200);
         assertThat(statusOf("GET", "/api/v1/intelligence/market-readings/" + scopeId + "/trade-idea")).isEqualTo(200);
         assertThat(statusOf("GET", "/api/v1/intelligence/market-comparison")).isEqualTo(200);
+        assertThat(statusOf("GET", "/api/v1/intelligence/economic-calendar")).isEqualTo(200);
         for (String methodAndPath : new String[]{
+                "POST /api/v1/intelligence/economic-calendar",
+                "GET /api/v1/intelligence/economic-calendar/anything",
+                "GET /api/v1/news/events",
+                "GET /internal/v1/news/calendar",
                 "POST /api/v1/intelligence/market-comparison",
                 "GET /api/v1/intelligence/market-comparison/anything",
                 "POST /api/v1/intelligence/market-readings/" + scopeId,
