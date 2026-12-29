@@ -165,9 +165,14 @@ class TradeabilityAnalysisCapabilityTest {
                 source.provenance().withEvidenceContext(
                         EvidenceAcquisitionPolicy.LIVE_CURRENT, 1, cutoff),
                 source.quality(), source.version());
+        StoredArtifact identity = artifact(
+                ProductionArtifactTypes.MARKET_IDENTITY, marketId,
+                new MarketIdentityContext(marketId, "CTRADER", "EUR/USD", "EUR", "USD", true, "CFD"), cutoff);
         ArtifactRequirement requirement = requirement(ProductionArtifactTypes.MARKET_SNAPSHOT, true);
+        ArtifactRequirement identityRequirement = requirement(ProductionArtifactTypes.MARKET_IDENTITY, false);
         CapabilityContext context = new CapabilityContext(
-                UUID.randomUUID(), UUID.randomUUID(), Map.of(requirement, List.of(snapshot)), Set.of(),
+                UUID.randomUUID(), UUID.randomUUID(),
+                Map.of(identityRequirement, List.of(identity), requirement, List.of(snapshot)), Set.of(),
                 Map.of("evidencePolicy", EvidenceAcquisitionPolicy.LIVE_CURRENT,
                         "tradeabilityEvidenceProfile", TradeabilityEvidenceProfile.FOREX_QUOTE_BASIC),
                 List.of(snapshot.provenance()), (CancellationToken) () -> false, cutoff);

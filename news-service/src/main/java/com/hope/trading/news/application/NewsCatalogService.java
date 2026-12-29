@@ -18,10 +18,12 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
 public class NewsCatalogService {
+    private static final int CONTEXT_LIMIT = 500;
     private final EconomicEventRepository events;
     private final FinancialNewsItemRepository news;
     private final NewsProviderProperties providerProperties;
@@ -120,6 +122,72 @@ public class NewsCatalogService {
                 freshnessMessage(status));
     }
 
+    /**
+     * Context of a market found with its currencies, because the calendar provider
+     * identifies currencies and not markets. An empty list of events only means "no
+     * known event", and only when the calendar itself was read recently.
+     */
+    @Transactional(readOnly = true)
+    public NewsContextSnapshot context(UUID marketId, Set<String> currencies, Instant now) {
+        if (currencies == null || currencies.isEmpty()) {
+            return context(marketId, now);
+        }
+        CalendarState calendar = calendarState(now);
+        if (calendar.status() != NewsAvailability.AVAILABLE) {
+            return new NewsContextSnapshot(calendar.status(), List.of(), List.of(), null,
+                    calendar.readAt() == null ? now : calendar.readAt(), calendar.message());
+        }
+        NewsReadResult<EconomicEvent> window = findEvents(new NewsQuery(
+                now.minusSeconds(86400), now.plusSeconds(172800), null, null, null, CONTEXT_LIMIT));
+        if (window.items().stream().anyMatch(event -> event.currencies().isEmpty())) {
+            return new NewsContextSnapshot(NewsAvailability.INCOMPLETE, List.of(), List.of(), null,
+                    calendar.readAt(), "The economic calendar contains events without a currency");
+        }
+        List<EconomicEvent> found = window.items().stream()
+                .filter(event -> event.currencies().stream().anyMatch(value -> matches(currencies, value)))
+                .toList();
+        Map<UUID, FinancialNewsItem> foundNews = new LinkedHashMap<>();
+        NewsAvailability newsStatus = NewsAvailability.UNAVAILABLE;
+        for (String currency : currencies) {
+            NewsReadResult<FinancialNewsItem> newsResult = findNews(new NewsQuery(
+                    now.minusSeconds(172800), now, null, currency, null, 100));
+            newsResult.items().forEach(item -> foundNews.put(item.id(), item));
+            newsStatus = newsResult.status();
+        }
+        List<FinancialNewsItem> items = List.copyOf(foundNews.values());
+        NewsAvailability itemsStatus = items.isEmpty() ? newsStatus : availability(items);
+        NewsAvailability status = contextAvailability(NewsAvailability.AVAILABLE, itemsStatus);
+        List<String> uncovered = currencies.stream()
+                .filter(currency -> !matches(calendar.coveredCurrencies(), currency)).sorted().toList();
+        return new NewsContextSnapshot(status, found, items, sourceOccurredAt(found, items),
+                calendar.readAt(), freshnessMessage(status), uncovered);
+    }
+
+    private static boolean matches(Set<String> currencies, String value) {
+        return currencies.stream().anyMatch(currency -> currency.equalsIgnoreCase(value));
+    }
+
+    private CalendarState calendarState(Instant now) {
+        EconomicCalendarSourcePort provider = economicCalendarSource.getIfAvailable();
+        if (provider == null) {
+            return new CalendarState(NewsAvailability.UNAVAILABLE, null,
+                    "No economic calendar provider is configured", Set.of());
+        }
+        NewsAvailability providerStatus = provider.availability();
+        if (providerStatus != null && providerStatus != NewsAvailability.AVAILABLE) {
+            return new CalendarState(providerStatus, null, statusMessage(providerStatus), Set.of());
+        }
+        Instant readAt = events.findLatestFetchedAt();
+        if (readAt == null) {
+            return new CalendarState(NewsAvailability.INCOMPLETE, null,
+                    "The economic calendar has not been read yet", Set.of());
+        }
+        return readAt.plus(providerProperties.maxAge()).isBefore(now)
+                ? new CalendarState(NewsAvailability.STALE, readAt,
+                        freshnessMessage(NewsAvailability.STALE), Set.of())
+                : new CalendarState(NewsAvailability.AVAILABLE, readAt, null, provider.coveredCurrencies());
+    }
+
     private boolean isProviderAvailable() {
         return providerProperties.enabled() && source.getIfAvailable() != null;
     }
@@ -208,7 +276,17 @@ public class NewsCatalogService {
                                       List<FinancialNewsItem> news,
                                       Instant sourceOccurredAt,
                                       Instant fetchedAt,
-                                      String message) {
+                                      String message,
+                                      List<String> uncoveredCurrencies) {
+        public NewsContextSnapshot(NewsAvailability status, List<EconomicEvent> events,
+                                   List<FinancialNewsItem> news, Instant sourceOccurredAt,
+                                   Instant fetchedAt, String message) {
+            this(status, events, news, sourceOccurredAt, fetchedAt, message, List.of());
+        }
+    }
+
+    private record CalendarState(NewsAvailability status, Instant readAt, String message,
+                                 Set<String> coveredCurrencies) {
     }
 
     private record EconomicEventKey(String sourceName, String source, String title, Instant scheduledAt) {

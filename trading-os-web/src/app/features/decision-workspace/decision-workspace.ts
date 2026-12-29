@@ -61,6 +61,7 @@ import { DisclosureSection } from '../../shared/workstation/disclosure-section/d
 import { StrategyNotice } from '../../shared/strategy-notice/strategy-notice';
 import { ScanPanel } from '../opportunities/scan-panel/scan-panel';
 import { errorMessage } from '../../core/utils/service-refusal';
+import { ThesisReadiness } from './thesis-readiness/thesis-readiness';
 
 export type DecisionWorkspaceContextView =
   | { status: 'select-account' }
@@ -122,6 +123,7 @@ export type HistoryView<T> =
     DisclosureSection,
     WorkspaceContextStrip,
     ScanPanel,
+    ThesisReadiness,
   ],
   templateUrl: './decision-workspace.html',
   styleUrl: './decision-workspace.scss',

@@ -234,6 +234,68 @@ class NewsCatalogServiceTest {
         assertThat(result.message()).isEqualTo("Alpha Vantage quota or rate limit response");
     }
 
+    @Test
+    void findsEventsWithTheCurrenciesOfTheMarketAndSaysWhatTheCalendarDoesNotCover() {
+        Instant now = Instant.parse("2026-12-29T10:00:00Z");
+        NewsCatalogService service = calendarService(now.minusSeconds(60), usdEvent(now, List.of("USD")));
+
+        NewsCatalogService.NewsContextSnapshot euroDollar =
+                service.context(UUID.randomUUID(), java.util.Set.of("EUR", "USD"), now);
+        assertThat(euroDollar.status()).isEqualTo(NewsAvailability.AVAILABLE);
+        assertThat(euroDollar.events()).hasSize(1);
+        assertThat(euroDollar.uncoveredCurrencies()).containsExactly("EUR");
+        assertThat(euroDollar.fetchedAt()).isEqualTo(now.minusSeconds(60));
+
+        NewsCatalogService.NewsContextSnapshot euroYen =
+                service.context(UUID.randomUUID(), java.util.Set.of("EUR", "JPY"), now);
+        assertThat(euroYen.events()).isEmpty();
+        assertThat(euroYen.uncoveredCurrencies()).containsExactly("EUR", "JPY");
+    }
+
+    @Test
+    void anEmptyCalendarIsAvailableOnlyWhenItWasReadRecently() {
+        Instant now = Instant.parse("2026-12-29T10:00:00Z");
+        java.util.Set<String> pair = java.util.Set.of("EUR", "USD");
+
+        assertThat(calendarService(null).context(null, pair, now).status())
+                .isEqualTo(NewsAvailability.INCOMPLETE);
+        assertThat(calendarService(now.minusSeconds(36 * 60)).context(null, pair, now).status())
+                .isEqualTo(NewsAvailability.STALE);
+        assertThat(calendarService(now.minusSeconds(34 * 60)).context(null, pair, now).status())
+                .isEqualTo(NewsAvailability.AVAILABLE);
+    }
+
+    @Test
+    void anEventWithoutACurrencyMakesTheContextIncomplete() {
+        Instant now = Instant.parse("2026-12-29T10:00:00Z");
+
+        assertThat(calendarService(now, usdEvent(now, List.of()))
+                .context(null, java.util.Set.of("EUR", "USD"), now).status())
+                .isEqualTo(NewsAvailability.INCOMPLETE);
+    }
+
+    private static EconomicEvent usdEvent(Instant now, List<String> currencies) {
+        return new EconomicEvent(
+                NewsIdentity.eventId("xoomar", "event-1"), "xoomar", "event-1", "CPI", "inflation",
+                now.plusSeconds(3600), null, currencies, List.of(), ImpactLevel.HIGH,
+                EconomicEventStatus.SCHEDULED, null, null, null, now, now, "xoomar-v1");
+    }
+
+    private static NewsCatalogService calendarService(Instant readAt, EconomicEvent... stored) {
+        EconomicEventRepository events = mock(EconomicEventRepository.class);
+        when(events.findLatestFetchedAt()).thenReturn(readAt);
+        when(events.findByScheduledAtBetweenOrderByScheduledAtAsc(
+                any(), any(), any(), any(), any(), any(PageRequest.class)))
+                .thenReturn(java.util.Arrays.stream(stored).map(EconomicEventEntity::from).toList());
+        EconomicCalendarSourcePort calendar = mock(EconomicCalendarSourcePort.class);
+        when(calendar.availability()).thenReturn(NewsAvailability.AVAILABLE);
+        when(calendar.coveredCurrencies()).thenReturn(java.util.Set.of("USD"));
+        NewsProviderProperties properties = new NewsProviderProperties();
+        properties.setEnabled(true);
+        return new NewsCatalogService(events, mock(FinancialNewsItemRepository.class), properties,
+                mock(ObjectProvider.class), providerFor(calendar));
+    }
+
     @SuppressWarnings("unchecked")
     private static <T> org.springframework.beans.factory.ObjectProvider<T> providerFor(T value) {
         org.springframework.beans.factory.ObjectProvider<T> provider = mock(org.springframework.beans.factory.ObjectProvider.class);

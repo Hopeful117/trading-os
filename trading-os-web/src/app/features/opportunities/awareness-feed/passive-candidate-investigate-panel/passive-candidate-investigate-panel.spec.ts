@@ -180,6 +180,7 @@ describe('PassiveCandidateInvestigatePanel', () => {
         accountId: 'acc-1',
         scopeMode: 'SELECTED',
         requestedMarketIds: ['market-1'],
+        tradeabilityEvidenceProfile: 'FOREX_QUOTE_BASIC',
         sourcePassiveOpportunityId: 'opp-1',
         sourcePassiveOpportunityVersion: 1,
       }),

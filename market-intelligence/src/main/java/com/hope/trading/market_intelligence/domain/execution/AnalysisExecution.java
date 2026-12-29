@@ -250,6 +250,17 @@ public final class AnalysisExecution {
         );
     }
 
+    /** Records the cutoff at which the evidence of this execution was evaluated. */
+    public AnalysisExecution evaluatedAt(Instant cutoff) {
+        if (Objects.equals(cutoff, provenance.evaluationCutoff())) {
+            return this;
+        }
+        return new AnalysisExecution(
+                executionId, idempotencyKey, status, resultQuality, executionPolicy,
+                requestedAt, updatedAt, expiresAt, completedAt, failureCode, capabilities,
+                retryMetadata, provenance.withEvaluationCutoff(cutoff), traceMetadata, result);
+    }
+
     public boolean isExpiredAt(Instant now) {
         return !status.isTerminal() && !now.isBefore(expiresAt);
     }

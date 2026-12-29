@@ -12,6 +12,8 @@ import com.hope.trading.market_intelligence.application.strategy.AnalysisExecuti
 import com.hope.trading.market_intelligence.application.strategy.AnalysisStrategyRegistry;
 import com.hope.trading.market_intelligence.domain.*;
 import com.hope.trading.market_intelligence.domain.tradeability.TradeabilityCapabilityContent;
+import com.hope.trading.market_intelligence.domain.tradeability.ForexCfdMarket;
+import com.hope.trading.market_intelligence.application.capability.TradeabilityAnalysisCapability;
 import com.hope.trading.market_intelligence.domain.thesis.MarketThesis;
 import com.hope.trading.market_intelligence.domain.artifact.*;
 import com.hope.trading.market_intelligence.domain.capability.*;
@@ -81,6 +83,7 @@ public class CapabilityAnalysisCoordinator {
         List<ContextRequirement> requirements = strategy.baselineContext();
         IntelligenceContext context = contexts.assemble(request, requirements);
         validateRequiredContext(context, requirements);
+        request = evaluatedRequest(request, context);
         Set<ArtifactDescriptor> descriptors = materializeInitialArtifacts(
                 analysisExecutionId, request, context);
         Set<CapabilityId> selected = HistoricalReconstructionPolicy.OBJECTIVE.equals(request.objective())
@@ -93,6 +96,9 @@ public class CapabilityAnalysisCoordinator {
                 .collect(java.util.stream.Collectors.toSet())
                 : requestedCapabilityIds.stream().map(CapabilityId::new)
                 .collect(java.util.stream.Collectors.toSet());
+        if (quoteProfileDoesNotApply(request, context)) {
+            selected.remove(new CapabilityId(TradeabilityAnalysisCapability.CAPABILITY_ID));
+        }
         if (HistoricalReconstructionPolicy.OBJECTIVE.equals(request.objective())) {
             HistoricalReconstructionPolicy.requireAllowed(
                     selected.stream().map(CapabilityId::value).collect(java.util.stream.Collectors.toSet()));
@@ -109,6 +115,22 @@ public class CapabilityAnalysisCoordinator {
         } finally {
             controls.remove(analysisExecutionId);
         }
+    }
+
+    private static IntelligenceAnalysisRequest evaluatedRequest(
+            IntelligenceAnalysisRequest request, IntelligenceContext context) {
+        return request.liveScan()
+                ? context.evaluationCutoff().map(request::withEvaluationCutoff).orElse(request)
+                : request;
+    }
+
+    /** The quote profile is requested for a whole scan and applied market by market (ADR-100). */
+    private static boolean quoteProfileDoesNotApply(
+            IntelligenceAnalysisRequest request, IntelligenceContext context) {
+        return request.evidencePolicy() == EvidenceAcquisitionPolicy.LIVE_CURRENT
+                && request.tradeabilityEvidenceProfile() == TradeabilityEvidenceProfile.FOREX_QUOTE_BASIC
+                && !ForexCfdMarket.matches(
+                context.section(ContextSectionType.MARKET_IDENTITY).orElse(null));
     }
 
     private Map<String, Object> executionParameters(
@@ -209,7 +231,7 @@ public class CapabilityAnalysisCoordinator {
                                     scope, ArtifactFingerprint.empty(), inputFingerprint),
                             section.payload(),
                             ArtifactFreshness.validUntil(
-                                    producedAt, producedAt.plus(Duration.ofMinutes(15)), sourceVersion),
+                                    producedAt, validUntil(request, section, producedAt), sourceVersion),
                             new ArtifactProvenance(
                                      "market-data", sourceVersion, null, producedAt, Set.of(), Set.of())
                                                .withContextFingerprint(context.fingerprint().value())
@@ -355,6 +377,24 @@ public class CapabilityAnalysisCoordinator {
                 String.valueOf(provenance.evidencePolicy()),
                 String.valueOf(provenance.evidenceFingerprint()),
                 String.valueOf(provenance.normalizationVersion()));
+    }
+
+    /**
+     * In a live scan, the age of the calendar and of the completed candles is judged where they
+     * are read. That status is kept instead of being replaced by the age of the last event, or
+     * of the opening of the last candle.
+     */
+    private Instant validUntil(
+            IntelligenceAnalysisRequest request, ContextSection section, Instant producedAt) {
+        Instant standard = producedAt.plus(Duration.ofMinutes(15));
+        Instant cutoff = section.provenance().evaluationCutoff();
+        boolean judgedAtSource = section.type() == ContextSectionType.NEWS
+                || section.type() == ContextSectionType.HISTORICAL_OHLC;
+        if (!request.liveScan() || !judgedAtSource || cutoff == null) {
+            return standard;
+        }
+        if (section.status() == ContextSectionStatus.STALE) return producedAt;
+        return cutoff.isAfter(standard) ? cutoff : standard;
     }
 
     private Instant producedAt(ContextSection section) {

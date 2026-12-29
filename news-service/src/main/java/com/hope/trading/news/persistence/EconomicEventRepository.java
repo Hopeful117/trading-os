@@ -23,4 +23,8 @@ public interface EconomicEventRepository extends JpaRepository<EconomicEventEnti
             @Param("currency") String currency,
             @Param("impact") com.hope.trading.news.domain.ImpactLevel impact,
             Pageable pageable);
+
+    /** Time of the latest read of the calendar, whatever the market or the currency. */
+    @Query("select max(e.fetchedAt) from EconomicEventEntity e")
+    Instant findLatestFetchedAt();
 }

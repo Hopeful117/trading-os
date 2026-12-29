@@ -79,8 +79,7 @@ public class HistoricalOhlcContextContributor implements ContextContributor {
                     request.evaluationCutoff());
         }
         List<OhlcResponse> response = batch.observations();
-        boolean liveCurrentActive = request.evidencePolicy() == EvidenceAcquisitionPolicy.LIVE_CURRENT
-                && request.scanId() != null;
+        boolean liveCurrentActive = request.liveScan();
         if (response.isEmpty()) {
             return ContextSection.missing(
                     ContextRequirement.optionalPublic(sectionType()),
@@ -89,7 +88,7 @@ public class HistoricalOhlcContextContributor implements ContextContributor {
         }
         List<OhlcResponse> accepted = response.stream()
                 .filter(candle -> hasTemporalMetadata(candle)
-                        && (liveCurrentActive || request.evaluationCutoff() == null
+                        && (liveCurrentActive ? candle.closed() : request.evaluationCutoff() == null
                         || ((rangeStart == null || !candle.closeTime().isBefore(rangeStart))
                         && !isAfter(candle.occurredAt(), request.evaluationCutoff())
                         && !isAfter(candle.fetchedAt(), request.evaluationCutoff()))))
@@ -132,11 +131,12 @@ public class HistoricalOhlcContextContributor implements ContextContributor {
                 .max(Comparator.naturalOrder())
                 .orElse(null);
         ContextSection section = liveCurrentActive
-                ? sectionFactory.available(
-                sectionType(),
+                ? sectionFactory.liveOhlc(
                 new HistoricalOhlcContext(
                         request.marketId(), interval, candles
                 ),
+                interval,
+                latestCloseTime,
                 occurredAt,
                 accepted.stream().map(OhlcResponse::fetchedAt)
                         .filter(java.util.Objects::nonNull)

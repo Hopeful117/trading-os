@@ -238,6 +238,7 @@ export class ScanPanel {
       objective: this.objective.trim() || undefined,
       ...(this.scopeMode === 'SPECIFIC' ? { requestedMarketIds: [...this.selectedMarketIds] } : {}),
       scopeMode: this.scopeMode === 'SPECIFIC' ? 'SELECTED' : 'ALL_ELIGIBLE',
+      tradeabilityEvidenceProfile: 'FOREX_QUOTE_BASIC',
     });
   }
 

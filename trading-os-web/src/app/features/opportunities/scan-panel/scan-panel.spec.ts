@@ -304,6 +304,7 @@ describe('ScanPanel', () => {
         accountId: 'a1',
         objective: 'trend setups',
         scopeMode: 'ALL_ELIGIBLE',
+        tradeabilityEvidenceProfile: 'FOREX_QUOTE_BASIC',
       });
     });
 
@@ -329,6 +330,7 @@ describe('ScanPanel', () => {
         accountId: 'a1',
         requestedMarketIds: ['m1', 'm2'],
         scopeMode: 'SELECTED',
+        tradeabilityEvidenceProfile: 'FOREX_QUOTE_BASIC',
       });
     });
 
@@ -504,6 +506,7 @@ describe('ScanPanel', () => {
           objective: undefined,
           requestedMarketIds: ['m2'],
           scopeMode: 'SELECTED',
+          tradeabilityEvidenceProfile: 'FOREX_QUOTE_BASIC',
         },
         expect.any(String),
       );
@@ -538,6 +541,7 @@ describe('ScanPanel', () => {
       expect(activeScanServiceMock.createScan.mock.calls[0][0]).toEqual({
         accountId: 'a1',
         scopeMode: 'ALL_ELIGIBLE',
+        tradeabilityEvidenceProfile: 'FOREX_QUOTE_BASIC',
         objective: undefined,
       });
 

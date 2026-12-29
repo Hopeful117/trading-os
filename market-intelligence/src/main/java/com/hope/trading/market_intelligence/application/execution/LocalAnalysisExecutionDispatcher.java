@@ -83,18 +83,19 @@ public class LocalAnalysisExecutionDispatcher implements AnalysisExecutionDispat
             }
             transition(executionId, AnalysisExecutionStatus.RUNNING);
             ConsolidatedIntelligence result = coordinator.analyze(executionId, request);
+            IntelligenceAnalysisRequest evaluated = evaluatedRequest(request, result);
             if (trendContextObservations != null) {
                 trendContextObservations.buildIfAssessmentExists(
                         executionId, request.marketId().toString());
             }
             repository.findById(executionId)
                     .filter(execution -> !execution.status().isTerminal())
-                    .map(execution -> execution.complete(
+                    .map(execution -> execution.evaluatedAt(evaluated.evaluationCutoff()).complete(
                             result, quality(result.status()), Instant.now()
                     ))
                     .ifPresent(repository::save);
             if (result.status() != IntelligenceExecutionStatus.FAILED) {
-                pipeline.process(executionId, request);
+                pipeline.process(executionId, evaluated);
             }
         } catch (CancellationException ignored) {
             // Cancellation state is owned by AnalysisExecutionService.
@@ -117,6 +118,16 @@ public class LocalAnalysisExecutionDispatcher implements AnalysisExecutionDispat
         } finally {
             tasks.remove(executionId);
         }
+    }
+
+    /** The whole analysis of a live scan uses the cutoff set after its evidence was collected. */
+    private IntelligenceAnalysisRequest evaluatedRequest(
+            IntelligenceAnalysisRequest request, ConsolidatedIntelligence result) {
+        if (!request.liveScan() || result.context() == null) {
+            return request;
+        }
+        return result.context().evaluationCutoff()
+                .map(request::withEvaluationCutoff).orElse(request);
     }
 
     private void transition(UUID executionId, AnalysisExecutionStatus status) {
