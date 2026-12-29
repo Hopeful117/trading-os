@@ -164,6 +164,8 @@ public final class Refusals {
                 "Donnez soit une quantité, soit un montant de risque, mais pas les deux.");
         add("RISK_AMOUNT_TOO_SMALL", CORRECT_REQUEST,
                 "La plus petite quantité de ce marché perd plus que le montant de risque demandé.");
+        add("ACCOUNT_LIMIT_ALLOWS_NO_QUANTITY", CORRECT_REQUEST,
+                "Une limite du compte n’autorise aucune quantité de ce marché avec ce stop loss.");
         add("NOTIONAL_INVALID", CORRECT_REQUEST, "La valeur du plan doit être positive.");
         add("PLAN_PREPARATION_IN_PROGRESS", RETRY_LATER, "Ce plan est déjà en préparation. Réessayez dans un instant.");
         add("PLAN_PREPARATION_ALREADY_REFUSED", ACT_FIRST,

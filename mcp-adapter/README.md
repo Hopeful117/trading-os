@@ -17,6 +17,7 @@ Direct application tools:
 - `read_market_watch`
 - `read_market_links`
 - `check_idea_overlap`
+- `compare_plan_sizes`
 - `follow_positions`
 - `read_market`
 - `check_trade_idea`
@@ -47,6 +48,11 @@ With an amount, Trading OS calculates the quantity, rounds it down, and refuses 
 request when the market minimum or a limit of the account makes it impossible. The plan is marked as prepared by the
 agent. The tool accepts nothing and places no order. It needs the `plans:create`
 permission on the exact broker account and a stable `idempotency_key`.
+
+`compare_plan_sizes` compares one to five stop losses on one account before a plan exists (Story 0287).
+For each one it gives the largest quantity the account allows and, with the amount the trader
+accepts to lose, the quantity, the planned risk and the gain at each target. The values come from the
+calculation of `prepare_trade_plan`. It needs the same `plans:create` grant, and it stores nothing.
 
 `decide_trade_plan` shows the trader a form in which they accept or reject one
 proposed Trade Plan (ADR-104). The tool has no argument for the decision: only
