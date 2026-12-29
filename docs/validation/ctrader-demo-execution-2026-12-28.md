@@ -55,7 +55,7 @@ The first run also found that an account with an open position could not be sync
 | Drill | Today | How to run it |
 |---|---|---|
 | **Repeated request** | Covered by automated tests. A plan can create only one execution, and a finished execution cannot be submitted again | On a plan already executed, send the creation and the execution again. Expected: two refusals, no new execution, no new order. No open market needed |
-| **Refusal by cTrader itself** | Never seen with the real provider. Attempts 1 and 2 were stopped by Trading OS | To be designed. Trading OS checks most causes first, so a natural refusal is hard to produce |
-| **Lost answer after sending** | Covered by tests with a local fake cTrader server | To be designed. cTrader answers too quickly to cut the network by hand. A local relay that drops the answer would make it repeatable |
+| **Refusal by cTrader itself** | Never seen with the real provider. Attempts 1 and 2 were stopped by Trading OS | Trading OS checks most causes first, so a natural refusal is hard to produce. Method proposed in [Story 0272](../architecture/stories/0272-ctrader-drill-relay/story.md) |
+| **Lost answer after sending** | Covered by tests with a local fake cTrader server | cTrader answers too quickly to cut the network by hand. Method proposed in [Story 0272](../architecture/stories/0272-ctrader-drill-relay/story.md): a local relay that drops the answer |
 
 The last two need an open market, execution enabled and the agreement of the trader.
