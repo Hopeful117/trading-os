@@ -50,6 +50,7 @@ async def test_server_exposes_bounded_tools(fake_client):
         "prepare_trade_plan",
         "get_active_scan",
         "start_market_scan",
+        "compare_markets",
         "read_market",
         "check_trade_idea",
         "get_market_thesis",
@@ -336,6 +337,21 @@ async def test_read_market_gives_the_reason_when_the_candles_cannot_be_read(fake
     assert "timeframes" not in answer
 
 
+@pytest.mark.asyncio
+async def test_compare_markets_only_reads_the_requested_markets(fake_client):
+    markets = [f"00000000-0000-0000-0000-00000000000{index}" for index in range(1, 4)]
+    async with Client(server.mcp, raise_exceptions=True) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        result = await client.call_tool("compare_markets", {"market_ids": markets})
+        for refused in ([], markets * 4):
+            assert (await client.call_tool("compare_markets", {"market_ids": refused})).is_error is True
+
+    assert "never present them as a signal" in " ".join(tools["compare_markets"].description.split())
+    assert result.content[0].text == fake_client.response
+    assert fake_client.calls == [("/api/v1/intelligence/market-comparison", {"marketIds": markets})]
+    assert fake_client.post_calls == []
+
+
 IDEA = {"market_id": "00000000-0000-0000-0000-000000000001", "direction": "LONG", "entry_type": "MARKET",
         "stop_loss": "1.0960", "targets": ["1.1060", "1.1120"]}
 
@@ -549,6 +565,7 @@ async def test_server_starts_over_stdio():
         "prepare_trade_plan",
         "get_active_scan",
         "start_market_scan",
+            "compare_markets",
             "read_market",
             "check_trade_idea",
             "get_market_thesis",

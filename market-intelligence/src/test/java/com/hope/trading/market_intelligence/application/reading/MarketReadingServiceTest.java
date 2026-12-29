@@ -234,6 +234,32 @@ class MarketReadingServiceTest {
     }
 
     @Test
+    void aComparisonUsesTheSameFactsAndCandlesAndStaysShort() throws Exception {
+        List<UUID> markets = java.util.stream.Stream.generate(UUID::randomUUID).limit(10).toList();
+        when(marketData.findPriceSnapshots(any())).thenAnswer(call -> ((MarketPriceSnapshotRequest) call.getArgument(0))
+                .marketIds().stream().map(id -> new MarketPriceSnapshotResponse(id, "EUR/USD", null,
+                        new BigDecimal("1.07010"), new BigDecimal("1.07014"), true, NOW, "FRESH", null, null, NOW))
+                .toList());
+        MarketComparisonService comparisons = new MarketComparisonService(readings, profile, clock);
+
+        MarketComparison comparison = comparisons.compare(markets);
+
+        assertThat(comparison.notRead()).isEmpty();
+        verify(marketData, times(1)).findPriceSnapshots(any());
+        verify(marketData, times(30)).findOhlc(any(), any(), anyInt());
+        List<MarketComparison.Market> compared = new ArrayList<>(comparison.withSituation());
+        compared.addAll(comparison.withoutSituation());
+        MarketReading reading = readings.read(markets.getFirst());
+        assertThat(compared.getFirst().price().value()).isEqualByComparingTo(reading.referencePrice().price());
+        assertThat(compared.getFirst().trends()).extracting(MarketComparison.Trend::direction)
+                .containsExactlyElementsOf(reading.timeframes().stream().map(Timeframe::direction).toList());
+        comparisons.compare(markets);
+        verify(marketData, times(30)).findOhlc(any(), any(), anyInt());
+        String json = new ObjectMapper().registerModule(new JavaTimeModule()).writeValueAsString(comparison);
+        assertThat(json.length()).isLessThan(15_000);
+    }
+
+    @Test
     void staysShortAndWithoutInternalReferences() throws Exception {
         String json = new ObjectMapper().registerModule(new JavaTimeModule())
                 .writeValueAsString(readings.read(MARKET));
@@ -294,7 +320,7 @@ class MarketReadingServiceTest {
         return BigDecimal.valueOf(value).setScale(5, RoundingMode.HALF_UP);
     }
 
-    private static TrendContextProfile profile() {
+    static TrendContextProfile profile() {
         Map<TrendContextRole, TrendContextRoleDefinition> roles = new EnumMap<>(TrendContextRole.class);
         roles.put(TrendContextRole.BIAS, new TrendContextRoleDefinition(
                 TrendContextRole.BIAS, "FOUR_HOURS", Duration.ofHours(4), true, 60, 60));

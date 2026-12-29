@@ -45,16 +45,36 @@ public class MarketReadingService {
     }
 
     public MarketReading read(UUID marketId) {
-        return read(marketId, LEVELS_PER_SIDE);
+        return read(marketId, price(marketId), LEVELS_PER_SIDE);
     }
 
     /** The same reading, without leaving out the farther levels. */
     public MarketReading readAllLevels(UUID marketId) {
-        return read(marketId, Integer.MAX_VALUE);
+        return readAllLevels(marketId, price(marketId));
     }
 
-    private MarketReading read(UUID marketId, int levelsPerSide) {
-        MarketPriceSnapshotResponse snapshot = snapshot(marketId);
+    /** With a price asked for in advance. Without one, the last finished candle replaces it. */
+    public MarketReading readAllLevels(UUID marketId, MarketPriceSnapshotResponse price) {
+        return read(marketId, price, Integer.MAX_VALUE);
+    }
+
+    /** The prices of several markets in one request. A market without a price is absent. */
+    public Map<UUID, MarketPriceSnapshotResponse> prices(List<UUID> marketIds, Duration timeoutPerMarket) {
+        Map<UUID, MarketPriceSnapshotResponse> prices = new HashMap<>();
+        try {
+            marketData.findPriceSnapshots(new MarketPriceSnapshotRequest(marketIds, null, timeoutPerMarket, null))
+                    .forEach(price -> prices.put(price.marketId(), price));
+        } catch (RuntimeException exception) {
+            log.warn("Market reading prices unavailable markets={} errorType={}",
+                    marketIds, exception.getClass().getSimpleName());
+        }
+        return prices;
+    }
+
+    private MarketReading read(UUID marketId, MarketPriceSnapshotResponse snapshot, int levelsPerSide) {
+        if (snapshot != null && "UNKNOWN_MARKET".equals(snapshot.status())) {
+            throw new MarketReadingException("MARKET_NOT_FOUND", "Unknown market " + marketId, 404);
+        }
         MarketReadingCandles.Candles read = candles.read(marketId);
         Instant now = clock.instant();
         TrendContextAssessmentInput input = input(marketId, read, now);
@@ -102,21 +122,8 @@ public class MarketReadingService {
         return structures;
     }
 
-    /** The price is useful but not required: the last finished candle replaces it. */
-    private MarketPriceSnapshotResponse snapshot(UUID marketId) {
-        MarketPriceSnapshotResponse snapshot;
-        try {
-            snapshot = marketData.findPriceSnapshots(new MarketPriceSnapshotRequest(
-                    List.of(marketId), null, PRICE_TIMEOUT, null)).stream().findFirst().orElse(null);
-        } catch (RuntimeException exception) {
-            log.warn("Market reading price unavailable market={} errorType={}",
-                    marketId, exception.getClass().getSimpleName());
-            return null;
-        }
-        if (snapshot != null && "UNKNOWN_MARKET".equals(snapshot.status())) {
-            throw new MarketReadingException("MARKET_NOT_FOUND", "Unknown market " + marketId, 404);
-        }
-        return snapshot;
+    private MarketPriceSnapshotResponse price(UUID marketId) {
+        return prices(List.of(marketId), PRICE_TIMEOUT).get(marketId);
     }
 
     /** The most recent of the received price and the last finished candle. */

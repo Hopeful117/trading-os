@@ -1,5 +1,7 @@
 package com.hope.trading.market_intelligence.adapter.web;
 
+import com.hope.trading.market_intelligence.application.reading.MarketComparison;
+import com.hope.trading.market_intelligence.application.reading.MarketComparisonService;
 import com.hope.trading.market_intelligence.application.reading.MarketReading;
 import com.hope.trading.market_intelligence.application.reading.MarketReadingException;
 import com.hope.trading.market_intelligence.application.reading.MarketReadingService;
@@ -22,26 +24,29 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
-/** Public market data only, for the trader and for an authenticated agent (Stories 0274 and 0275). */
+/** Public market data only, for the trader and for an authenticated agent (Stories 0274 to 0276). */
 @RestController
-@RequestMapping("/api/v1/intelligence/market-readings")
+@RequestMapping("/api/v1/intelligence")
 public class MarketReadingController {
     private final MarketReadingService readings;
     private final TradeIdeaService ideas;
+    private final MarketComparisonService comparisons;
 
-    public MarketReadingController(MarketReadingService readings, TradeIdeaService ideas) {
+    public MarketReadingController(MarketReadingService readings, TradeIdeaService ideas,
+                                   MarketComparisonService comparisons) {
         this.readings = readings;
         this.ideas = ideas;
+        this.comparisons = comparisons;
     }
 
-    @GetMapping("/{marketId}")
+    @GetMapping("/market-readings/{marketId}")
     public ResponseEntity<MarketReading> read(Authentication authentication, @PathVariable UUID marketId) {
         requireActor(authentication);
         return ResponseEntity.ok(readings.read(marketId));
     }
 
     /** Compares the prices of an idea with the market. It creates no plan (Story 0275). */
-    @GetMapping("/{marketId}/trade-idea")
+    @GetMapping("/market-readings/{marketId}/trade-idea")
     public ResponseEntity<TradeIdeaCheck> checkIdea(
             Authentication authentication, @PathVariable UUID marketId,
             @RequestParam TradeDirection direction, @RequestParam EntryType entryType,
@@ -50,6 +55,14 @@ public class MarketReadingController {
         requireActor(authentication);
         return ResponseEntity.ok(ideas.check(
                 new TradeIdea(marketId, direction, entryType, entryPrice, stopLoss, targets)));
+    }
+
+    /** Says which markets are in a known situation, and why. It creates no scan and no opportunity (Story 0276). */
+    @GetMapping("/market-comparison")
+    public ResponseEntity<MarketComparison> compare(Authentication authentication,
+                                                    @RequestParam List<UUID> marketIds) {
+        requireActor(authentication);
+        return ResponseEntity.ok(comparisons.compare(marketIds));
     }
 
     private static void requireActor(Authentication authentication) {
