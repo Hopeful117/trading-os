@@ -69,9 +69,8 @@ public class MarketLinksService {
                 series.add(outcome.series());
                 markets.add(new Market(marketId, names.get(marketId), outcome.series().closes().lastKey()));
             } else {
-                notRead.add(new NotRead(marketId, names.get(marketId), !found.containsKey(marketId)
-                        ? NotReadReason.UNKNOWN_MARKET : outcome == null
-                        ? NotReadReason.TIME_LIMIT : outcome.failure()));
+                notRead.add(new NotRead(marketId, names.get(marketId),
+                        problem(found.containsKey(marketId), outcome)));
             }
         }
         List<Link> links = new ArrayList<>();
@@ -86,6 +85,43 @@ public class MarketLinksService {
                 MarketLinksCalculator.LINK_DAYS, MarketLinksCalculator.MINIMUM_LINK_DAYS,
                 MarketLinksCalculator.MINIMUM_CURRENCIES, false),
                 markets, MarketLinksCalculator.ranking(series), links, notCalculated, notRead);
+    }
+
+    /** The links of one market with the others, by identifier: two markets can have the same name (Story 0282). */
+    public LinksToMarket readLinksTo(UUID marketId, List<UUID> requested) {
+        List<UUID> others = requested.stream().distinct().filter(other -> !other.equals(marketId)).toList();
+        if (others.isEmpty() || others.size() >= MAX_MARKETS) {
+            throw new IllegalArgumentException("Between 1 and " + (MAX_MARKETS - 1) + " other markets are required");
+        }
+        List<UUID> marketIds = new ArrayList<>(others);
+        marketIds.addFirst(marketId);
+        Map<UUID, MarketResponse> found = catalogue(marketIds);
+        // The links need the finished days only, not the prices of now.
+        Map<UUID, Outcome> outcomes = MarketsInTime.read("market-links",
+                marketIds.stream().filter(found::containsKey).toList(), timeLimit,
+                () -> id -> outcome(found.get(id), id.toString(), null));
+
+        Outcome market = outcomes.get(marketId);
+        NotReadReason marketProblem = problem(found.containsKey(marketId), market);
+        List<LinksToMarket.LinkTo> links = others.stream().map(other -> {
+            if (marketProblem != null) return LinksToMarket.LinkTo.missing(other, marketProblem.name(), marketId);
+            NotReadReason problem = problem(found.containsKey(other), outcomes.get(other));
+            if (problem != null) return LinksToMarket.LinkTo.missing(other, problem.name(), other);
+            List<Link> calculated = new ArrayList<>();
+            List<NotLinked> notCalculated = new ArrayList<>();
+            MarketLinksCalculator.link(market.series(), outcomes.get(other).series(), calculated, notCalculated);
+            if (calculated.isEmpty()) {
+                return LinksToMarket.LinkTo.missing(other, notCalculated.getFirst().reason().name(), null);
+            }
+            Link link = calculated.getFirst();
+            return new LinksToMarket.LinkTo(other, link.value(), link.days(), link.linked(), null, null);
+        }).toList();
+        return new LinksToMarket(marketId, MarketLinksCalculator.LINKED_FROM, links);
+    }
+
+    private static NotReadReason problem(boolean known, Outcome outcome) {
+        if (!known) return NotReadReason.UNKNOWN_MARKET;
+        return outcome == null ? NotReadReason.TIME_LIMIT : outcome.failure();
     }
 
     private Map<UUID, MarketResponse> catalogue(List<UUID> marketIds) {

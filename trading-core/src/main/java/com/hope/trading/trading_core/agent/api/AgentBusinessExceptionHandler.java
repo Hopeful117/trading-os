@@ -1,6 +1,7 @@
 package com.hope.trading.trading_core.agent.api;
 
 import com.hope.trading.trading_core.api.Refusals;
+import com.hope.trading.trading_core.ideaoverlap.IdeaMarketNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -20,6 +21,12 @@ public class AgentBusinessExceptionHandler {
     ResponseEntity<ProblemDetail> dataUnavailable(AgentBusinessDataUnavailableException exception,
                                                   HttpServletRequest request) {
         return response(HttpStatus.SERVICE_UNAVAILABLE, "UPSTREAM_UNAVAILABLE", request);
+    }
+
+    @ExceptionHandler(IdeaMarketNotFoundException.class)
+    ResponseEntity<ProblemDetail> ideaMarketNotFound(IdeaMarketNotFoundException exception,
+                                                     HttpServletRequest request) {
+        return response(HttpStatus.NOT_FOUND, "MARKET_NOT_FOUND", request);
     }
 
     private ResponseEntity<ProblemDetail> response(HttpStatus status, String code, HttpServletRequest request) {

@@ -1,6 +1,6 @@
 # Story 0281: See Which Currency Leads and Which Markets Move Together
 
-**Status:** Approved on 2026-12-29, developed, waiting for the review and the real trial
+**Status:** Approved and merged on 2026-12-29 (PR 359), waiting for the installation and the real trial
 **Primary modules:** `market-intelligence`, `mcp-adapter`
 **Baseline:** `main` at `75587baf`, the merge of PR 358 (Story 0280)
 

@@ -214,6 +214,40 @@ class MarketLinksServiceTest {
                 .isInstanceOfSatisfying(MarketReadingException.class, refusal -> assertThat(refusal.status()).isEqualTo(503));
     }
 
+    @Test
+    void linksOneMarketWithTheOthersByIdentifier() {
+        UUID euro = market("EUR", "USD", 70, MarketLinksServiceTest::zigzag, 1);
+        UUID sameName = market("EUR", "USD", 70, MarketLinksServiceTest::zigzag, 1);
+        UUID opposite = market("USD", "CHF", 70, day -> 1 / zigzag(day), 1);
+        UUID flat = market("AUD", "USD", 70, day -> 1, 1);
+        UUID empty = market("NZD", "USD", 0, day -> 1, 1);
+        UUID unknown = UUID.randomUUID();
+
+        LinksToMarket links = service.readLinksTo(euro, List.of(sameName, euro, opposite, flat, empty, unknown));
+
+        assertThat(links.linkedFrom()).isEqualByComparingTo("0.7");
+        assertThat(links.links()).containsExactly(
+                new LinksToMarket.LinkTo(sameName, new BigDecimal("1.00"), 60, true, null, null),
+                new LinksToMarket.LinkTo(opposite, new BigDecimal("-1.00"), 60, true, null, null),
+                LinksToMarket.LinkTo.missing(flat, "NO_MOVE", null),
+                LinksToMarket.LinkTo.missing(empty, "CANDLES_UNAVAILABLE", empty),
+                LinksToMarket.LinkTo.missing(unknown, "UNKNOWN_MARKET", unknown));
+        verifyNoInteractions(readings);
+    }
+
+    @Test
+    void namesTheMarketOfTheIdeaWhenItCannotBeRead() {
+        UUID empty = market("NZD", "USD", 0, day -> 1, 1);
+        UUID euro = market("EUR", "USD", 70, MarketLinksServiceTest::zigzag, 1);
+
+        assertThat(service.readLinksTo(empty, List.of(euro)).links())
+                .containsExactly(LinksToMarket.LinkTo.missing(euro, "CANDLES_UNAVAILABLE", empty));
+        for (List<UUID> wrong : List.of(List.of(empty),
+                java.util.stream.Stream.generate(UUID::randomUUID).limit(10).toList())) {
+            assertThatThrownBy(() -> service.readLinksTo(empty, wrong)).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
     private MarketLinksService service(Duration limit) {
         return new MarketLinksService(marketData, readings, daily, Clock.fixed(NOW, ZoneOffset.UTC), limit);
     }
