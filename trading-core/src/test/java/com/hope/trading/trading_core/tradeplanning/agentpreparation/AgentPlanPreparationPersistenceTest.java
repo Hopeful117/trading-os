@@ -41,6 +41,7 @@ class AgentPlanPreparationPersistenceTest {
         assertThat(service.recordOf(ownerId, planId)).hasValueSatisfying(value -> {
             assertThat(value.agentName()).isEqualTo("Claude");
             assertThat(value.preparedAt()).isEqualTo(now);
+            assertThat(value.referencePrice()).isEqualTo("1.0686");
         });
         assertThat(preparations.findFirstByOwnerUserIdAndTradePlanId(ownerId, planId)).hasValueSatisfying(value -> {
             assertThat(value.riskAmount()).isEqualByComparingTo("4");

@@ -9,6 +9,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from typing import Any, Protocol
+from ipaddress import ip_address, ip_network
 from urllib.parse import urlparse
 
 import httpx
@@ -462,13 +463,28 @@ def clear_runtime_credential() -> None:
     _cached_configuration = None
 
 
+# Loopback, private networks, and the range that Tailscale uses. The link itself holds no secret.
+_PRIVATE_NETWORKS = tuple(map(ip_network, (
+    "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10")))
+
+
 def web_url() -> str:
     """Address of the web interface; the default is the one Docker Compose serves."""
     value = os.getenv("TRADING_OS_WEB_URL", "http://localhost:17085").rstrip("/")
     parsed = urlparse(value)
-    if parsed.hostname not in {"127.0.0.1", "localhost", "::1"} and parsed.scheme != "https":
-        raise RuntimeError("TRADING_OS_WEB_URL must use HTTPS outside localhost")
+    if parsed.scheme != "https" and not (parsed.scheme == "http" and _is_private_host(parsed.hostname)):
+        raise RuntimeError("TRADING_OS_WEB_URL must use HTTPS outside localhost and private networks")
     return value
+
+
+def _is_private_host(host: str | None) -> bool:
+    if host in {"localhost", "::1"}:
+        return True
+    try:
+        address = ip_address(host or "")
+    except ValueError:
+        return False
+    return any(address in network for network in _PRIVATE_NETWORKS)
 
 
 def client_from_environment() -> TradingOsClient:

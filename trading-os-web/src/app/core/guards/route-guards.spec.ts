@@ -40,17 +40,19 @@ describe('Route guards', () => {
       expect(router.createUrlTree).not.toHaveBeenCalled();
     });
 
-    it('redirects to /login when the user is not authenticated', () => {
+    it('redirects to /login and keeps the page that was asked for', () => {
       authService.isLoggedIn.mockReturnValue(false);
       const loginTree = {} as ReturnType<Router['createUrlTree']>;
       router.createUrlTree.mockReturnValue(loginTree);
 
       const result = TestBed.runInInjectionContext(() =>
-        guard(undefined as never, undefined as never),
+        guard(undefined as never, { url: '/trade-planning/plans/tp-1/versions/1' } as never),
       );
 
       expect(result).toBe(loginTree);
-      expect(router.createUrlTree).toHaveBeenCalledWith(['/login']);
+      expect(router.createUrlTree).toHaveBeenCalledWith(['/login'], {
+        queryParams: { returnUrl: '/trade-planning/plans/tp-1/versions/1' },
+      });
     });
   });
 

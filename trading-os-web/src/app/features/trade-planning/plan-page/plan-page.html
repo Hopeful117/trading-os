@@ -121,6 +121,11 @@
               <span class="entry-type">{{ view.plan.entryType }}</span>
             </div>
           </header>
+          <app-plan-live-price
+            [plan]="view.plan"
+            [live]="livePrice(view.plan) | async"
+            [referencePrice]="(agentPreparation$ | async)?.referencePrice"
+          />
           <section class="facts-grid">
             <div class="fact">
               <span class="label">Entry price</span>
@@ -163,6 +168,10 @@
             <div class="fact">
               <span class="label">Expires</span>
               <span class="value">{{ view.plan.expiresAt | date: 'MMM d, HH:mm' }}</span>
+            </div>
+            <div class="fact">
+              <span class="label">Account</span>
+              <span class="value">{{ accountName(view.plan) | async }}</span>
             </div>
           </section>
 
@@ -259,13 +268,8 @@
                 >Updated {{ view.market?.marketState?.lastUpdated | date: 'MMM d, HH:mm' }}</span
               >
             </div>
-            @let ticker = view.ticker$ | async;
-            @if (ticker === 'INTERRUPTED') {
-              <p class="market-loading" role="status" data-testid="live-price-interrupted">
-                Les prix en direct sont interrompus. Reconnexion automatique en cours…
-              </p>
-            } @else if (ticker) {
-              <app-price-age [at]="ticker.occurredAt" />
+            @let ticker = (livePrice(view.plan) | async)?.ticker;
+            @if (ticker && typeof ticker === 'object') {
               <div class="ticker-grid" data-testid="market-ticker">
                 <article class="ticker-card ticker-card--primary">
                   <span>Last</span
@@ -287,8 +291,6 @@
                   </article>
                 }
               </div>
-            } @else {
-              <p class="market-loading">Waiting for live ticker…</p>
             }
             <app-market-chart [history]="view.candles ?? []" />
           </section>
@@ -488,35 +490,11 @@
             </div>
           </header>
 
-          <ng-container
-            [ngTemplateOutlet]="orderReadback"
-            [ngTemplateOutletContext]="{ $implicit: view.plan }"
+          <app-plan-live-price
+            [plan]="view.plan"
+            [live]="livePrice(view.plan) | async"
+            [referencePrice]="(agentPreparation$ | async)?.referencePrice"
           />
-
-          <section class="risk-summary">
-            <h2>Risk evaluation</h2>
-            <div class="risk-grid">
-              <div class="fact">
-                <span class="label">Evaluation</span>
-                <span class="value">{{ view.decision.evaluationId }}</span>
-              </div>
-              <div class="fact">
-                <span class="label">Approved</span>
-                <span class="value" [class.approved]="view.decision.approved">
-                  {{ view.decision.approved ? 'Yes' : 'No' }}
-                </span>
-              </div>
-              <div class="fact">
-                <span class="label">Evaluated at</span>
-                <span class="value">{{ view.decision.evaluatedAt | date: 'MMM d, HH:mm:ss' }}</span>
-              </div>
-            </div>
-            <p data-testid="risk-checked-again">
-              Trading OS contrôle à nouveau le risque avec les données actuelles juste avant
-              d’envoyer l’ordre.
-            </p>
-          </section>
-
           @if (view.decision.reasons.length > 0) {
             <section class="risk-details">
               <h2>Reasons</h2>
@@ -551,6 +529,35 @@
             </section>
           }
 
+          <ng-container
+            [ngTemplateOutlet]="orderReadback"
+            [ngTemplateOutletContext]="{ $implicit: view.plan }"
+          />
+
+          <section class="risk-summary">
+            <h2>Risk evaluation</h2>
+            <div class="risk-grid">
+              <div class="fact">
+                <span class="label">Evaluation</span>
+                <span class="value">{{ view.decision.evaluationId }}</span>
+              </div>
+              <div class="fact">
+                <span class="label">Approved</span>
+                <span class="value" [class.approved]="view.decision.approved">
+                  {{ view.decision.approved ? 'Yes' : 'No' }}
+                </span>
+              </div>
+              <div class="fact">
+                <span class="label">Evaluated at</span>
+                <span class="value">{{ view.decision.evaluatedAt | date: 'MMM d, HH:mm:ss' }}</span>
+              </div>
+            </div>
+            <p data-testid="risk-checked-again">
+              Trading OS contrôle à nouveau le risque avec les données actuelles juste avant
+              d’envoyer l’ordre.
+            </p>
+          </section>
+
           <footer class="card-actions">
             <button
               class="btn-accept"
@@ -575,6 +582,11 @@
             </div>
           </header>
 
+          <app-plan-live-price
+            [plan]="view.plan"
+            [live]="livePrice(view.plan) | async"
+            [referencePrice]="(agentPreparation$ | async)?.referencePrice"
+          />
           <ng-container
             [ngTemplateOutlet]="orderReadback"
             [ngTemplateOutletContext]="{ $implicit: view.plan }"
@@ -629,7 +641,7 @@
             </div>
             <div class="fact">
               <span class="label">Account</span>
-              <span class="value">{{ view.plan.tradingAccountId }}</span>
+              <span class="value">{{ accountName(view.plan) | async }}</span>
             </div>
           </section>
 
@@ -679,6 +691,12 @@
             </div>
           </header>
 
+          @if (timeToOrder((agentPreparation$ | async)?.preparedAt, view.execution); as time) {
+            <p class="client-decision" data-testid="time-to-order">
+              Temps entre le plan et l’ordre : {{ time }}
+            </p>
+          }
+
           <section class="facts-grid execution-context" data-testid="execution-context">
             <div class="fact">
               <span class="label">Quantity</span>
@@ -686,7 +704,7 @@
             </div>
             <div class="fact">
               <span class="label">Account</span>
-              <span class="value">{{ view.plan.tradingAccountId }}</span>
+              <span class="value">{{ accountName(view.plan) | async }}</span>
             </div>
           </section>
 
@@ -984,8 +1002,12 @@
         </span>
       </div>
       <div class="fact">
+        <span class="label">Planned loss</span>
+        <span class="value loss">{{ plan.monetaryRisk | number: '1.2-2' }}</span>
+      </div>
+      <div class="fact">
         <span class="label">Account</span>
-        <span class="value">{{ plan.tradingAccountId }}</span>
+        <span class="value">{{ accountName(plan) | async }}</span>
       </div>
       <div class="fact">
         <span class="label">Expires</span>

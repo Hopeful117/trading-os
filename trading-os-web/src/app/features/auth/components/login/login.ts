@@ -35,9 +35,9 @@ export class LoginComponent {
 
     this.authService.login(this.loginRequest).subscribe({
       next: () => {
-        // After an expired session, the trader comes back to the page they were on.
+        // The trader comes back to the page they were on or asked for. Only a path of this site.
         const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
-        this.router.navigateByUrl(returnUrl?.startsWith('/') ? returnUrl : '/');
+        this.router.navigateByUrl(/^\/(?![/\\])/.test(returnUrl ?? '') ? returnUrl! : '/');
       },
       error: (error: { status?: number }) => {
         this.errorMessage.set(
