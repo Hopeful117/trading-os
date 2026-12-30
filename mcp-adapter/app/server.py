@@ -204,8 +204,14 @@ def check_trade_idea(
     stop_loss: Annotated[Price, Field(description="Stop-loss price.")],
     targets: Annotated[list[Price], Field(min_length=1, max_length=5, description="Target prices.")],
     entry_price: Annotated[Price | None, Field(description="Required for LIMIT, forbidden for MARKET.")] = None,
+    idea_from: Annotated[Literal["TRADER", "CLAUDE"], Field(
+        description="Who chose this trade: CLAUDE when you proposed it yourself, TRADER otherwise.")] = "TRADER",
 ) -> str:
-    """Compare a stop loss and targets with the market before prepare_trade_plan. It creates and stores nothing.
+    """Compare a stop loss and targets with the market before prepare_trade_plan. It creates no plan and no order.
+
+    Trading OS keeps the idea to measure later what happened next, for read_checked_ideas. idea_from says who had it: if
+    you proposed the direction and the prices, it is CLAUDE, also when the trader agreed. If it is not clear, ask or use
+    TRADER. Never check an idea only to fill this record, and never choose the origin from the expected result.
 
     It returns the distances in price and in ATR, the price levels before the stop and before each target, the
     reward against the risk, the spread, the trend, the highs and lows of the previous day and week on the way, and
@@ -227,11 +233,32 @@ def check_trade_idea(
     or fewer measuredHours than openHours, means that a wide spread may not be known: never call it a small one."""
     params: dict[str, object] = {"direction": direction, "entryType": entry_type,
                                  "stopLoss": plain_number(stop_loss),
-                                 "targets": [plain_number(target) for target in targets]}
+                                 "targets": [plain_number(target) for target in targets],
+                                 "origin": idea_from}
     if entry_price is not None:
         params["entryPrice"] = plain_number(entry_price)
     return _safe_get(f"/api/v1/intelligence/market-readings/{market_id}/trade-idea", params,
                      timeout_seconds=MARKET_READING_TIMEOUT)
+
+
+@mcp.tool()
+def read_checked_ideas(
+    since: Annotated[AwareDatetime | None, Field(description="Start of the period, with its time zone. The last 30 "
+                                                             "days by default.")] = None,
+) -> str:
+    """Read the ideas checked with check_trade_idea and what happened next, also for those that never became a trade.
+    It changes nothing.
+
+    The result is in R: 1 R is the amount risked, so -1 is a loss at the stop. An idea lasts 24 hours at most, ends before
+    the weekend, and uses its first target only. It is measured about 30 minutes after its end: without a result, say
+    that it is waiting. NOT_MEASURABLE is not a loss: give its reason. A revised idea was replaced within an hour and
+    does not count. These are not executed trades and not money. The spread of the check is counted, but commissions,
+    overnight fees and wider spreads later are not: a sale kept during the daily pause can look better than it was.
+    Without averageR, too few ideas are finished: give the list, calculate no average or success rate yourself and
+    never compare the trader with Claude. With averageR, say how many ideas it covers and that luck is still possible.
+    Never use it as a reason to take a trade."""
+    params = {"since": since.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")} if since else None
+    return _safe_get("/api/v1/intelligence/checked-ideas", params)
 
 
 @mcp.tool()

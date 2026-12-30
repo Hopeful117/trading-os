@@ -56,6 +56,7 @@ async def test_server_exposes_bounded_tools(fake_client):
         "forecast_range",
         "read_market",
         "check_trade_idea",
+        "read_checked_ideas",
         "read_economic_calendar",
         "get_market_thesis",
         "get_opportunities",
@@ -431,6 +432,23 @@ async def test_read_economic_calendar_names_its_limits(fake_client):
     assert fake_client.post_calls == []
 
 
+@pytest.mark.asyncio
+async def test_read_checked_ideas_changes_nothing_and_names_its_limits(fake_client):
+    async with Client(server.mcp, raise_exceptions=True) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        result = await client.call_tool("read_checked_ideas", {})
+        await client.call_tool("read_checked_ideas", {"since": "2026-12-30T09:00:00+01:00"})
+        assert (await client.call_tool("read_checked_ideas", {"since": "2026-12-30T09:00:00"})).is_error is True
+
+    description = " ".join(tools["read_checked_ideas"].description.split())
+    assert "These are not executed trades and not money" in description
+    assert "calculate no average or success rate yourself" in description
+    assert result.content[0].text == fake_client.response
+    path = "/api/v1/intelligence/checked-ideas"
+    assert fake_client.calls == [(path, None), (path, {"since": "2026-12-30T08:00:00Z"})]
+    assert fake_client.post_calls == []
+
+
 IDEA = {"market_id": "00000000-0000-0000-0000-000000000001", "direction": "LONG", "entry_type": "MARKET",
         "stop_loss": "1.0960", "targets": ["1.1060", "1.1120"]}
 
@@ -440,22 +458,26 @@ async def test_check_trade_idea_sends_the_prices_and_creates_nothing(fake_client
     async with Client(server.mcp, raise_exceptions=True) as client:
         tools = {tool.name: tool for tool in (await client.list_tools()).tools}
         result = await client.call_tool("check_trade_idea", IDEA)
-        await client.call_tool("check_trade_idea", {**IDEA, "entry_type": "LIMIT", "entry_price": "1.0990"})
+        await client.call_tool("check_trade_idea", {**IDEA, "entry_type": "LIMIT", "entry_price": "1.0990",
+                                                    "idea_from": "CLAUDE"})
 
     path = "/api/v1/intelligence/market-readings/00000000-0000-0000-0000-000000000001/trade-idea"
-    market = {"direction": "LONG", "entryType": "MARKET", "stopLoss": "1.0960", "targets": ["1.1060", "1.1120"]}
+    market = {"direction": "LONG", "entryType": "MARKET", "stopLoss": "1.0960", "targets": ["1.1060", "1.1120"],
+              "origin": "TRADER"}
     description = " ".join(tools["check_trade_idea"].description.split())
     assert "no verdict" in description
     assert "Never say which price is touched first" in description
     assert "give none of your own" in description
     assert "When its warning is true, always tell the trader" in description
     assert result.content[0].text == fake_client.response
-    assert fake_client.calls == [(path, market), (path, {**market, "entryType": "LIMIT", "entryPrice": "1.0990"})]
+    assert fake_client.calls == [(path, market), (path, {**market, "entryType": "LIMIT", "entryPrice": "1.0990",
+                                                         "origin": "CLAUDE"})]
     assert fake_client.post_calls == []
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("change", [{"targets": []}, {"stop_loss": "-1"}, {"direction": "BUY"},
+                                    {"idea_from": "SOMEONE"},
                                     {"targets": ["1.2"] * 6}])
 async def test_check_trade_idea_rejects_invalid_values(fake_client, change):
     async with Client(server.mcp, raise_exceptions=True) as client:
@@ -654,6 +676,7 @@ async def test_server_starts_over_stdio():
         "forecast_range",
             "read_market",
             "check_trade_idea",
+            "read_checked_ideas",
         "read_economic_calendar",
             "get_market_thesis",
             "get_opportunities",

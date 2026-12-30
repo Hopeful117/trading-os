@@ -22,6 +22,7 @@ Direct application tools:
 - `follow_positions`
 - `read_market`
 - `check_trade_idea`
+- `read_checked_ideas`
 - `get_market_thesis`
 - `get_opportunities`
 - `list_authorized_accounts`
@@ -115,7 +116,11 @@ in the way, reward against risk, spread and trend. It also gives the chance that
 and each target are touched in about four hours, with its verified results (Story 0293).
 It names the open hour of the next 24 with the widest usual spread, and warns when this
 spread is at least half of the stop distance (Story 0295). It gives no verdict and no
-direction, needs no account or grant, and creates and stores nothing.
+direction, needs no account or grant, and creates no plan. Trading OS keeps the idea with
+its author, the trader or Claude (Story 0297, ADR-114).
+
+`read_checked_ideas` lists these ideas with what happened next, in R, also when they never
+became a trade. It gives an average for each author only after 30 finished ideas.
 
 `start_market_scan` starts an account-scoped Market Intelligence scan through the
 public Gateway using an explicit bounded list of canonical market IDs. It
