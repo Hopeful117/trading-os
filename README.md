@@ -20,7 +20,7 @@ et prépare un plan à la demande. Le site web permet de suivre le même parcour
 | Trouver des idées | Market Intelligence propose dans Claude des idées sur EUR/USD et GBP/USD, avec une entrée, un stop et un objectif, puis enregistre leur résultat. Sa règle n'est pas prouvée |
 | Vérifier une idée | Distance du stop et des objectifs, spread, probabilité de les toucher et répétition d'une position déjà ouverte |
 | Préparer un plan | Quantité calculée à partir du risque accepté, limites du compte et prix limite d'entrée |
-| Décider et envoyer | Acceptation ou refus du plan, contrôle du risque, puis envoi de l'ordre par le trader |
+| Décider et envoyer | Acceptation ou refus du plan, contrôle du risque, stop et objectif attendus au prix du moment sur cTrader, puis envoi de l'ordre par le trader |
 | Suivre | Positions, historique, fermeture d'une position cTrader et suivi d'un challenge FTMO |
 
 L'amplitude et les probabilités sont affichées avec leurs résultats vérifiés. Elles ne donnent pas la direction du
