@@ -36,5 +36,8 @@ main {
   main {
     width: 100%;
     padding: 16px;
+    /* The window scrolls here, so that an element can stay at the bottom of the screen. */
+    overflow: visible;
+    overflow-x: clip;
   }
 }

@@ -112,7 +112,8 @@ public class AgentPlanPreparationService {
     public Optional<PreparationRecord> recordOf(UUID ownerId, UUID planId) {
         return preparations.findFirstByOwnerUserIdAndTradePlanId(ownerId, planId)
                 .map(preparation -> new PreparationRecord(agents.findById(preparation.agentId())
-                        .map(AgentIdentity::displayName).orElse(null), preparation.createdAt()));
+                        .map(AgentIdentity::displayName).orElse(null), preparation.createdAt(),
+                        preparation.referencePrice().stripTrailingZeros().toPlainString()));
     }
 
     private void create(AgentPrincipal agent, Request request, AgentPlanPreparationEntity preparation, boolean retry) {
