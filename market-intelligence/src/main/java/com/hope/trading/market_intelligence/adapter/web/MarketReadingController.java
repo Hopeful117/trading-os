@@ -1,5 +1,7 @@
 package com.hope.trading.market_intelligence.adapter.web;
 
+import com.hope.trading.market_intelligence.application.ideas.CheckedIdea;
+import com.hope.trading.market_intelligence.application.ideas.CheckedIdeaService;
 import com.hope.trading.market_intelligence.application.reading.MarketComparison;
 import com.hope.trading.market_intelligence.application.reading.MarketComparisonService;
 import com.hope.trading.market_intelligence.application.reading.MarketLinks;
@@ -34,13 +36,16 @@ public class MarketReadingController {
     private final TradeIdeaService ideas;
     private final MarketComparisonService comparisons;
     private final MarketLinksService links;
+    private final CheckedIdeaService checkedIdeas;
 
     public MarketReadingController(MarketReadingService readings, TradeIdeaService ideas,
-                                   MarketComparisonService comparisons, MarketLinksService links) {
+                                   MarketComparisonService comparisons, MarketLinksService links,
+                                   CheckedIdeaService checkedIdeas) {
         this.readings = readings;
         this.ideas = ideas;
         this.comparisons = comparisons;
         this.links = links;
+        this.checkedIdeas = checkedIdeas;
     }
 
     @GetMapping("/market-readings/{marketId}")
@@ -49,16 +54,22 @@ public class MarketReadingController {
         return ResponseEntity.ok(readings.read(marketId));
     }
 
-    /** Compares the prices of an idea with the market. It creates no plan (Story 0275). */
+    /**
+     * Compares the prices of an idea with the market. It creates no plan (Story 0275).
+     * With an origin, the idea is kept, to know later what happened next (Story 0297).
+     */
     @GetMapping("/market-readings/{marketId}/trade-idea")
     public ResponseEntity<TradeIdeaCheck> checkIdea(
             Authentication authentication, @PathVariable UUID marketId,
             @RequestParam TradeDirection direction, @RequestParam EntryType entryType,
             @RequestParam(required = false) BigDecimal entryPrice, @RequestParam BigDecimal stopLoss,
-            @RequestParam List<BigDecimal> targets) {
-        requireActor(authentication);
-        return ResponseEntity.ok(ideas.check(
-                new TradeIdea(marketId, direction, entryType, entryPrice, stopLoss, targets)));
+            @RequestParam List<BigDecimal> targets,
+            @RequestParam(required = false) CheckedIdea.Origin origin) {
+        UUID trader = traderOf(authentication);
+        TradeIdea idea = new TradeIdea(marketId, direction, entryType, entryPrice, stopLoss, targets);
+        TradeIdeaCheck check = ideas.check(idea);
+        if (origin != null) checkedIdeas.keep(trader, origin, idea, check);
+        return ResponseEntity.ok(check);
     }
 
     /** Says which markets are in a known situation, and why. It creates no scan and no opportunity (Story 0276). */
@@ -77,10 +88,14 @@ public class MarketReadingController {
     }
 
     static void requireActor(Authentication authentication) {
+        traderOf(authentication);
+    }
+
+    /** The trader, or the owner of the agent. */
+    static UUID traderOf(Authentication authentication) {
         Object principal = authentication == null ? null : authentication.getPrincipal();
-        if (!(principal instanceof MiUserPrincipal) && !(principal instanceof MiAgentPrincipal)) {
-            throw new MarketReadingException(
-                    "AUTHENTICATION_REQUIRED", "Authenticated actor context is required", 401);
-        }
+        if (principal instanceof MiUserPrincipal user) return user.userId();
+        if (principal instanceof MiAgentPrincipal agent) return agent.ownerUserId();
+        throw new MarketReadingException("AUTHENTICATION_REQUIRED", "Authenticated actor context is required", 401);
     }
 }

@@ -151,6 +151,8 @@ commit large tables, plots, machine-specific paths, or sensitive runtime data.
 ```text
 PYTHONPATH=src python3 -m plan_bench run \
   --rules plans/first-rules.json --prices <folder> --journal plans/journal.jsonl
+PYTHONPATH=src python3 -m plan_bench filter \
+  --rules plans/first-filter.json --prices <folder> --journal plans/journal.jsonl
 PYTHONPATH=src python3 -m plan_bench judge --rule <identifier> \
   --rules plans/first-rules.json --prices <folder> --journal plans/journal.jsonl
 ```
@@ -170,6 +172,9 @@ The spreads are those of today, also for older prices, because candles do not co
 - **Rules first.** The rules file is written before the results are known. An idea that changes gets a new name.
 - **Final part.** `run` removes every price from `finalFrom` on. Only `judge` reads them, once for each rule, and only for
   a rule that passed `run`.
+- **Filter.** `filter` trains one simple model for all the ideas with the same stop and target, and keeps the trades with
+  an expected gain (Story 0296). It learns from closed trades only, and must also beat a model that learned from mixed-up
+  facts. Each filter counts as one more attempt.
 - **Journal.** Every attempt is kept, also a failed one. The more rules are tried, the stricter the verdict. Never delete a
   line, and never start a new journal to get a better verdict.
 - **Verdict.** `WORTH_A_FINAL_CHECK` then `PROVEN`; `NO_ADVANTAGE` when even the best case is under 0.1 R; and

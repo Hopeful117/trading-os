@@ -12,7 +12,8 @@ class Journal:
         self.entries = [json.loads(line) for line in lines if line.strip()]
 
     def tried(self) -> set[str]:
-        return {rule["id"] for entry in self.entries if entry["kind"] == "RUN" for rule in entry["rules"]}
+        return {rule["id"] for entry in self.entries if entry["kind"] in ("RUN", "FILTER")
+                for rule in entry["rules"]}
 
     def judged(self) -> set[str]:
         return {entry["rule"]["id"] for entry in self.entries if entry["kind"] == "FINAL_CHECK"}
