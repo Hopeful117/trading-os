@@ -22,7 +22,6 @@ import {
   tap,
   timer,
 } from 'rxjs';
-import { v4 as uuidv4 } from 'uuid';
 import { Account, PendingReading } from '../../../../core/models/account.model';
 import {
   ClosedTradeView,
@@ -37,6 +36,7 @@ import {
 } from '../../../../core/models/position-close.model';
 import { AccountService } from '../../../../core/services/account.service';
 import { PositionService } from '../../../../core/services/position.service';
+import { newIdempotencyKey } from '../../../../core/utils/idempotency-key';
 import {
   mayHaveBeenSent,
   refusalMessage,
@@ -383,7 +383,7 @@ export class Positions {
     state.symbol = position.symbol;
     state.source = position.source;
     state.inFlight = true;
-    const idempotencyKey = uuidv4();
+    const idempotencyKey = newIdempotencyKey();
 
     const closeRequest =
       position.source === 'TRADING_CORE'

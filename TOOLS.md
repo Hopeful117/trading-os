@@ -64,6 +64,21 @@ Points d'acces locaux :
 | News Service | `localhost:17086` |
 | Market Intelligence | interne, port conteneur `8084` |
 
+### Ouvrir le site depuis une autre machine
+
+Le site s'ouvre a l'adresse de la machine qui heberge la stack, par exemple
+`http://100.64.0.10:17085` sur un reseau prive tel que Tailscale. Les prix en
+direct sont refuses (403) tant que cette adresse exacte (protocole, hote et
+port) n'est pas ajoutee a `MARKET_DATA_WEBSOCKET_ALLOWED_ORIGINS` dans `.env`,
+apres une virgule et sans espace. Recreer ensuite Market Data seul :
+
+```bash
+docker compose up -d --no-deps market-data
+```
+
+Ne jamais utiliser `*`, et ne pas exposer ces ports sur Internet : le site est
+servi en HTTP, seul le reseau prive chiffre les echanges.
+
 La stack comprend PostgreSQL pour Trading Core, Market Data, Broker Service,
 Market Intelligence et News Service. Les appels frontend doivent passer par le
 Gateway ; ne pas utiliser directement les endpoints internes pour contourner

@@ -259,7 +259,12 @@
                 >Updated {{ view.market?.marketState?.lastUpdated | date: 'MMM d, HH:mm' }}</span
               >
             </div>
-            @if (view.ticker$ | async; as ticker) {
+            @let ticker = view.ticker$ | async;
+            @if (ticker === 'INTERRUPTED') {
+              <p class="market-loading" role="status" data-testid="live-price-interrupted">
+                Les prix en direct sont interrompus. Reconnexion automatique en cours…
+              </p>
+            } @else if (ticker) {
               <app-price-age [at]="ticker.occurredAt" />
               <div class="ticker-grid" data-testid="market-ticker">
                 <article class="ticker-card ticker-card--primary">
