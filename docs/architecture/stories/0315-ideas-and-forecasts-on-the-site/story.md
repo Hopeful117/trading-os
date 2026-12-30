@@ -1,4 +1,4 @@
-# Story 0314: See the Ideas and the Forecasts on the Site
+# Story 0315: See the Ideas and the Forecasts on the Site
 
 **Status:** Developed. Approved by the human engineer on 2026-12-30, under the number 0312 that another story took meanwhile
 **Module:** `trading-os-web`

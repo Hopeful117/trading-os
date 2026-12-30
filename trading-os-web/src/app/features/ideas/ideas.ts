@@ -25,7 +25,7 @@ import { RangeForecasts } from './range-forecasts';
 
 const CLOCK_MILLISECONDS = 15_000;
 
-/** Shows the ideas of Market Intelligence and what they gave (Story 0314). It calculates and sends nothing. */
+/** Shows the ideas of Market Intelligence and what they gave (Story 0315). It calculates and sends nothing. */
 @Component({
   selector: 'app-ideas',
   imports: [AsyncPipe, NgTemplateOutlet, RangeForecasts, RouterLink],

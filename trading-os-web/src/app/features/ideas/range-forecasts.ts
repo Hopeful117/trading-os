@@ -32,7 +32,7 @@ const TRACK_STATUSES: Record<string, string> = {
 
 type Forecasts = Record<string, ReadingState<RangeForecast>>;
 
-/** How far each watched market can move in the next four hours (Story 0314). It gives no direction. */
+/** How far each watched market can move in the next four hours (Story 0315). It gives no direction. */
 @Component({
   selector: 'app-range-forecasts',
   imports: [AsyncPipe, RouterLink],
