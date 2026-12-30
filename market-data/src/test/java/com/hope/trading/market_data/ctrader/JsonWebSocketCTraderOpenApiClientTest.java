@@ -147,6 +147,7 @@ class JsonWebSocketCTraderOpenApiClientTest {
                 case 2100 -> APPLICATION_AUTH_RESPONSE;
                 case 2149 -> ACCOUNT_LIST_RESPONSE;
                 case 2102 -> ACCOUNT_AUTH_RESPONSE;
+                case 2112 -> 2113;
                 case 2114 -> SYMBOL_LIST_RESPONSE;
                 case 2116 -> SYMBOL_BY_ID_RESPONSE;
                     case 2129 -> UNSUBSCRIBE_SPOTS_RESPONSE;
@@ -163,7 +164,9 @@ class JsonWebSocketCTraderOpenApiClientTest {
             String payload = responseType == ACCOUNT_LIST_RESPONSE
                     ? "{\"ctidTraderAccount\":[{\"ctidTraderAccountId\":42,\"isLive\":false}]}"
                     : responseType == SYMBOL_LIST_RESPONSE
-                    ? "{\"symbol\":[{\"symbolId\":42,\"symbolName\":\"EURUSD\",\"digits\":5}]}"
+                    ? "{\"symbol\":[{\"symbolId\":42,\"symbolName\":\"EURUSD\",\"digits\":5,\"enabled\":true,\"baseAssetId\":1,\"quoteAssetId\":2,\"description\":\"Euro\"}]}"
+                    : responseType == 2113
+                    ? "{\"asset\":[{\"assetId\":1,\"name\":\"EUR\"},{\"assetId\":2,\"name\":\"USD\"}]}"
                     : responseType == SYMBOL_BY_ID_RESPONSE
                     ? "{\"symbol\":[{\"symbolId\":42,\"symbolName\":\"EURUSD\",\"digits\":5,\"minVolume\":1000,\"maxVolume\":100000000,\"stepVolume\":1000,\"tradingMode\":\"ENABLED\",\"scheduleTimeZone\":\"UTC\",\"schedule\":[{\"startSecond\":0,\"endSecond\":86399}]}]}"
                     : "{}";
@@ -179,6 +182,8 @@ class JsonWebSocketCTraderOpenApiClientTest {
                     webSocketListener.onOpen(socket);
                     return CompletableFuture.completedFuture(socket);
                 });
+        assertThat(client.listedMarkets()).containsExactly(
+                new CTraderOpenApiClient.CTraderListedMarket("EURUSD", "Euro", true, "EUR", "USD"));
         CTraderOpenApiClient.CTraderSymbol listedSymbol = client.symbols().getFirst();
         assertThat(listedSymbol.minVolume()).isEqualTo(1000);
         assertThat(listedSymbol.maxVolume()).isEqualTo(100000000);
@@ -216,7 +221,7 @@ class JsonWebSocketCTraderOpenApiClientTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("cTrader provider rejected the request: ERR_UNSUBSCRIBE (rejected)");
         stream.close();
-        verify(socket, times(2)).sendClose(anyInt(), eq("done"));
+        verify(socket, times(3)).sendClose(anyInt(), eq("done"));
     }
 
     @Test

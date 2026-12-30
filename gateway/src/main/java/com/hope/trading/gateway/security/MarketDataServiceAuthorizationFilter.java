@@ -8,6 +8,7 @@ import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
@@ -22,6 +23,8 @@ public final class MarketDataServiceAuthorizationFilter implements GlobalFilter,
     private static final String SERVICE_AUTHORIZATION = "X-Service-Authorization";
     private static final String SERVICE_NAME = "trading-core";
     private static final String AUDIENCE = "market-data";
+    /** The markets of the cTrader account, for the trader only: an agent cannot see or add one (ADR-118). */
+    private static final String CTRADER_MARKETS = "/api/v1/ctrader/markets";
 
     private final String signingSecret;
     private final String marketDataPath;
@@ -35,6 +38,11 @@ public final class MarketDataServiceAuthorizationFilter implements GlobalFilter,
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+        if (CTRADER_MARKETS.equals(exchange.getRequest().getPath().value())
+                && exchange.getAttribute(AgentAuthenticationFilter.AGENT_AUTHENTICATED) != null) {
+            exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
+            return exchange.getResponse().setComplete();
+        }
         if (!requiresServiceDelegation(exchange)) {
             return chain.filter(exchange);
         }
@@ -54,7 +62,7 @@ public final class MarketDataServiceAuthorizationFilter implements GlobalFilter,
                 && HttpMethod.GET.equals(exchange.getRequest().getMethod());
         return subscription && (HttpMethod.POST.equals(exchange.getRequest().getMethod())
                 || HttpMethod.DELETE.equals(exchange.getRequest().getMethod()))
-                || cTraderAuthorizationStart || cTraderAuthorizationStatus;
+                || cTraderAuthorizationStart || cTraderAuthorizationStatus || CTRADER_MARKETS.equals(path);
     }
 
     private String issueToken() {

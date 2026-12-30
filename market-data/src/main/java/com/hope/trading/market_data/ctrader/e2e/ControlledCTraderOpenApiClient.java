@@ -34,6 +34,11 @@ public class ControlledCTraderOpenApiClient implements CTraderOpenApiClient {
     }
 
     @Override
+    public List<CTraderListedMarket> listedMarkets() {
+        return List.of(new CTraderListedMarket("EURUSD", "Euro vs US Dollar", true, "EUR", "USD"));
+    }
+
+    @Override
     public CTraderSymbol symbol(long symbolId) {
         return symbols().stream()
                 .filter(symbol -> symbol.id() == symbolId)

@@ -30,6 +30,7 @@
 		<java.version>21</java.version>
 		<sonar.projectKey>trading-os:trading-core</sonar.projectKey>
 		<sonar.projectName>Trading OS - Trading Core</sonar.projectName>
+		<sonar.projectVersion>2026-12-30</sonar.projectVersion>
 		<sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
 	</properties>
 	<dependencies>

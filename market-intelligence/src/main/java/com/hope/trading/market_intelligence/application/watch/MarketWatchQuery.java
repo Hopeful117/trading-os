@@ -2,7 +2,6 @@ package com.hope.trading.market_intelligence.application.watch;
 
 import com.hope.trading.market_intelligence.application.reading.MarketReadingException;
 import com.hope.trading.market_intelligence.application.watch.MarketWatch.*;
-import com.hope.trading.market_intelligence.config.MarketWatchProperties;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -21,17 +20,18 @@ public class MarketWatchQuery {
     private static final Duration DEFAULT_PERIOD = Duration.ofHours(24);
 
     private final MarketWatchStore store;
-    private final MarketWatchProperties properties;
+    private final WatchedMarkets watched;
     private final Clock clock;
 
-    public MarketWatchQuery(MarketWatchStore store, MarketWatchProperties properties, Clock clock) {
+    public MarketWatchQuery(MarketWatchStore store, WatchedMarkets watched, Clock clock) {
         this.store = store;
-        this.properties = properties;
+        this.watched = watched;
         this.clock = clock;
     }
 
     public MarketWatch read(Instant since) {
         Instant now = clock.instant();
+        List<String> symbols = watched.markets();
         Instant until = now.minus(MARGIN);
         if (since != null && since.isAfter(now)) {
             throw new MarketReadingException("WATCH_START_IN_THE_FUTURE", "The start of the period is in the future", 422);
@@ -41,9 +41,9 @@ public class MarketWatchQuery {
         List<Market> markets = new ArrayList<>();
         List<Situation> appeared = new ArrayList<>();
         List<Situation> present = new ArrayList<>();
-        for (String symbol : properties.markets()) {
+        for (String symbol : symbols) {
             // The readings before the period say if it starts with a hole.
-            List<WatchReading> readings = store.readings(properties.provider(), symbol, oldest);
+            List<WatchReading> readings = store.readings(watched.provider(), symbol, oldest);
             UUID marketId = readings.stream().map(WatchReading::marketId).filter(Objects::nonNull)
                     .reduce((older, newer) -> newer).orElse(null);
             markets.add(market(symbol, marketId, readings, from, until));
@@ -59,14 +59,14 @@ public class MarketWatchQuery {
         }
         appeared.sort(Comparator.comparing(Situation::appearedAt).reversed());
         List<Situation> kept = appeared.stream().limit(MAX_NEW).toList();
-        return new MarketWatch(properties.enabled(), from, until,
-                new Rules(properties.interval().toMinutes(), MarketWatchService.RETURN_PAUSE.toHours(), false),
+        return new MarketWatch(!symbols.isEmpty(), from, until,
+                new Rules(watched.interval().toMinutes(), MarketWatchService.RETURN_PAUSE.toHours(), false),
                 markets, kept, appeared.size() - kept.size(), present);
     }
 
     private Market market(String symbol, UUID marketId, List<WatchReading> readings, Instant from, Instant until) {
         // One reading left out is already a hole. The half interval covers the time that a reading takes.
-        Duration limit = properties.interval().multipliedBy(3).dividedBy(2);
+        Duration limit = watched.interval().multipliedBy(3).dividedBy(2);
         List<Instant> full = readings.stream().filter(reading -> reading.problem() == null)
                 .map(WatchReading::readAt).toList();
         List<Instant> marks = new ArrayList<>(full);

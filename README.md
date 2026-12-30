@@ -112,7 +112,8 @@ autre clé, créée de la même façon. L'envoi d'ordres à cTrader est désacti
 volontairement.
 
 La veille des marchés et les idées de Market Intelligence sont désactivées par défaut. Pour les activer, indiquez les marchés
-dans `MARKET_WATCH_MARKETS`, par exemple `EUR/USD,GBP/USD`.
+dans `MARKET_WATCH_MARKETS`, par exemple `EUR/USD,GBP/USD`. Ce réglage sert seulement à créer la première liste : ensuite,
+choisissez les marchés sur la page « Marchés suivis » du site, sans redémarrage.
 
 - [Connecter Claude ou un autre client MCP](mcp-adapter/README.md)
 - [Prérequis, ports, tests et accès depuis une autre machine](TOOLS.md)

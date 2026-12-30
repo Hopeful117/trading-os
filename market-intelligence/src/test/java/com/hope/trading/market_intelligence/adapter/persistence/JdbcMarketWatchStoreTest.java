@@ -4,7 +4,7 @@ import com.hope.trading.market_intelligence.application.reading.MarketComparison
 import com.hope.trading.market_intelligence.application.watch.MarketWatchQuery;
 import com.hope.trading.market_intelligence.application.watch.WatchReading;
 import com.hope.trading.market_intelligence.application.watch.WatchedSituation;
-import com.hope.trading.market_intelligence.config.MarketWatchProperties;
+import com.hope.trading.market_intelligence.application.watch.WatchedMarkets;
 import com.hope.trading.market_intelligence.domain.trendcontext.SwingType;
 import com.hope.trading.market_intelligence.domain.trendcontext.TrendDirection;
 import org.junit.jupiter.api.Test;
@@ -30,13 +30,13 @@ class JdbcMarketWatchStoreTest {
     @Autowired
     private JdbcMarketWatchStore store;
     @Autowired
-    private MarketWatchProperties properties;
+    private WatchedMarkets watched;
     @Autowired
     private MarketWatchQuery query;
 
     @Test
     void isOffByDefault() {
-        assertThat(properties.enabled()).isFalse();
+        assertThat(watched.enabled()).isFalse();
         assertThat(query.read(null).on()).isFalse();
     }
 
@@ -53,6 +53,7 @@ class JdbcMarketWatchStoreTest {
 
         assertThat(store.readings("CTRADER", "A/USD", T0)).containsExactly(partly);
         assertThat(store.readings("KRAKEN", "A/USD", T0)).isEmpty();
+        assertThat(store.lastReading("CTRADER", "A/USD", true)).isEmpty();
         assertThat(store.openOrSeenSince(market, T1)).usingRecursiveFieldByFieldElementComparator(
                 org.assertj.core.api.recursive.comparison.RecursiveComparisonConfiguration.builder()
                         .withComparatorForType(BigDecimal::compareTo, BigDecimal.class).build())
@@ -61,6 +62,8 @@ class JdbcMarketWatchStoreTest {
         WatchReading full = new WatchReading("A/USD", market, T1, null, Set.of());
         store.save("CTRADER", full, List.of(situation(market, "level", new BigDecimal("1.10005"), T1, T0, level)));
         assertThat(store.readings("CTRADER", "A/USD", T0)).containsExactly(partly, full);
+        assertThat(store.lastReading("CTRADER", "A/USD", true)).contains(full);
+        assertThat(store.lastReading("CTRADER", "A/USD", false)).contains(full);
         assertThat(store.openOrSeenSince(market, T1)).extracting(WatchedSituation::identity).containsExactly("trend");
         assertThat(store.openOrSeenSince(market, T0)).hasSize(2);
     }
