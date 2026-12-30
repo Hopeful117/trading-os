@@ -49,83 +49,18 @@
         <span>{{ vm.progress.message }}</span>
       </section>
     } @else if (vm.progress.kind === 'none') {
-      <section class="start-panel">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">Aucun Challenge démarré</p>
-            <h2>Choisir une évaluation</h2>
-          </div>
-          <span class="muted">Le compte sélectionné reste inchangé.</span>
-        </div>
-
-        @if (vm.catalog.loading) {
-          <p class="state-panel compact">Chargement du catalogue…</p>
-        } @else if (vm.catalog.error) {
-          <p class="state-panel compact error" role="alert">
-            Le catalogue Challenge est temporairement indisponible.
-          </p>
-        } @else if (vm.catalog.definitions.length === 0) {
-          <p class="state-panel compact">
-            Aucune définition Challenge n’est actuellement disponible.
-          </p>
-        } @else {
-          <div class="catalog-grid">
-            @for (definition of vm.catalog.definitions; track definitionKey(definition)) {
-              <label
-                class="catalog-card"
-                [class.selected]="vm.selectedDefinitionKey === definitionKey(definition)"
-              >
-                <input
-                  type="radio"
-                  name="challenge-definition"
-                  [checked]="vm.selectedDefinitionKey === definitionKey(definition)"
-                  (change)="selectDefinition(definition)"
-                />
-                <span class="catalog-card-header">
-                  <strong>{{ definition.product }} · {{ definition.planCode }}</strong>
-                  <span>{{ definition.provider }}</span>
-                </span>
-                <span class="catalog-metadata"
-                  >Version {{ definition.definitionVersion }} ·
-                  {{ definition.capitalCurrency }}</span
-                >
-                <span class="catalog-capital">{{
-                  definition.startingCapital | currency: definition.capitalCurrency
-                }}</span>
-                <span class="catalog-target"
-                  >Objectif {{ definition.profitTargetRatio * 100 | number: '1.0-2' }}%</span
-                >
-                <span class="catalog-requirements">
-                  {{ definition.requiredSettlementModel ?? 'Settlement non spécifié' }}
-                  · {{ definition.requiredInstrumentProductType ?? 'Produit non spécifié' }}
-                </span>
-              </label>
-            }
-          </div>
-
-          @if (vm.start.kind === 'error') {
-            <p class="feedback error" role="alert">{{ vm.start.message }}</p>
-          }
-          @if (vm.start.kind === 'starting') {
-            <p class="feedback" role="status">Démarrage du Challenge…</p>
-          }
-          <button
-            type="button"
-            class="primary-action"
-            [disabled]="vm.start.kind === 'starting' || !vm.selectedDefinition"
-            (click)="startSelectedChallenge()"
-          >
-            {{ vm.start.kind === 'starting' ? 'Démarrage…' : 'Démarrer ce Challenge' }}
-          </button>
-        }
-      </section>
+      <ng-container [ngTemplateOutlet]="startPanel" [ngTemplateOutletContext]="{ vm }" />
     } @else {
       @if (vm.catalog.error) {
         <section class="state-panel error" role="status">
           Les informations du catalogue sont temporairement indisponibles.
         </section>
       }
-      @if (vm.start.kind === 'success') {
+      @if (
+        vm.start.kind === 'success' &&
+        vm.progress.kind === 'available' &&
+        vm.progress.progress.status === 'ACTIVE'
+      ) {
         <section class="state-panel success" role="status">
           Challenge démarré. La progression est maintenant suivie par le backend.
         </section>
@@ -135,7 +70,7 @@
         <section class="status-banner" [class]="statusClass(progress.status)" role="status">
           <div>
             <span class="eyebrow">État backend</span>
-            <strong>{{ progress.status }}</strong>
+            <strong>{{ progress.status === 'ENDED' ? 'Suivi arrêté' : progress.status }}</strong>
           </div>
           <span>
             Dernière évaluation :
@@ -143,13 +78,33 @@
           </span>
         </section>
 
+        @if (progress.followUp?.brokerAccount) {
+          <section class="state-panel" role="note">
+            <span
+              >Ces chiffres sont calculés par Trading OS. L’espace client
+              {{ vm.selectedDefinition?.provider ?? 'du fournisseur' }} reste la référence.</span
+            >
+            @if (progress.followUp?.accountReadingOld) {
+              <strong class="old-reading"
+                >La dernière lecture du compte date de plus de 35 minutes. Les marges ont pu
+                changer.</strong
+              >
+            }
+          </section>
+        }
+
         <section class="challenge-grid">
           <article class="hero-card">
             <div class="section-heading">
               <div>
                 <p class="eyebrow">{{ vm.selectedDefinition?.provider ?? 'Challenge' }}</p>
                 <h2>
-                  {{ vm.selectedDefinition?.product ?? 'Challenge' }} ·
+                  {{
+                    vm.selectedDefinition
+                      ? productLabel(vm.selectedDefinition.product)
+                      : 'Challenge'
+                  }}
+                  ·
                   {{ vm.selectedDefinition?.planCode ?? progress.challengeId }}
                 </h2>
               </div>
@@ -238,6 +193,15 @@
                       | currency: vm.selectedDefinition?.capitalCurrency ?? undefined)
                     : 'Indisponible'
                 }}</strong>
+                @if (progress.followUp?.dailyEquityFloor != null) {
+                  <span class="floor"
+                    >Équité à ne pas franchir aujourd’hui :
+                    {{
+                      progress.followUp?.dailyEquityFloor
+                        | currency: vm.selectedDefinition?.capitalCurrency ?? undefined
+                    }}</span
+                  >
+                }
               </div>
               <span
                 class="risk-indicator"
@@ -253,6 +217,15 @@
                       | currency: vm.selectedDefinition?.capitalCurrency ?? undefined)
                     : 'Indisponible'
                 }}</strong>
+                @if (progress.followUp?.totalEquityFloor != null) {
+                  <span class="floor"
+                    >Équité à ne jamais franchir :
+                    {{
+                      progress.followUp?.totalEquityFloor
+                        | currency: vm.selectedDefinition?.capitalCurrency ?? undefined
+                    }}</span
+                  >
+                }
               </div>
               <span
                 class="risk-indicator"
@@ -261,23 +234,115 @@
             </div>
             @if (progress.dailyLossRemaining === null || progress.totalDrawdownRemaining === null) {
               <p class="muted note">
-                Les marges détaillées ne sont pas exposées par la projection actuelle.
+                {{
+                  progress.followUp?.brokerAccount
+                    ? 'Une marge indisponible sera calculée après une prochaine lecture du compte.'
+                    : 'Les marges détaillées ne sont pas exposées par la projection actuelle.'
+                }}
               </p>
             }
           </article>
+
+          @if (progress.followUp; as followUp) {
+            <article class="risk-card follow-up">
+              <div class="section-heading">
+                <h2>Suivi de l’évaluation</h2>
+              </div>
+              <dl>
+                <div>
+                  <dt>Jours de trading</dt>
+                  <dd>
+                    {{ followUp.tradingDays ?? 'Indisponible' }}
+                    @if (followUp.minimumTradingDays) {
+                      sur {{ followUp.minimumTradingDays }}
+                    }
+                  </dd>
+                </div>
+                @if (followUp.evaluationStartedOn) {
+                  <div>
+                    <dt>Début</dt>
+                    <dd>{{ followUp.evaluationStartedOn | date: 'dd/MM/yyyy' }}</dd>
+                  </div>
+                }
+                @if (followUp.endsOn) {
+                  <div>
+                    <dt>Fin</dt>
+                    <dd>
+                      {{ followUp.endsOn | date: 'dd/MM/yyyy' }}
+                      @if (followUp.daysRemaining !== null) {
+                        ({{
+                          followUp.daysRemaining > 1
+                            ? followUp.daysRemaining + ' jours restants'
+                            : followUp.daysRemaining + ' jour restant'
+                        }})
+                      }
+                    </dd>
+                  </div>
+                }
+                @if (followUp.brokerAccount) {
+                  <div>
+                    <dt>Compte lu le</dt>
+                    <dd>
+                      {{
+                        followUp.accountReadAt
+                          ? (followUp.accountReadAt | date: 'dd/MM/yyyy HH:mm')
+                          : 'Jamais'
+                      }}
+                    </dd>
+                  </div>
+                }
+              </dl>
+              @if (progress.status === 'ACTIVE') {
+                <details>
+                  <summary>Arrêter ce suivi</summary>
+                  <p class="muted note">
+                    Le suivi reste dans l’historique. Votre compte et vos positions ne changent pas.
+                  </p>
+                  <label class="start-date">
+                    <span>Raison de l’arrêt</span>
+                    <input
+                      type="text"
+                      maxlength="200"
+                      [value]="vm.endReason"
+                      (input)="setEndReason($any($event.target).value)"
+                    />
+                  </label>
+                  @if (vm.end.kind === 'error') {
+                    <p class="feedback error" role="alert">{{ vm.end.message }}</p>
+                  }
+                  <button
+                    type="button"
+                    class="secondary-action"
+                    [disabled]="vm.end.kind === 'ending' || !vm.endReason.trim()"
+                    (click)="endChallenge(progress.accountId)"
+                  >
+                    {{ vm.end.kind === 'ending' ? 'Arrêt…' : 'Arrêter le suivi' }}
+                  </button>
+                </details>
+              }
+            </article>
+          }
         </section>
 
         @if (isTerminal(progress.status)) {
           <section class="terminal-panel" [class]="statusClass(progress.status)" role="status">
             <strong>{{
-              progress.status === 'PASSED' ? 'Challenge réussi' : 'Challenge breached'
+              progress.status === 'PASSED'
+                ? 'Challenge réussi'
+                : progress.status === 'ENDED'
+                  ? 'Suivi terminé sans résultat'
+                  : 'Challenge breached'
             }}</strong>
             @if (progress.terminalReason) {
               <span>Motif : {{ progress.terminalReason }}</span>
             }
-            @if (progress.passedAt || progress.breachedAt) {
+            @if (progress.passedAt || progress.breachedAt || progress.followUp?.endedAt) {
               <span
-                >Décision : {{ progress.passedAt ?? progress.breachedAt | date: 'medium' }}</span
+                >Décision :
+                {{
+                  progress.passedAt ?? progress.breachedAt ?? progress.followUp?.endedAt
+                    | date: 'medium'
+                }}</span
               >
             }
             @if (progress.terminalRiskEvaluationId) {
@@ -288,8 +353,99 @@
               disponible dans l’interface.</span
             >
           </section>
+          <ng-container [ngTemplateOutlet]="startPanel" [ngTemplateOutletContext]="{ vm }" />
         }
       }
     }
   }
 </div>
+
+<ng-template #startPanel let-vm="vm">
+  <section class="start-panel">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">
+          {{ vm.progress.kind === 'none' ? 'Aucun Challenge démarré' : 'Nouveau suivi' }}
+        </p>
+        <h2>Choisir une évaluation</h2>
+      </div>
+      <span class="muted">Le compte sélectionné reste inchangé.</span>
+    </div>
+
+    @if (vm.catalog.loading) {
+      <p class="state-panel compact">Chargement du catalogue…</p>
+    } @else if (vm.catalog.error) {
+      <p class="state-panel compact error" role="alert">
+        Le catalogue Challenge est temporairement indisponible.
+      </p>
+    } @else if (vm.catalog.definitions.length === 0) {
+      <p class="state-panel compact">Aucune définition Challenge n’est actuellement disponible.</p>
+    } @else {
+      <div class="catalog-grid">
+        @for (definition of vm.catalog.definitions; track definitionKey(definition)) {
+          <label
+            class="catalog-card"
+            [class.selected]="vm.startDefinitionKey === definitionKey(definition)"
+          >
+            <input
+              type="radio"
+              name="challenge-definition"
+              [checked]="vm.startDefinitionKey === definitionKey(definition)"
+              (change)="selectDefinition(definition)"
+            />
+            <span class="catalog-card-header">
+              <strong>{{ productLabel(definition.product) }} · {{ definition.planCode }}</strong>
+              <span>{{ definition.provider }}</span>
+            </span>
+            <span class="catalog-metadata"
+              >Version {{ definition.definitionVersion }} · {{ definition.capitalCurrency }}</span
+            >
+            <span class="catalog-capital">{{
+              definition.startingCapital | currency: definition.capitalCurrency
+            }}</span>
+            <span class="catalog-target"
+              >Objectif {{ definition.profitTargetRatio * 100 | number: '1.0-2' }}%
+              @if (definition.durationDays) {
+                · {{ definition.durationDays }} jours
+              }
+            </span>
+            <span class="catalog-requirements">
+              {{ definition.requiredSettlementModel ?? 'Settlement non spécifié' }}
+              · {{ definition.requiredInstrumentProductType ?? 'Produit non spécifié' }}
+            </span>
+          </label>
+        }
+      </div>
+
+      @if (vm.startDefinition?.evaluationStartRequired) {
+        <label class="start-date">
+          <span>Date de début affichée par {{ vm.startDefinition.provider }}</span>
+          <input
+            type="date"
+            [value]="vm.startDate"
+            (input)="setStartDate($any($event.target).value)"
+          />
+        </label>
+      }
+
+      @if (vm.start.kind === 'error') {
+        <p class="feedback error" role="alert">{{ vm.start.message }}</p>
+      }
+      @if (vm.start.kind === 'starting') {
+        <p class="feedback" role="status">Démarrage du Challenge…</p>
+      }
+      <button
+        type="button"
+        class="primary-action"
+        [disabled]="
+          vm.start.kind === 'starting' ||
+          !vm.startDefinition ||
+          (vm.startDefinition.evaluationStartRequired && !vm.startDate)
+        "
+        (click)="startSelectedChallenge()"
+      >
+        {{ vm.start.kind === 'starting' ? 'Démarrage…' : 'Démarrer ce Challenge' }}
+      </button>
+    }
+  </section>
+</ng-template>

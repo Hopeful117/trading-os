@@ -22,7 +22,7 @@ public final class DerivedMetricsCalculator {
         Ratio exposure = observed.equity() == null ? null
                 : divide(projected.exposure().amount(), observed.equity().amount());
         Ratio dailyDrawdown = projected.drawdown() == null ? null : divide(projected.drawdown().amount(),
-                account.dailyRiskBaseline().referenceBalance().amount());
+                account.dailyRiskBaseline().limitBasis().amount());
         Optional<Ratio> totalDrawdown = projected.totalDrawdown()
                 .map(value -> divide(value.amount(), account.accountStartingBalance()
                         .orElseThrow(() -> new IllegalStateException("Account starting balance unavailable"))

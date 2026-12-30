@@ -99,6 +99,14 @@ public class ChallengeDefinition {
     @Column(name = "risk_day_reset_time", length = 16, updatable = false)
     private LocalTime riskDayResetTime;
 
+    /** Length of the evaluation in days, or null when the provider sets no limit. */
+    @Column(name = "duration_days", updatable = false)
+    private Integer durationDays;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "daily_loss_basis", length = 32, updatable = false)
+    private DailyLossBasis dailyLossBasis;
+
     @jakarta.persistence.ElementCollection(fetch = jakarta.persistence.FetchType.EAGER)
     @jakarta.persistence.CollectionTable(name = "challenge_definition_phase",
             joinColumns = {
@@ -223,6 +231,21 @@ public class ChallengeDefinition {
                 requiredMarketProvider, requiredProviderRegistrationReference);
     }
 
+    /** The same definition with the terms that only some providers set. */
+    public ChallengeDefinition withTerms(Integer durationDays, DailyLossBasis dailyLossBasis) {
+        if (durationDays != null && durationDays <= 0) {
+            throw new IllegalArgumentException("durationDays must be positive");
+        }
+        ChallengeDefinition copy = create(id, definitionVersion, provider, product, planCode, capitalCurrency,
+                startingCapital, profitTargetRatio, progressionValueSource, requiredSettlementModel,
+                requiredInstrumentProductType, riskPolicyId, riskPolicyVersion, sourceUrl, retrievedAt,
+                effectiveFrom, provenance, createdAt, phases, riskTimeZone, riskDayResetTime,
+                requiredMarketProvider, requiredProviderRegistrationReference);
+        copy.durationDays = durationDays;
+        copy.dailyLossBasis = dailyLossBasis;
+        return copy;
+    }
+
     @PreUpdate
     private void rejectUpdate() {
         throw new IllegalStateException("Challenge definitions are immutable");
@@ -268,6 +291,15 @@ public class ChallengeDefinition {
     public LocalTime riskDayResetTime() { return riskDayResetTime; }
     public String requiredMarketProvider() { return requiredMarketProvider; }
     public UUID requiredProviderRegistrationReference() { return requiredProviderRegistrationReference; }
+
+    public Integer durationDays() { return durationDays; }
+    /** The provider's limits or duration cannot be followed without the day on which it started the evaluation. */
+    public boolean evaluationStartRequired() {
+        return durationDays != null || dailyLossBasis() == DailyLossBasis.INITIAL_CAPITAL;
+    }
+    public DailyLossBasis dailyLossBasis() {
+        return dailyLossBasis == null ? DailyLossBasis.DAY_START_BALANCE : dailyLossBasis;
+    }
 
     /** Returns explicit phases, or a deterministic single legacy phase. */
     public List<ChallengePhaseDefinition> effectivePhases() {

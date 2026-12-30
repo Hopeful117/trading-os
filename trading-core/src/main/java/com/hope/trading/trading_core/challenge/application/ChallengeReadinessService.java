@@ -59,10 +59,13 @@ public class ChallengeReadinessService {
                     challenge, definition, account);
         }
         var profile = risk.assignedProfile(accountId).orElse(null);
-        if (profile == null || !definition.riskPolicyId().equals(profile.id())
-                || !definition.riskPolicyVersion().equals(profile.semanticVersion())) {
+        boolean samePolicy = profile != null && definition.riskPolicyId().equals(profile.id())
+                && definition.riskPolicyVersion().equals(profile.semanticVersion());
+        if (profile == null || !samePolicy
+                && risk.profile(definition.riskPolicyId(), definition.riskPolicyVersion())
+                        .filter(required -> ChallengePolicyStrictness.atLeastAsStrict(profile, required)).isEmpty()) {
             return ChallengeReadiness.blocked("RISK_POLICY_MISMATCH",
-                    "The account Risk Policy does not match the active Challenge", accountId,
+                    "The account Risk Policy is less strict than the active Challenge", accountId,
                     challenge, definition, account);
         }
         if (definition.riskTimeZone() != null) {

@@ -435,6 +435,19 @@ public class RiskPersistence {
                 .flatMap(this::monitoringEvaluation);
     }
 
+    /** Balance at the start of a risk day, as an evaluation of the same day already established it. */
+    public Optional<java.math.BigDecimal> monitoredDayStartBalance(UUID accountId, UUID challengeId, Instant dayStart) {
+        return entityManager.createQuery("select e.dailyReferenceBalance from RiskEvaluationEntity e "
+                        + "where e.accountId=:account and e.evaluationMode='ACCOUNT_MONITORING' "
+                        + "and e.idempotencyKey like :key and e.requestedAt>=:dayStart "
+                        + "and e.dailyReferenceBalance is not null order by e.requestedAt desc",
+                        java.math.BigDecimal.class)
+                .setParameter("account", accountId)
+                .setParameter("key", "challenge:" + challengeId + ":account:%")
+                .setParameter("dayStart", dayStart)
+                .setMaxResults(1).getResultStream().findFirst();
+    }
+
     private Optional<AccountMonitoringEvaluation> monitoringEvaluation(RiskEvaluationEntity e) {
         try {
             return Optional.of(new AccountMonitoringEvaluation(e.id, e.accountId, e.requestedAt, e.status,

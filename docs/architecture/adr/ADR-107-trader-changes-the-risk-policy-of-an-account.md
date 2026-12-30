@@ -29,6 +29,7 @@ accounts and makes the limit of 1% of loss per position almost unreachable on fo
 3. Every change is kept in an append-only table: old policy, new policy, person, time and reason. Past
    evaluations keep the policy they used.
 4. The policy of an account with an active challenge cannot be changed, because the challenge sets it.
+   Since ADR-111, the challenge requires a policy at least as strict as its own.
 5. A new policy applies to the next evaluation, including the check made just before an order. An earlier
    approval never bypasses it.
 

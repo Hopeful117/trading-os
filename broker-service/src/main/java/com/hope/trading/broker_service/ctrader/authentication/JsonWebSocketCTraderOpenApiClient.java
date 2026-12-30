@@ -856,7 +856,8 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
                     deal.path("tradeSide").asText("UNKNOWN"), executionPrice, fee(deal.path("commission"), dealDigits),
                     money(closeDetail.path("swap"), dealDigits), closePnl(closeDetail, dealDigits),
                     instant(deal.path("executionTimestamp"), started), closingPosition,
-                    filledOrderReference(deal, rawFilledVolume)));
+                    filledOrderReference(deal, rawFilledVolume), money(closeDetail.path("balance"),
+                            closeDetail.path("moneyDigits").asInt(dealDigits))));
         }
 
         CTraderReadOnlyObservation.CollectionState<JsonNode> rawPnl = collectionState(pnl, "positionUnrealizedPnL");

@@ -86,7 +86,13 @@ public interface RiskFactsProvider {
     record Stop(String sourceOrderReference, String sourceReferenceProvenance,
                 BigDecimal quantity, BigDecimal stopPrice) { }
     record ClosedTrade(String sourceTradeReference, String instrument, String settlementAsset, BigDecimal fee,
-                       BigDecimal realizedPnl, Instant closedAt) { }
+                       BigDecimal realizedPnl, Instant closedAt, boolean closesPosition, BigDecimal balanceAfter) {
+        public ClosedTrade(String sourceTradeReference, String instrument, String settlementAsset, BigDecimal fee,
+                           BigDecimal realizedPnl, Instant closedAt) {
+            this(sourceTradeReference, instrument, settlementAsset, fee, realizedPnl, closedAt,
+                    realizedPnl != null, null);
+        }
+    }
     record LedgerEntry(String sourceLedgerReference, String asset, String type,
                        BigDecimal amount, BigDecimal fee, BigDecimal balance, Instant occurredAt) { }
 

@@ -277,6 +277,15 @@ public final class Refusals {
         add("CHALLENGE_CURRENCY_MISMATCH", ACT_FIRST, "Le compte et ce challenge n’utilisent pas la même devise.");
         add("CHALLENGE_CAPITAL_MISMATCH", ACT_FIRST,
                 "Le solde de départ du compte n’est pas égal au capital de ce challenge.");
+        add("CHALLENGE_POLICY_LESS_STRICT", ACT_FIRST,
+                "La politique de risque du compte est moins stricte que celle de ce challenge. "
+                        + "Choisissez une politique au moins aussi stricte sur la page Comptes.");
+        add("CHALLENGE_START_DATE_REQUIRED", CORRECT_REQUEST,
+                "Indiquez la date de début affichée dans votre espace client du fournisseur.");
+        add("CHALLENGE_START_DATE_INVALID", CORRECT_REQUEST,
+                "La date de début du challenge ne peut pas être dans le futur.");
+        add("CHALLENGE_PERIOD_OVER", CORRECT_REQUEST,
+                "La durée de ce challenge est déjà terminée à la date indiquée. Vérifiez la date de début.");
         add("CHALLENGE_REQUEST_INVALID", CORRECT_REQUEST, "La demande est incomplète ou n’est pas valide.");
         add("CHALLENGE_CONFIGURATION_UNAVAILABLE", ACT_FIRST, "Les règles de ce challenge sont incomplètes dans Trading OS.");
 

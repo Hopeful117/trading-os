@@ -11,18 +11,29 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
-/** Triggers existing Challenge/Risk reevaluation for eligible PAPER Challenges. */
+/**
+ * Triggers existing Challenge/Risk reevaluation. A PAPER Challenge is evaluated in each cycle, a LIVE one after each
+ * synchronization of its account, from the facts already read: no cycle asks the broker for more.
+ */
 @Service
 public class ActiveChallengeMonitoringService {
     private static final Logger log = LoggerFactory.getLogger(ActiveChallengeMonitoringService.class);
+
+    private static final Duration READING_USABLE_FOR = Duration.ofMinutes(5);
+    private static final Duration RETRY_AFTER = Duration.ofMinutes(1);
 
     private final ChallengeInstanceRepository challenges;
     private final AccountRepository accounts;
     private final BrokerAccountRepository brokerAccounts;
     private final ChallengeReevaluationService reevaluation;
+    private final EndChallengeService endings;
+    private final Map<UUID, Attempt> liveAttempts = new ConcurrentHashMap<>();
     private final ChallengeMonitoringProperties properties;
     private final Clock clock;
 
@@ -30,12 +41,14 @@ public class ActiveChallengeMonitoringService {
                                             AccountRepository accounts,
                                             BrokerAccountRepository brokerAccounts,
                                             ChallengeReevaluationService reevaluation,
+                                            EndChallengeService endings,
                                             ChallengeMonitoringProperties properties,
                                             Clock clock) {
         this.challenges = challenges;
         this.accounts = accounts;
         this.brokerAccounts = brokerAccounts;
         this.reevaluation = reevaluation;
+        this.endings = endings;
         this.properties = properties;
         this.clock = clock;
     }
@@ -62,6 +75,12 @@ public class ActiveChallengeMonitoringService {
             for (var challenge : batch) {
                 discovered++;
                 try {
+                    if (challenge.periodOver(clock.instant()) && endings.endWhenPeriodIsOver(challenge.id())) {
+                        skipped++;
+                        liveAttempts.remove(challenge.id());
+                        log.info("active_challenge_ended challengeId={} reason=PERIOD_OVER", challenge.id());
+                        continue;
+                    }
                     Account account = accounts.findById(challenge.accountId()).orElse(null);
                     if (account == null || account.getBrokerAccountId() == null) {
                         skipped++;
@@ -70,13 +89,21 @@ public class ActiveChallengeMonitoringService {
                         continue;
                     }
                     var broker = brokerAccounts.findById(account.getBrokerAccountId()).orElse(null);
-                    if (broker == null || broker.executionMode() != ExecutionMode.PAPER) {
+                    if (broker == null) {
                         skipped++;
-                        log.info("active_challenge_monitoring_skipped challengeId={} reason=NOT_PAPER",
+                        log.info("active_challenge_monitoring_skipped challengeId={} reason=BROKER_ACCOUNT_UNAVAILABLE",
+                                challenge.id());
+                        continue;
+                    }
+                    boolean live = broker.executionMode() == ExecutionMode.LIVE;
+                    if (live && !claimLiveEvaluation(challenge.id(), broker.lastSynchronizedAt())) {
+                        skipped++;
+                        log.debug("active_challenge_monitoring_skipped challengeId={} reason=NO_NEW_ACCOUNT_READING",
                                 challenge.id());
                         continue;
                     }
                     ChallengeStatus status = reevaluation.reevaluate(challenge.id());
+                    if (live) liveAttempts.computeIfPresent(challenge.id(), (id, attempt) -> attempt.succeeded());
                     if (status == null) {
                         skipped++;
                         log.info("active_challenge_monitoring_skipped challengeId={} reason=NO_LONGER_AVAILABLE",
@@ -97,6 +124,23 @@ public class ActiveChallengeMonitoringService {
         log.info("active_challenge_monitoring_cycle_completed discovered={} evaluated={} skipped={} failed={} durationMs={}",
                 discovered, evaluated, skipped, failed, result.durationMillis());
         return result;
+    }
+
+    /** One evaluation per account reading, and a new try after a failure while that reading is still usable. */
+    private boolean claimLiveEvaluation(UUID challengeId, Instant synchronizedAt) {
+        Instant now = clock.instant();
+        if (synchronizedAt == null || synchronizedAt.isBefore(now.minus(READING_USABLE_FOR))) return false;
+        Attempt previous = liveAttempts.get(challengeId);
+        if (previous != null && previous.synchronizedAt().equals(synchronizedAt)
+                && (previous.done() || now.isBefore(previous.triedAt().plus(RETRY_AFTER)))) return false;
+        liveAttempts.put(challengeId, new Attempt(synchronizedAt, now, false));
+        return true;
+    }
+
+    private record Attempt(Instant synchronizedAt, Instant triedAt, boolean done) {
+        Attempt succeeded() {
+            return new Attempt(synchronizedAt, triedAt, true);
+        }
     }
 
     public record MonitoringCycle(int discovered, int evaluated, int skipped, int failed,

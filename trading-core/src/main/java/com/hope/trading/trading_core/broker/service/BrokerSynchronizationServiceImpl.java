@@ -435,7 +435,7 @@ public class BrokerSynchronizationServiceImpl implements BrokerSynchronizationSe
                         .entryPrice(position.entryPrice())
                         .quantity(position.signedQuantity().abs())
                         .tradeStatus(TradeStatus.OPEN)
-                        .openedAt(position.observedAt())
+                        .openedAt(position.openedAt() == null ? position.observedAt() : position.openedAt())
                         .brokerPositionReference(reference)
                         .brokerOriginalQuantity(position.signedQuantity().abs())
                         .build();
@@ -599,6 +599,7 @@ public class BrokerSynchronizationServiceImpl implements BrokerSynchronizationSe
         trade.setEntryPrice(position.entryPrice());
         trade.setQuantity(position.signedQuantity().abs());
         trade.setTradeStatus(TradeStatus.OPEN);
+        if (position.openedAt() != null) trade.setOpenedAt(position.openedAt());
         if (trade.getBrokerOriginalQuantity() == null) {
             trade.setBrokerOriginalQuantity(position.signedQuantity().abs());
         }

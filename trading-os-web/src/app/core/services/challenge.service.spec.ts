@@ -58,6 +58,17 @@ describe('ChallengeService', () => {
     request.flush({});
   });
 
+  it('ends the follow-up with its reason', () => {
+    service.endChallenge('account/1', 'Mauvaise date').subscribe();
+
+    const request = httpMock.expectOne(
+      `${environment.gatewayUrl}v1/accounts/account%2F1/challenge/end`,
+    );
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ reason: 'Mauvaise date' });
+    request.flush({});
+  });
+
   it('loads progress and propagates typed backend errors', () => {
     let received: unknown;
     service.findProgress('account-1').subscribe({ error: (error) => (received = error) });

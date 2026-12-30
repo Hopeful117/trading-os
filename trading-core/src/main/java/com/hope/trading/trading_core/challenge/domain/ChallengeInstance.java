@@ -11,6 +11,8 @@ import jakarta.persistence.Version;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -41,6 +43,18 @@ public class ChallengeInstance {
 
     @Column(name = "risk_day_reset_time", length = 16, updatable = false)
     private java.time.LocalTime riskDayResetTime;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "daily_loss_basis", length = 32, updatable = false)
+    private DailyLossBasis dailyLossBasis;
+
+    /** Day on which the provider started the evaluation, which can be before the follow-up. */
+    @Column(name = "evaluation_started_on", updatable = false)
+    private LocalDate evaluationStartedOn;
+
+    /** Last day of the evaluation, or null without a limit. */
+    @Column(name = "ends_on", updatable = false)
+    private LocalDate endsOn;
 
     @Column(name = "required_market_provider", length = 32, updatable = false)
     private String requiredMarketProvider;
@@ -76,6 +90,9 @@ public class ChallengeInstance {
     @Column(name = "breached_at")
     private Instant breachedAt;
 
+    @Column(name = "ended_at")
+    private Instant endedAt;
+
     @Column(name = "terminal_reason", length = 255)
     private String terminalReason;
 
@@ -103,7 +120,7 @@ public class ChallengeInstance {
     }
 
     private ChallengeInstance(UUID id, UUID accountId, ChallengeDefinition definition, BigDecimal startingCapital,
-                              Instant startedAt) {
+                              Instant startedAt, LocalDate evaluationStartedOn) {
         this.id = Objects.requireNonNull(id, "id");
         this.accountId = Objects.requireNonNull(accountId, "accountId");
         this.definitionId = definition.id();
@@ -114,6 +131,10 @@ public class ChallengeInstance {
         this.riskDayResetTime = definition.riskDayResetTime();
         this.requiredMarketProvider = definition.requiredMarketProvider();
         this.requiredProviderRegistrationReference = definition.requiredProviderRegistrationReference();
+        this.dailyLossBasis = definition.dailyLossBasis();
+        this.evaluationStartedOn = evaluationStartedOn;
+        this.endsOn = evaluationStartedOn == null || definition.durationDays() == null
+                ? null : evaluationStartedOn.plusDays(definition.durationDays());
         ChallengePhaseDefinition first = definition.effectivePhases().get(0);
         this.activeRiskPolicyId = first.riskPolicyId();
         this.activeRiskPolicyVersion = first.riskPolicyVersion();
@@ -130,8 +151,19 @@ public class ChallengeInstance {
 
     public static ChallengeInstance start(UUID id, UUID accountId, ChallengeDefinition definition,
                                           BigDecimal startingCapital, Instant startedAt) {
+        return start(id, accountId, definition, startingCapital, startedAt, null);
+    }
+
+    public static ChallengeInstance start(UUID id, UUID accountId, ChallengeDefinition definition,
+                                          BigDecimal startingCapital, Instant startedAt,
+                                          LocalDate evaluationStartedOn) {
         return new ChallengeInstance(id, accountId, Objects.requireNonNull(definition, "definition"),
-                startingCapital, startedAt);
+                startingCapital, startedAt, evaluationStartedOn);
+    }
+
+    /** Stops the follow-up without a result. */
+    public void end(Instant at, String reason) {
+        transition(ChallengeStatus.ENDED, at, reason, null);
     }
 
     public void pass(Instant at, String reason) {
@@ -203,6 +235,7 @@ public class ChallengeInstance {
         terminalRiskEvaluationId = riskEvaluationId;
         if (target == ChallengeStatus.PASSED) passedAt = at;
         if (target == ChallengeStatus.BREACHED) breachedAt = at;
+        if (target == ChallengeStatus.ENDED) endedAt = at;
     }
 
     @PrePersist
@@ -235,6 +268,31 @@ public class ChallengeInstance {
     public String capitalCurrency() { return capitalCurrency; }
     public Instant startedAt() { return startedAt; }
     public ChallengeStatus status() { return status; }
+    public DailyLossBasis dailyLossBasis() {
+        return dailyLossBasis == null ? DailyLossBasis.DAY_START_BALANCE : dailyLossBasis;
+    }
+    public LocalDate evaluationStartedOn() { return evaluationStartedOn; }
+    public LocalDate endsOn() { return endsOn; }
+    public Instant endedAt() { return endedAt; }
+
+    /** First moment that counts for the evaluation. */
+    public Instant evaluationStartsAt() {
+        return evaluationStartedOn == null || riskTimeZone == null || riskDayResetTime == null ? startedAt
+                : evaluationStartedOn.atTime(riskDayResetTime).atZone(ZoneId.of(riskTimeZone)).toInstant();
+    }
+
+    /** Current day of the evaluation, in its own time zone. */
+    public LocalDate today(Instant now) {
+        ZoneId zone = ZoneId.of(riskTimeZone == null ? "UTC" : riskTimeZone);
+        var local = now.atZone(zone);
+        return riskDayResetTime != null && local.toLocalTime().isBefore(riskDayResetTime)
+                ? local.toLocalDate().minusDays(1) : local.toLocalDate();
+    }
+
+    public boolean periodOver(Instant now) {
+        return endsOn != null && today(now).isAfter(endsOn);
+    }
+
     public Instant passedAt() { return passedAt; }
     public Instant breachedAt() { return breachedAt; }
     public String terminalReason() { return terminalReason; }

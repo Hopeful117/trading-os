@@ -147,7 +147,7 @@ public final class CTraderAuthoritativeSnapshotCapability implements Authoritati
                 .map(deal -> new ClosedTrade(deal.providerReference(), deal.providerPositionReference(),
                         deal.instrument(), observation.valuationAsset(), isSell(deal.side()) ? Side.SELL : Side.BUY,
                         deal.quantity(), deal.price(), deal.fee(), deal.realizedPnl(), deal.executedAt(),
-                         deal.swap(), deal.closingPosition(), deal.filledOrderReference()))
+                         deal.swap(), deal.closingPosition(), deal.filledOrderReference(), deal.balanceAfter()))
                 .toList();
         List<PositionPnlSnapshot> positionPnls = observation.pnlSet().values().stream()
                 .map(pnl -> new PositionPnlSnapshot(pnl.providerPositionReference(),

@@ -246,7 +246,7 @@ class JsonWebSocketCTraderOpenApiClientTest {
                 {"ctidTraderAccountId":9001,"moneyDigits":2,"positionUnrealizedPnL":[{"positionId":10,"netUnrealizedPnL":1000}]}
                 """);
         JsonNode deals = mapper.readTree("""
-                {"ctidTraderAccountId":9001,"deal":[{"dealId":88,"positionId":10,"symbolId":7,"moneyDigits":2,"executionPrice":1.2,"filledVolume":300,"tradeSide":"BUY","commission":-10,"utcLastUpdateTimestamp":1792756950000,"executionTimestamp":1792756950000,"closePositionDetail":{"grossProfit":20,"swap":2}}],"hasMore":false}
+                {"ctidTraderAccountId":9001,"deal":[{"dealId":88,"positionId":10,"symbolId":7,"moneyDigits":2,"executionPrice":1.2,"filledVolume":300,"tradeSide":"BUY","commission":-10,"utcLastUpdateTimestamp":1792756950000,"executionTimestamp":1792756950000,"closePositionDetail":{"grossProfit":20,"swap":2,"balance":10200000}}],"hasMore":false}
                 """);
 
         var observation = invokeMapper(trader, assets, symbols, reconcile, pnl, deals, started);
@@ -279,6 +279,7 @@ class JsonWebSocketCTraderOpenApiClientTest {
             assertThat(deal.fee()).isEqualByComparingTo("0.1");
             assertThat(deal.swap()).isEqualByComparingTo("0.02");
             assertThat(deal.realizedPnl()).isEqualByComparingTo("0.2");
+            assertThat(deal.balanceAfter()).isEqualByComparingTo("102000");
         });
         assertThat(observation.startedAt()).isEqualTo(started);
         assertThat(observation.providerObservedAt()).isEqualTo(started);

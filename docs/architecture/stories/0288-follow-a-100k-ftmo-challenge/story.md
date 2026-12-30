@@ -1,6 +1,6 @@
 # Story 0288: Follow an FTMO Challenge of 100,000 USD
 
-**Status:** Proposed on 2026-12-30, waiting for the approval of the human engineer
+**Status:** Approved on 2026-12-30 and implemented (PR 373), waiting for the review, the installation and the real trial
 **Primary modules:** `trading-core`, `risk-domain`, `trading-os-web`
 **Baseline:** `main` at `0c24d14`, the merge of PR 370
 
@@ -83,17 +83,17 @@ this Story must change before the development, because a limit that follows the 
 
 ## Acceptance Criteria
 
-- [ ] The catalogue shows both 100,000 USD definitions, and the 50,000 USD ones are unchanged.
-- [ ] A challenge starts on a LIVE cTrader account of 100,000 USD with the FTMO start date. A future date is refused.
-- [ ] After a balance of 102,000 USD at midnight, the daily limit is 97,000 USD, as in the FTMO example.
-- [ ] With open positions and no account margins from cTrader, both loss margins are shown.
-- [ ] A day with a closed trade before the first reading has the right balance at midnight, or an unavailable margin.
-- [ ] Two positions opened the same day count for one trading day, in Paris time, also around midnight and the change of hour.
-- [ ] An equity exactly on the limit is not a breach. Below it, the challenge is breached.
-- [ ] After the start, a plan is still prepared and evaluated with the stricter policy of the account.
-- [ ] A policy less strict than the challenge is refused at the start, with the next step.
-- [ ] After 14 days the follow-up ends, and another challenge can start. The trader can also stop it.
-- [ ] PAPER challenges keep the same results.
+- [x] The catalogue shows both 100,000 USD definitions, and the 50,000 USD ones are unchanged.
+- [x] A challenge starts on a LIVE cTrader account of 100,000 USD with the FTMO start date. A future date is refused.
+- [x] After a balance of 102,000 USD at midnight, the daily limit is 97,000 USD, as in the FTMO example.
+- [x] With open positions and no account margins from cTrader, both loss margins are shown.
+- [x] A day with a closed trade before the first reading has the right balance at midnight, or an unavailable margin.
+- [x] Two positions opened the same day count for one trading day, in Paris time, also around midnight and the change of hour.
+- [x] An equity exactly on the limit is not a breach. Below it, the challenge is breached.
+- [x] After the start, a plan is still prepared and evaluated with the stricter policy of the account.
+- [x] A policy less strict than the challenge is refused at the start, with the next step.
+- [x] After 14 days the follow-up ends, and another challenge can start. The trader can also stop it.
+- [x] PAPER challenges keep the same results.
 - [ ] On the real account, the amounts match those of the FTMO client area at the same time.
 
 ## Constraints
@@ -104,7 +104,7 @@ this Story must change before the development, because a limit that follows the 
 
 ## Relevant ADRs
 
-`ADR-028`, `ADR-074`, `ADR-075`, `ADR-084`, `ADR-087`, `ADR-107`, `ADR-108`, and a new one for the policy of an account in a challenge
+`ADR-028`, `ADR-074`, `ADR-075`, `ADR-084`, `ADR-087`, `ADR-107`, `ADR-108`, and `ADR-111` for the policy of an account in a challenge
 
 ## Repository Analysis
 
@@ -126,6 +126,19 @@ this Story must change before the development, because a limit that follows the 
 
 - Tests of Risk Domain, Trading Core and the site, the migration on PostgreSQL, the production build and `git diff --check`.
 - With the trader, on the real account: start the challenge, then compare each amount with the FTMO client area.
+
+## Implementation Notes
+
+- **Migration `V80`.** Two definitions, one policy `FTMO_2STEP_100K_RISK`, the columns for the duration, the daily basis and the
+  dates, and the status `ENDED`. No existing row changes.
+- **Balance at midnight.** Broker Service now passes on the account balance that cTrader gives after each closed trade. No request is
+  added. The rule and its limits are in ADR-111.
+- **Opening time.** The synchronization recorded the time of its reading as the opening time of an open position. It now records the time
+  given by cTrader, and corrects the positions that are still open. Trading days depend on it.
+- **End of the follow-up.** `POST /api/v1/accounts/{accountId}/challenge/end` with a reason, for the authenticated owner only.
+- **Page.** The equity levels, the trading days, the days that remain and the time of the reading come from Trading Core. The page
+  calculates nothing. After an end, the trader can start another follow-up on the same page.
+- **Not verified.** Nothing was compared with a real FTMO account. This is the last criterion, to do with the trader.
 
 ## Sources
 

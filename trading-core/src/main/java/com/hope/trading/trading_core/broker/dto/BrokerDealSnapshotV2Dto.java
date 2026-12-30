@@ -9,13 +9,24 @@ public record BrokerDealSnapshotV2Dto(String providerTradeReference, String prov
                                       BigDecimal fee, BigDecimal swap, BigDecimal realizedPnl,
                                       Instant closedAt, boolean closingPosition,
                                       /* Order this deal filled, or null when the broker does not prove a fill. */
-                                      String filledOrderReference) {
+                                      String filledOrderReference,
+                                      /* Account balance just after this deal closed a position, or null. */
+                                      BigDecimal balanceAfter) {
+    public BrokerDealSnapshotV2Dto(String providerTradeReference, String providerPositionReference,
+                                   String instrument, String settlementAsset, String side,
+                                   BigDecimal quantity, BigDecimal price, BigDecimal fee, BigDecimal swap,
+                                   BigDecimal realizedPnl, Instant closedAt, boolean closingPosition,
+                                   String filledOrderReference) {
+        this(providerTradeReference, providerPositionReference, instrument, settlementAsset, side, quantity,
+                price, fee, swap, realizedPnl, closedAt, closingPosition, filledOrderReference, null);
+    }
+
     public BrokerDealSnapshotV2Dto(String providerTradeReference, String providerPositionReference,
                                    String instrument, String settlementAsset, String side,
                                    BigDecimal quantity, BigDecimal price, BigDecimal fee, BigDecimal swap,
                                    BigDecimal realizedPnl, Instant closedAt, boolean closingPosition) {
         this(providerTradeReference, providerPositionReference, instrument, settlementAsset, side, quantity,
-                price, fee, swap, realizedPnl, closedAt, closingPosition, null);
+                price, fee, swap, realizedPnl, closedAt, closingPosition, null, null);
     }
 
     public BrokerDealSnapshotV2Dto(String providerTradeReference, String instrument,

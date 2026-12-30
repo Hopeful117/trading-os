@@ -18,6 +18,7 @@ describe('ChallengeDashboard', () => {
   let challengeService: {
     findCatalog: ReturnType<typeof vi.fn>;
     startChallenge: ReturnType<typeof vi.fn>;
+    endChallenge: ReturnType<typeof vi.fn>;
     findProgress: ReturnType<typeof vi.fn>;
   };
   let accounts: BehaviorSubject<Account[]>;
@@ -31,6 +32,7 @@ describe('ChallengeDashboard', () => {
     challengeService = {
       findCatalog: vi.fn(() => of([definition])),
       startChallenge: vi.fn(() => of(challengeInstance('account-1', 'ACTIVE'))),
+      endChallenge: vi.fn(() => of(challengeInstance('account-1', 'ENDED'))),
       findProgress: vi.fn(() => of(progress('account-1', 'ACTIVE'))),
     };
     await configure({ getAccounts: () => accounts });
@@ -55,7 +57,7 @@ describe('ChallengeDashboard', () => {
 
     await create();
 
-    expect(text()).toContain('2_STEP · STANDARD');
+    expect(text()).toContain('2-Step · STANDARD');
     expect(text()).toContain('FTMO');
     expect(text()).not.toContain('KRAKEN_PROP');
   });
@@ -174,6 +176,86 @@ describe('ChallengeDashboard', () => {
     expect(text()).toContain('Challenge breached');
   });
 
+  it('asks for the provider start date and sends it', async () => {
+    challengeService.findCatalog.mockReturnValue(of([freeTrialDefinition()]));
+    challengeService.findProgress.mockReturnValue(
+      throwError(
+        () => new HttpErrorResponse({ status: 404, error: { code: 'CHALLENGE_NOT_STARTED' } }),
+      ),
+    );
+    await create();
+
+    expect(text()).toContain('Essai gratuit 2-Step · STANDARD');
+    expect(text()).toContain('14 jours');
+    expect(text()).toContain('Date de début affichée par FTMO');
+    const button = fixture.nativeElement.querySelector('.primary-action') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fixture.componentInstance.startSelectedChallenge();
+    expect(challengeService.startChallenge).not.toHaveBeenCalled();
+
+    input('input[type="date"]', '2026-12-29');
+    expect(button.disabled).toBe(false);
+    button.click();
+
+    expect(challengeService.startChallenge).toHaveBeenCalledWith('account-1', {
+      definitionId: 'definition-trial',
+      definitionVersion: '1.0.0',
+      evaluationStartedOn: '2026-12-29',
+    });
+  });
+
+  it('shows the equity levels, the trading days, the remaining days and the reference', async () => {
+    challengeService.findCatalog.mockReturnValue(of([freeTrialDefinition()]));
+    challengeService.findProgress.mockReturnValue(of(brokerProgress('ACTIVE')));
+    await create();
+
+    expect(text()).toContain('$97,000.00');
+    expect(text()).toContain('$90,000.00');
+    expect(text()).toMatch(/1\s+sur 2/);
+    expect(text()).toContain('13 jours restants');
+    expect(text()).toMatch(/L’espace client\s+FTMO reste la référence/);
+    expect(text()).not.toContain('plus de 35 minutes');
+  });
+
+  it('marks an old account reading and never shows an unknown fact as zero', async () => {
+    const old = brokerProgress('ACTIVE');
+    challengeService.findProgress.mockReturnValue(
+      of({
+        ...old,
+        dailyLossRemaining: null,
+        followUp: {
+          ...old.followUp!,
+          dailyEquityFloor: null,
+          tradingDays: null,
+          accountReadingOld: true,
+        },
+      }),
+    );
+    await create();
+
+    expect(text()).toContain('plus de 35 minutes');
+    expect(text()).toContain('Indisponible');
+    expect(text()).not.toContain('à ne pas franchir aujourd’hui');
+    expect(text()).toContain('après une prochaine lecture du compte');
+  });
+
+  it('stops the follow-up with a reason, then offers another start', async () => {
+    challengeService.findProgress.mockReturnValue(of(brokerProgress('ACTIVE')));
+    await create();
+    const button = fixture.nativeElement.querySelector('.secondary-action') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+
+    input('.follow-up input', 'Mauvaise date');
+    challengeService.findProgress.mockReturnValue(of(brokerProgress('ENDED')));
+    button.click();
+    await nextTask();
+    fixture.detectChanges();
+
+    expect(challengeService.endChallenge).toHaveBeenCalledWith('account-1', 'Mauvaise date');
+    expect(text()).toContain('Suivi terminé sans résultat');
+    expect(text()).toContain('Nouveau suivi');
+  });
+
   it('updates progress when the account changes', async () => {
     await create();
 
@@ -217,6 +299,49 @@ describe('ChallengeDashboard', () => {
 
   function nextTask(): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  function input(selector: string, value: string): void {
+    const element = fixture.nativeElement.querySelector(selector) as HTMLInputElement;
+    element.value = value;
+    element.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  }
+
+  function freeTrialDefinition(): ChallengeDefinition {
+    return {
+      ...definition,
+      id: 'definition-trial',
+      provider: 'FTMO',
+      product: 'FREE_TRIAL_2_STEP',
+      planCode: 'STANDARD',
+      startingCapital: 100000,
+      profitTargetRatio: 0.05,
+      durationDays: 14,
+      evaluationStartRequired: true,
+    };
+  }
+
+  function brokerProgress(status: ChallengeProgress['status']): ChallengeProgress {
+    return {
+      ...progress('account-1', status, 'definition-trial', '1.0.0'),
+      dailyLossRemaining: 1000,
+      totalDrawdownRemaining: 8000,
+      followUp: {
+        phaseKey: 'FREE_TRIAL',
+        dailyEquityFloor: 97000,
+        totalEquityFloor: 90000,
+        tradingDays: 1,
+        minimumTradingDays: 2,
+        evaluationStartedOn: '2026-12-29',
+        endsOn: '2027-01-12',
+        daysRemaining: 13,
+        endedAt: status === 'ENDED' ? '2026-12-30T13:00:00Z' : null,
+        brokerAccount: true,
+        accountReadAt: '2026-12-30T12:55:00Z',
+        accountReadingOld: false,
+      },
+    };
   }
 
   function text(): string {

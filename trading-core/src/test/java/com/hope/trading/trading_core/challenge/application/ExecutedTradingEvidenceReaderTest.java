@@ -55,6 +55,45 @@ class ExecutedTradingEvidenceReaderTest {
     }
 
     @Test
+    void countsTheDaysOfBrokerPositionsInParisAroundMidnightAndTheChangeOfHour() {
+        UUID accountId = UUID.randomUUID();
+        ChallengeInstance challenge = challenge(accountId, "Europe/Paris", LocalTime.MIDNIGHT);
+        TradeRepository trades = mock(TradeRepository.class);
+        // Paris is at UTC+2 until 2026-10-25T01:00:00Z, then at UTC+1.
+        when(trades.findAllByAccount_AccountId(accountId)).thenReturn(List.of(
+                brokerTrade("before the start", "2026-10-22T10:00:00Z"),
+                brokerTrade("23:59 on the 23rd", "2026-10-23T21:59:00Z"),
+                brokerTrade("00:01 on the 24th", "2026-10-23T22:01:00Z"),
+                brokerTrade("18:00 on the 24th", "2026-10-24T16:00:00Z"),
+                brokerTrade("23:30 on the 25th", "2026-10-25T22:30:00Z"),
+                brokerTrade("00:30 on the 26th", "2026-10-25T23:30:00Z")));
+
+        ExecutedTradingEvidence evidence = new ExecutedTradingEvidenceReader(trades,
+                mock(TradeExecutionProvenanceStore.class), Clock.fixed(OBSERVED, ZoneOffset.UTC))
+                .read(challenge, Instant.parse("2026-10-26T12:00:00Z"));
+
+        assertThat(evidence.qualifyingTradingDays()).containsExactlyInAnyOrder(LocalDate.of(2026, 10, 23),
+                LocalDate.of(2026, 10, 24), LocalDate.of(2026, 10, 25), LocalDate.of(2026, 10, 26));
+    }
+
+    @Test
+    void aBrokerPositionWithoutOpeningTimeMakesTheDaysUnavailable() {
+        UUID accountId = UUID.randomUUID();
+        TradeRepository trades = mock(TradeRepository.class);
+        when(trades.findAllByAccount_AccountId(accountId)).thenReturn(List.of(brokerTrade("unknown", null)));
+
+        assertThat(new ExecutedTradingEvidenceReader(trades, mock(TradeExecutionProvenanceStore.class),
+                Clock.fixed(OBSERVED, ZoneOffset.UTC)).read(challenge(accountId, "Europe/Paris", LocalTime.MIDNIGHT))
+                .status()).isEqualTo(ExecutedTradingEvidence.Status.UNAVAILABLE);
+    }
+
+    private Trade brokerTrade(String reference, String openedAt) {
+        Trade trade = trade(null, UUID.randomUUID(), openedAt == null ? null : Instant.parse(openedAt));
+        trade.setBrokerPositionReference(reference);
+        return trade;
+    }
+
+    @Test
     void rejectsMalformedProvenanceFailClosed() {
         UUID accountId = UUID.randomUUID();
         UUID tradeId = UUID.randomUUID();

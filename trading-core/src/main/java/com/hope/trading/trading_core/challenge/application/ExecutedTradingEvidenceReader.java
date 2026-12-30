@@ -46,6 +46,9 @@ public class ExecutedTradingEvidenceReader {
         try {
             ZoneId.of(challenge.riskTimeZone());
             LocalTime reset = challenge.riskDayResetTime();
+            var brokerTrades = trades.findAllByAccount_AccountId(challenge.accountId()).stream()
+                    .filter(trade -> trade.getBrokerPositionReference() != null).toList();
+            if (!brokerTrades.isEmpty()) return brokerPositions(challenge, brokerTrades, observedAt);
             List<UUID> tradeIds = trades.findAllByAccount_AccountId(challenge.accountId()).stream()
                     .map(trade -> trade.getTradeId())
                     .filter(java.util.Objects::nonNull)
@@ -80,6 +83,24 @@ public class ExecutedTradingEvidenceReader {
             return new ExecutedTradingEvidence(ExecutedTradingEvidence.Status.CONTRADICTORY,
                     Set.of(), observedAt, "");
         }
+    }
+
+    /** A trading day is a day with at least one opened position, whoever opened it. */
+    private ExecutedTradingEvidence brokerPositions(ChallengeInstance challenge,
+                                                    List<com.hope.trading.trading_core.model.Trade> positions,
+                                                    Instant observedAt) {
+        if (positions.stream().anyMatch(position -> position.getOpenedAt() == null)) {
+            return ExecutedTradingEvidence.unavailable(observedAt);
+        }
+        List<Instant> openings = positions.stream().map(com.hope.trading.trading_core.model.Trade::getOpenedAt)
+                .filter(openedAt -> !openedAt.isBefore(challenge.evaluationStartsAt())
+                        && !openedAt.isAfter(observedAt)).toList();
+        Set<java.time.LocalDate> days = openings.stream()
+                .map(openedAt -> RiskDay.containing(openedAt, challenge.riskTimeZone(),
+                        challenge.riskDayResetTime()).date())
+                .collect(java.util.stream.Collectors.toSet());
+        return new ExecutedTradingEvidence(ExecutedTradingEvidence.Status.COMPLETE, days, observedAt,
+                "broker-positions:" + challenge.id() + ":" + openings.size());
     }
 
     private ExecutedTradingEvidence complete(ChallengeInstance challenge, Instant observedAt,

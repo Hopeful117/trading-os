@@ -5,6 +5,7 @@ import com.hope.trading.trading_core.challenge.domain.ChallengeStatus;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 public record ChallengeInstanceResponse(
@@ -21,13 +22,17 @@ public record ChallengeInstanceResponse(
         Instant passedAt,
         Instant breachedAt,
         String terminalReason,
-        UUID terminalRiskEvaluationId
+        UUID terminalRiskEvaluationId,
+        LocalDate evaluationStartedOn,
+        LocalDate endsOn,
+        Instant endedAt
 ) {
     public static ChallengeInstanceResponse from(ChallengeInstance challenge) {
         return new ChallengeInstanceResponse(challenge.id(), challenge.accountId(), challenge.definitionId(),
                 challenge.definitionVersion(), challenge.riskPolicyId(), challenge.riskPolicyVersion(),
                 challenge.startingCapital(), challenge.capitalCurrency(), challenge.startedAt(),
                 challenge.status(), challenge.passedAt(), challenge.breachedAt(), challenge.terminalReason(),
-                challenge.terminalRiskEvaluationId());
+                challenge.terminalRiskEvaluationId(), challenge.evaluationStartedOn(), challenge.endsOn(),
+                challenge.endedAt());
     }
 }

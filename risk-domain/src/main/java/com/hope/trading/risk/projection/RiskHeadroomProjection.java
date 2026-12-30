@@ -12,10 +12,10 @@ public record RiskHeadroomProjection(Optional<Headroom> dailyLoss, Optional<Head
     public record Headroom(Money limit, Money used, Money remaining) { }
 
     public static RiskHeadroomProjection from(RiskValidationResult result,
-                                               Money dailyReferenceBalance,
+                                               Money dailyLimitBasis,
                                                Money startingCapital) {
         return new RiskHeadroomProjection(
-                headroom(result, "DAILY_DRAWDOWN", dailyReferenceBalance),
+                headroom(result, "DAILY_DRAWDOWN", dailyLimitBasis),
                 headroom(result, "MAX_TOTAL_DRAWDOWN", startingCapital));
     }
 
