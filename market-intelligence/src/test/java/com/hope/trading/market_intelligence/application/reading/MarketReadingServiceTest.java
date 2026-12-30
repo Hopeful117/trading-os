@@ -211,7 +211,7 @@ class MarketReadingServiceTest {
         assertThat(day.usualDailyRange()).isPositive();
         verify(marketData, times(1)).findOhlc(MARKET, "ONE_DAY", 20);
 
-        TradeIdeaCheck idea = new TradeIdeaService(readings).check(new TradeIdea(MARKET, TradeDirection.LONG,
+        TradeIdeaCheck idea = new TradeIdeaService(readings, new SpreadAheadService(marketData, clock)).check(new TradeIdea(MARKET, TradeDirection.LONG,
                 EntryType.MARKET, null, new BigDecimal("1.0"), List.of(new BigDecimal("1.2"))));
         assertThat(idea.dayAndWeek().usualDailyRange()).isEqualTo(day.usualDailyRange());
         assertThat(idea.dayAndWeek().beforeStop().size() + idea.dayAndWeek().beforeTargets().size()).isEqualTo(4);
@@ -246,7 +246,7 @@ class MarketReadingServiceTest {
     void anIdeaIsCheckedAgainstEveryLevelWithTheSameCandles() {
         MarketReading reading = readings.read(MARKET);
         // Prices beyond every level, so that each one is on a side of the idea.
-        TradeIdeaCheck check = new TradeIdeaService(readings).check(new TradeIdea(MARKET, TradeDirection.LONG,
+        TradeIdeaCheck check = new TradeIdeaService(readings, new SpreadAheadService(marketData, clock)).check(new TradeIdea(MARKET, TradeDirection.LONG,
                 EntryType.LIMIT, new BigDecimal("1.07014"), new BigDecimal("1.0"), List.of(new BigDecimal("1.2"))));
 
         int hidden = 0;

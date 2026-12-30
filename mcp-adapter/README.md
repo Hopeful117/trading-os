@@ -105,7 +105,9 @@ old or missing is marked as such.
 
 `check_trade_idea` compares an entry, a stop loss and one to five targets with that
 reading before a plan exists (Story 0275): distances in price and in ATR, price levels
-in the way, reward against risk, spread and trend. It gives no verdict, needs no
+in the way, reward against risk, spread and trend. It also names the open hour of the next 24
+with the widest usual spread, and warns when this spread is at least half of the stop distance (Story 0295).
+It gives no verdict, needs no
 account or grant, and creates and stores nothing.
 
 `start_market_scan` starts an account-scoped Market Intelligence scan through the

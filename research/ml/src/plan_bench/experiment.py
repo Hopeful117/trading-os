@@ -17,6 +17,8 @@ from .prices import InputError
 class Market:
     pip: float
     cost_pips: float
+    # Commission and bad fills, when the spread of each hour replaces the fixed cost.
+    other_cost_pips: float | None = None
 
 
 @dataclass(frozen=True)
@@ -47,7 +49,8 @@ class Experiment:
 def read(path: str | Path) -> Experiment:
     value = json.loads(Path(path).read_text(encoding="utf-8"))
     try:
-        markets = {name: Market(float(item["pip"]), float(item["costPips"])) for name, item in value["markets"].items()}
+        markets = {name: Market(float(item["pip"]), float(item["costPips"]),
+                                float(item["otherCostPips"]) if "otherCostPips" in item else None) for name, item in value["markets"].items()}
         rules = tuple(Rule(idea, float(stop), float(target), int(group["maxHours"]))
                       for group in value["rules"]
                       for idea, stop, target in product(group["ideas"], group["stopsInAtr"], group["targetsInR"]))
@@ -58,7 +61,8 @@ def read(path: str | Path) -> Experiment:
     unknown = {rule.idea for rule in rules} - IDEAS.keys()
     if unknown or not rules or len(set(rules)) != len(rules) or final_from.tzinfo is None:
         raise InputError(f"unknown idea {sorted(unknown)}, no rule, the same rule twice, or a date without time zone")
-    if any(item.pip <= 0 or item.cost_pips <= 0 for item in markets.values()) or not markets:
+    if any(item.pip <= 0 or item.cost_pips <= 0 or (item.other_cost_pips is not None and item.other_cost_pips <= 0)
+           for item in markets.values()) or not markets:
         raise InputError("each market needs a pip and a cost above zero")
     if any(rule.stop_atr <= 0 or rule.target_r <= 0 or rule.max_hours < 1 for rule in rules):
         raise InputError("a stop, a target or a duration is not above zero")

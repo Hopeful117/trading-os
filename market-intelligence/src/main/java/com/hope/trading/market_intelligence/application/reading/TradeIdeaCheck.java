@@ -31,7 +31,8 @@ public record TradeIdeaCheck(
         List<Target> targets,
         List<Cost> costsNotIncluded,
         List<Timeframe> timeframes,
-        DayAndWeekCheck dayAndWeek
+        DayAndWeekCheck dayAndWeek,
+        SpreadAhead spreadAhead
 ) {
     /** A buyer pays the ask and a seller receives the bid. The last finished candle replaces an unknown price. */
     public enum PriceSource { ASK, BID, LAST_TRADE, LAST_CLOSED_CANDLE }
@@ -46,6 +47,18 @@ public record TradeIdeaCheck(
     public record LimitOrder(BigDecimal distanceFromCurrentPrice, boolean priceAlreadyPassed) { }
 
     public record Spread(BigDecimal value, BigDecimal percentOfStopDistance) { }
+
+    public enum SpreadAheadStatus { AVAILABLE, FEW_DAYS_MEASURED, UNKNOWN }
+
+    /**
+     * The hour with the widest usual spread among the open hours of the next 24 (Story 0295). An hour that was never
+     * measured is not counted in the measured hours, and could be wider. The warning is a fact about the distance of
+     * the stop: it changes neither the risk result nor the approval of a trade.
+     */
+    public record SpreadAhead(SpreadAheadStatus status, int openHours, int measuredHours, Instant widestHourStart,
+                              Integer daysMeasured, BigDecimal usualSpread, BigDecimal usualMaximum,
+                              BigDecimal largestSeen, BigDecimal usualMaximumPercentOfStopDistance,
+                              boolean warning) { }
 
     public record Stop(BigDecimal price, BigDecimal distance, BigDecimal distancePercent) { }
 

@@ -21,9 +21,11 @@ public class TradeIdeaService {
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     private final MarketReadingService readings;
+    private final SpreadAheadService spreadsAhead;
 
-    public TradeIdeaService(MarketReadingService readings) {
+    public TradeIdeaService(MarketReadingService readings, SpreadAheadService spreadsAhead) {
         this.readings = readings;
+        this.spreadsAhead = spreadsAhead;
     }
 
     public TradeIdeaCheck check(TradeIdea idea) {
@@ -45,7 +47,7 @@ public class TradeIdeaService {
                 new Stop(idea.stopLoss(), risk, percent(risk, entry)), targets, List.of(Cost.values()),
                 reading.timeframes().stream()
                         .map(timeframe -> timeframe(timeframe, idea, entry, risk, targets)).toList(),
-                dayAndWeek(reading.dayAndWeek(), idea, entry, targets));
+                dayAndWeek(reading.dayAndWeek(), idea, entry, targets), spreadsAhead.read(idea.marketId(), risk));
     }
 
     private static DayAndWeekCheck dayAndWeek(DayAndWeek reading, TradeIdea idea, BigDecimal entry,

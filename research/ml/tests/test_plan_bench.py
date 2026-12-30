@@ -10,12 +10,14 @@ import numpy as np
 import pandas as pd
 
 from plan_bench import bench, experiment, prices, verdict
+from plan_bench import spreads as spread_files
 from plan_bench.__main__ import main
 from plan_bench.experiment import Market, Rule
 from plan_bench.ideas import IDEAS
 from plan_bench.journal import Journal
 from plan_bench.prices import InputError
 from plan_bench.simulate import Bench
+from plan_bench.spreads import Spreads
 from plan_bench_prices import candles
 
 RULES = Path(__file__).parents[1] / "plans" / "first-rules.json"
@@ -119,6 +121,49 @@ class PlanBenchTest(unittest.TestCase):
         self.assertFalse(opened.hour.isin([17, 18]).any())
         self.assertTrue(((opened.dayofweek == 6) & (opened.hour >= 19)).any())
         self.assertTrue((trades["at"].diff().dropna() >= pd.Timedelta(hours=3)).all())
+
+    def spread_outcome(self, side, rows, average=0.0001, maximum=0.0016, target=2):
+        frame = pd.DataFrame(rows, columns=["open", "high", "low", "close"],
+                             index=pd.date_range("2026-01-06T21:00:00Z", periods=len(rows), freq="1h"))
+        by_hour = np.zeros(24), np.zeros(24)
+        by_hour[0][17], by_hour[1][17] = average, maximum
+        machine = Bench(frame, prices.hourly(frame), Market(0.0001, 1.0, 0.5), Spreads(*by_hour, 5))
+        self.assertEqual(0.5, machine.cost)
+        return machine._outcome(0, len(rows), side, 0.0015, target)
+
+    def test_the_spread_of_the_pause_reaches_the_stop_of_a_sale_only(self):
+        # 16:00, 17:00 and 18:00 in New York. The price does not move.
+        calm = [(1.1, 1.1, 1.1, 1.1)] * 3
+        self.assertEqual((-1.0, 1), self.spread_outcome(-1, calm))
+        self.assertEqual((0.0, 2), self.spread_outcome(1, calm))
+        self.assertEqual((0.0, 2), self.spread_outcome(-1, calm, maximum=0.0014))
+
+    def test_a_sale_pays_the_spread_when_it_closes(self):
+        falling = [(1.1, 1.1, 1.1, 1.1), (1.1, 1.1, 1.09705, 1.0985)]
+        # The BID passes the target, but the ASK does not.
+        result, last = self.spread_outcome(-1, falling, maximum=0.0002)
+        self.assertEqual(1, last)
+        self.assertAlmostEqual((0.0015 - 0.0001) / 0.0015, result)
+
+    def test_reads_the_spreads_of_market_data(self):
+        hours = [{"hour": hour, "days": 3 + hour, "averageSpread": 0.0001, "usualMaximumSpread": 0.0002,
+                  "largestSpread": 0.0003} for hour in range(24)]
+        path = self.folder / "eurusd.json"
+
+        def write(items, zone="America/New_York"):
+            path.write_text(json.dumps({"marketId": "x", "timeZone": zone, "hours": items}))
+
+        write(hours)
+        known = spread_files.load(self.folder, "eurusd")
+        self.assertEqual((24, 3), (len(known.average), known.fewest_days))
+        entry = bench.run(self.rules, self.random, self.journal, {"eurusd": known, "gbpusd": known})
+        self.assertEqual({"eurusd": 0.9, "gbpusd": 0.9}, entry["costPips"])
+        self.assertEqual(3, entry["spreadByHour"]["eurusd"]["fewestDays"])
+        for items, zone in ((hours[1:], "America/New_York"), (hours, "UTC"),
+                            ([{**hours[0], "averageSpread": 1}, *hours[1:]], "America/New_York")):
+            write(items, zone)
+            with self.assertRaises(InputError):
+                spread_files.load(self.folder, "eurusd")
 
     def test_refuses_wrong_files(self):
         value = json.loads(RULES.read_text(encoding="utf-8"))
