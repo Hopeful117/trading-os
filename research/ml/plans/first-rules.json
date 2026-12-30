@@ -1,0 +1,19 @@
+{
+  "name": "first-rules",
+  "finalFrom": "2026-08-01T00:00:00Z",
+  "markets": {
+    "eurusd": {"pip": 0.0001, "costPips": 1.0, "otherCostPips": 0.9},
+    "gbpusd": {"pip": 0.0001, "costPips": 1.4, "otherCostPips": 0.9}
+  },
+  "rules": [
+    {
+      "ideas": [
+        "PULLBACK_IN_TREND_V1", "BREAKOUT_24H_V1", "BREAKOUT_24H_WITH_TREND_V1", "FAILED_BREAKOUT_24H_V1",
+        "FADE_FAR_FROM_AVERAGE_V1", "LONDON_BREAKS_THE_NIGHT_V1", "BREAKOUT_AFTER_A_QUIET_DAY_V1"
+      ],
+      "stopsInAtr": [1.5, 3],
+      "targetsInR": [1, 2, 3],
+      "maxHours": 24
+    }
+  ]
+}

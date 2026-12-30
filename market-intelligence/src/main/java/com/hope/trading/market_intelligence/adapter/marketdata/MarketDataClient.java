@@ -29,6 +29,9 @@ public interface MarketDataClient {
             @RequestParam int limit
     );
 
+    @GetMapping("/api/v1/markets/{marketId}/usual-spreads")
+    UsualSpreadResponse findUsualSpreads(@PathVariable UUID marketId);
+
     @GetMapping("/internal/v1/market-facts/{marketId}")
     MarketFactsResponse findMarketFacts(
             @PathVariable UUID marketId,

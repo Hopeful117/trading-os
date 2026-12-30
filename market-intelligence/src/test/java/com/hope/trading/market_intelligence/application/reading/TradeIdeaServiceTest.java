@@ -1,5 +1,7 @@
 package com.hope.trading.market_intelligence.application.reading;
 
+import com.hope.trading.market_intelligence.adapter.marketdata.MarketDataClient;
+import com.hope.trading.market_intelligence.adapter.marketdata.UsualSpreadResponse;
 import com.hope.trading.market_intelligence.application.reading.MarketReading.ReferencePrice;
 import com.hope.trading.market_intelligence.application.reading.MarketReading.TimeframeStatus;
 import com.hope.trading.market_intelligence.application.reading.TradeIdeaCheck.*;
@@ -10,7 +12,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -25,8 +29,10 @@ class TradeIdeaServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-29T14:05:00Z");
 
     private final MarketReadingService readings = mock(MarketReadingService.class);
+    private final MarketDataClient marketData = mock(MarketDataClient.class);
     private DayAndWeek dayAndWeek = DayAndWeek.without(TimeframeStatus.MISSING);
-    private final TradeIdeaService ideas = new TradeIdeaService(readings);
+    private final TradeIdeaService ideas = new TradeIdeaService(readings,
+            new SpreadAheadService(marketData, Clock.fixed(NOW, ZoneOffset.UTC)));
 
     @BeforeEach
     void setUp() {
@@ -195,6 +201,56 @@ class TradeIdeaServiceTest {
         assertThat(missing.beforeStop()).isEmpty();
         assertThat(missing.beforeTargets()).isEmpty();
         assertThat(missing.dayRangeIfReached()).isEmpty();
+    }
+
+    @Test
+    void warnsWhenTheUsualSpreadAheadIsWideForTheStop() {
+        usualSpreads(new UsualSpreadResponse.Hour(10, 6, value("0.00004"), value("0.0001"), value("0.0002")),
+                new UsualSpreadResponse.Hour(17, 6, value("0.00121"), value("0.0016"), value("0.0021")));
+
+        SpreadAhead near = check(TradeDirection.SHORT, EntryType.MARKET, null, "1.1013", "1.0918").spreadAhead();
+        assertThat(near.warning()).isTrue();
+        assertThat(near.status()).isEqualTo(SpreadAheadStatus.AVAILABLE);
+        // 17:00 in New York.
+        assertThat(near.widestHourStart()).isEqualTo(Instant.parse("2026-12-29T22:00:00Z"));
+        assertThat(near.usualSpread()).isEqualByComparingTo("0.00121");
+        assertThat(near.usualMaximumPercentOfStopDistance()).isEqualByComparingTo("106.67");
+        assertThat(near.openHours()).isEqualTo(24);
+        assertThat(near.measuredHours()).isEqualTo(2);
+
+        assertThat(check(TradeDirection.SHORT, EntryType.MARKET, null, "1.1038", "1.0918").spreadAhead().warning())
+                .isFalse();
+    }
+
+    @Test
+    void saysWhenTheSpreadAheadIsLittleKnownOrUnknown() {
+        assertThat(ahead(NOW).status()).isEqualTo(SpreadAheadStatus.UNKNOWN);
+
+        usualSpreads(new UsualSpreadResponse.Hour(17, 1, value("0.0012"), value("0.0016"), value("0.0016")));
+        assertThat(ahead(NOW).status()).isEqualTo(SpreadAheadStatus.FEW_DAYS_MEASURED);
+        // On Friday, the market closes before the pause, and opens again on Sunday at 17:00.
+        assertThat(ahead(Instant.parse("2027-01-08T15:00:00Z")))
+                .isEqualTo(new SpreadAhead(SpreadAheadStatus.UNKNOWN, 7, 0, null, null, null, null, null, null, false));
+        assertThat(ahead(Instant.parse("2027-01-10T15:00:00Z")).widestHourStart())
+                .isEqualTo(Instant.parse("2027-01-10T22:00:00Z"));
+
+        doThrow(new IllegalStateException("down")).when(marketData).findUsualSpreads(MARKET);
+        TradeIdeaCheck check = check(TradeDirection.LONG, EntryType.MARKET, null, "1.0960", "1.1060");
+        assertThat(check.spreadAhead().status()).isEqualTo(SpreadAheadStatus.UNKNOWN);
+        assertThat(check.targets()).hasSize(1);
+    }
+
+    private SpreadAhead ahead(Instant now) {
+        return new SpreadAheadService(marketData, Clock.fixed(now, ZoneOffset.UTC)).read(MARKET, value("0.0040"));
+    }
+
+    private void usualSpreads(UsualSpreadResponse.Hour... hours) {
+        when(marketData.findUsualSpreads(MARKET))
+                .thenReturn(new UsualSpreadResponse(MARKET, "America/New_York", List.of(hours)));
+    }
+
+    private static BigDecimal value(String text) {
+        return new BigDecimal(text);
     }
 
     private static DayAndWeek.Period period(String high, String low) {

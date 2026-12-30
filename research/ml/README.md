@@ -142,3 +142,38 @@ without attempting plots that require observations.
 
 Notebook outputs are exploratory and should be cleared before commit. Do not
 commit large tables, plots, machine-specific paths, or sensitive runtime data.
+
+## Plan Test Bench
+
+`plan_bench` says if a rule for an entry, a stop and a target would have made money after costs, or if it was luck
+(Story 0294). It reads the CSV files of `scripts/export-price-history.py`:
+
+```text
+PYTHONPATH=src python3 -m plan_bench run \
+  --rules plans/first-rules.json --prices <folder> --journal plans/journal.jsonl
+PYTHONPATH=src python3 -m plan_bench judge --rule <identifier> \
+  --rules plans/first-rules.json --prices <folder> --journal plans/journal.jsonl
+```
+
+The folder holds `eurusd*.csv` or `eurusd/*.csv`, and the same for each market of the rules file. Candles of one minute
+to one hour work.
+
+With `--spreads <folder>`, the usual spread of each hour replaces the fixed cost, and `otherCostPips` covers the rest
+(Story 0295). The folder holds one answer of Market Data for each market:
+
+```text
+curl -fsS http://127.0.0.1:17083/api/v1/markets/<uuid>/usual-spreads -o <folder>/eurusd.json
+```
+
+The spreads are those of today, also for older prices, because candles do not contain them.
+
+- **Rules first.** The rules file is written before the results are known. An idea that changes gets a new name.
+- **Final part.** `run` removes every price from `finalFrom` on. Only `judge` reads them, once for each rule, and only for
+  a rule that passed `run`.
+- **Journal.** Every attempt is kept, also a failed one. The more rules are tried, the stricter the verdict. Never delete a
+  line, and never start a new journal to get a better verdict.
+- **Verdict.** `WORTH_A_FINAL_CHECK` then `PROVEN`; `NO_ADVANTAGE` when even the best case is under 0.1 R; and
+  `NOT_ENOUGH_DATA` for everything else.
+
+A verdict is exploratory. It is not the validation evidence of ADR-038 and ADR-101, it enables no strategy, and only the
+human engineer decides. Swaps, announcements and fills worse than the stop inside one candle are not included.

@@ -102,6 +102,16 @@ Outil manuel pour provoquer un refus de cTrader ou la perte de sa reponse, sur
 un seul ordre. Il n'est jamais lance par le demarrage normal. Mode d'emploi :
 [scripts/ctrader-drill-relay](scripts/ctrader-drill-relay/README.md).
 
+## Export de l'historique des prix
+
+`scripts/export-price-history.py` ecrit dans un nouveau fichier CSV les bougies
+closes d'un marche entre deux dates, lues chez cTrader par le service Market
+Data local. Il ne modifie rien dans Trading OS :
+
+```bash
+./scripts/export-price-history.py --market <uuid> --from 2026-07-01 --to 2026-12-30 --out histData/eurusd.csv
+```
+
 ## Outils Python
 
 ### AI Engine
@@ -169,6 +179,15 @@ Valider un bundle :
 ```bash
 PYTHONPATH=research/ml/src \
   research/ml/.venv/bin/python -m research_dataset validate <bundle-directory>
+```
+
+Tester des regles de plan sur des prix exportes, frais compris (mode d'emploi
+dans [research/ml/README.md](research/ml/README.md#plan-test-bench)) :
+
+```bash
+PYTHONPATH=research/ml/src research/ml/.venv/bin/python -m plan_bench run \
+  --rules research/ml/plans/first-rules.json --prices <dossier> \
+  --journal research/ml/plans/journal.jsonl
 ```
 
 Le code Python de recherche consomme des exports valides et ne remplace pas la
