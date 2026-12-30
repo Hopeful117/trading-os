@@ -18,6 +18,7 @@ class MockMarketChartComponent {
   history = input([]);
   liveCandle = input(null);
   resetKey = input(0);
+  precision = input(8);
 }
 
 @Component({ selector: 'app-order-book', template: '', standalone: true })
@@ -161,6 +162,31 @@ describe('MarketsDetails', () => {
     expect(link.getAttribute('href')).not.toContain('accountId=');
   });
 
+  it('offers a plan only with a complete contract, and shows only the known rules', async () => {
+    const cfd = {
+      ...mockMarket,
+      provider: 'CTRADER',
+      productType: 'CFD',
+      contractMultiplier: 1,
+      contractSourceId: 'source',
+      contractSourceVersion: 1,
+      contractObservedAt: '2026-12-30T00:00:00Z',
+      marketConstraints: { ...mockMarket.marketConstraints, minimumCost: null },
+      marketState: { ...mockMarket.marketState, tradingStatus: 'CLOSED', closureReason: 'WEEKEND' },
+    } as unknown as MarketResponse;
+    const plan = () => fixture.nativeElement.querySelector('[data-testid="plan-link"]');
+    await setup('mkt-1');
+    expect(plan()).toBeNull();
+
+    marketServiceMock.findById.mockReturnValue(of(cfd));
+    paramMapSubject.next(convertToParamMap({ marketId: 'mkt-2' }));
+    fixture.detectChanges();
+    expect(plan().getAttribute('href')).toBe('/trade-planning/manual?marketId=mkt-1');
+    expect(fixture.nativeElement.textContent).toContain('Marché fermé : week-end');
+    expect(fixture.nativeElement.textContent).toContain('Ordre minimum');
+    expect(fixture.nativeElement.textContent).not.toContain('Coût minimum');
+  });
+
   it('should not call findById when no marketId in route', async () => {
     await setup(null);
     expect(marketServiceMock.findById).not.toHaveBeenCalled();
@@ -219,12 +245,9 @@ describe('MarketsDetails', () => {
     );
     expect(streamServiceMock.streamOrderBook).not.toHaveBeenCalled();
     expect(streamServiceMock.streamRecentTrades).not.toHaveBeenCalled();
-    expect(fixture.nativeElement.textContent).toContain(
-      'Order-book data is not available for this provider.',
-    );
-    expect(fixture.nativeElement.textContent).toContain(
-      'Recent-trades data is not available for this provider.',
-    );
+    for (const id of ['order-book', 'recent-trades']) {
+      expect(fixture.nativeElement.querySelector(`[data-testid="${id}"]`), id).toBeNull();
+    }
   });
 
   describe('timeframe selection', () => {
@@ -232,7 +255,7 @@ describe('MarketsDetails', () => {
       await setup();
       let selected: any;
       component.selectedTimeframe$.subscribe((tf) => (selected = tf));
-      expect(selected.label).toBe('5m');
+      expect(selected.label).toBe('5 min');
       expect(selected.minutes).toBe(5);
     });
 
@@ -245,7 +268,7 @@ describe('MarketsDetails', () => {
       component.selectOhlcInterval(oneHourTimeframe);
 
       expect(selected.minutes).toBe(60);
-      expect(selected.label).toBe('1h');
+      expect(selected.label).toBe('1 h');
     });
 
     it('should ignore selecting the same timeframe', async () => {
@@ -278,13 +301,13 @@ describe('MarketsDetails', () => {
       await setup();
       expect(component.ohlcIntervals.length).toBe(7);
       expect(component.ohlcIntervals.map((t) => t.label)).toEqual([
-        '1m',
-        '5m',
-        '15m',
-        '30m',
-        '1h',
-        '4h',
-        '1d',
+        '1 min',
+        '5 min',
+        '15 min',
+        '30 min',
+        '1 h',
+        '4 h',
+        '1 j',
       ]);
     });
   });
@@ -496,6 +519,7 @@ describe('MarketsDetails', () => {
         text();
         sockets[0].next(price(106.27));
         expect(text()).toContain('106.27');
+        expect(fixture.nativeElement.querySelector('[data-testid="last-price"]')).toBeNull();
         expect(marketServiceMock.findOhlcHistory).toHaveBeenCalledTimes(1);
 
         // An installation closes every connection.

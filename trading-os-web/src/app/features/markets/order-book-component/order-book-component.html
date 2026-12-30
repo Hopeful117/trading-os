@@ -1,28 +1,28 @@
-<section class="order-book" aria-label="Live order book">
+<section class="order-book" aria-label="Carnet d’ordres en direct">
   <div class="book-summary">
     <div>
-      <span>Spread</span>
+      <span>Écart</span>
       <strong>{{ snapshot().spread ?? '—' }}</strong>
     </div>
     <div>
-      <span>Bid volume</span>
+      <span>Volume à l’achat</span>
       <strong>{{ snapshot().bidVolume }}</strong>
     </div>
     <div>
-      <span>Ask volume</span>
+      <span>Volume à la vente</span>
       <strong>{{ snapshot().askVolume }}</strong>
     </div>
     <div>
-      <span>Bid imbalance</span>
+      <span>Part des acheteurs</span>
       <strong>{{ snapshot().imbalance | percent: '1.1-1' }}</strong>
     </div>
   </div>
 
   <div class="book-side book-side--asks">
-    <h3>Asks</h3>
+    <h3>Vendeurs</h3>
     <div class="book-header" aria-hidden="true">
-      <span>Price</span>
-      <span>Quantity</span>
+      <span>Prix</span>
+      <span>Quantité</span>
       <span>Total</span>
     </div>
     @for (level of snapshot().asks; track level.price) {
@@ -32,21 +32,21 @@
         <span>{{ level.price * level.quantity | number: '1.2-8' }}</span>
       </div>
     } @empty {
-      <p class="book-empty">No ask level available.</p>
+      <p class="book-empty">Aucun vendeur.</p>
     }
   </div>
 
   <div class="book-spread">
-    <span>Best bid {{ snapshot().bestBid ?? '—' }}</span>
+    <span>Meilleur achat {{ snapshot().bestBid ?? '—' }}</span>
     <strong>{{ snapshot().spread ?? '—' }}</strong>
-    <span>Best ask {{ snapshot().bestAsk ?? '—' }}</span>
+    <span>Meilleure vente {{ snapshot().bestAsk ?? '—' }}</span>
   </div>
 
   <div class="book-side book-side--bids">
-    <h3>Bids</h3>
+    <h3>Acheteurs</h3>
     <div class="book-header" aria-hidden="true">
-      <span>Price</span>
-      <span>Quantity</span>
+      <span>Prix</span>
+      <span>Quantité</span>
       <span>Total</span>
     </div>
     @for (level of snapshot().bids; track level.price) {
@@ -56,7 +56,7 @@
         <span>{{ level.price * level.quantity | number: '1.2-8' }}</span>
       </div>
     } @empty {
-      <p class="book-empty">No bid level available.</p>
+      <p class="book-empty">Aucun acheteur.</p>
     }
   </div>
 </section>

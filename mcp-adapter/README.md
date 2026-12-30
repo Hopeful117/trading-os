@@ -83,7 +83,7 @@ as well, with the usual daily range.
 
 `read_market_watch` says which of these situations appeared since a chosen time, 24 hours by
 default (Story 0280, ADR-110). Market Intelligence makes the comparison every 15 minutes for the
-markets that the trader chose on the page "Marchés suivis" of the site (Story 0309). It is off by default. When a
+markets that the trader chose on the page "Marchés" of the site (Stories 0309 and 0316). It is off by default. When a
 name exists as a CFD and as a spot market, the CFD is watched. The answer also names the periods without a reading. The tool cannot start, stop or change the watch.
 
 `read_market_links` ranks the currencies from the strongest to the weakest over the current day,

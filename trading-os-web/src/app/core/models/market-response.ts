@@ -19,6 +19,12 @@ export interface MarketResponse {
 
   identityResolved?: boolean;
 
+  /** Only a market with a complete contract can receive an order. */
+  contractMultiplier?: number | null;
+  contractSourceId?: string | null;
+  contractSourceVersion?: number | null;
+  contractObservedAt?: string | null;
+
   marketState: {
     tradingStatus: string;
     tradable: boolean;
@@ -33,6 +39,20 @@ export interface MarketResponse {
     quantityPrecision: number;
     pricePrecision: number;
   };
+}
+
+/** The same rule as Trading Core, which refuses an order on a cTrader CFD without its complete contract. */
+export function canReceiveOrder(market: MarketResponse): boolean {
+  return (
+    market.provider === 'CTRADER' &&
+    market.productType === 'CFD' &&
+    [
+      market.contractMultiplier,
+      market.contractSourceId,
+      market.contractSourceVersion,
+      market.contractObservedAt,
+    ].every((value) => value !== null && value !== undefined)
+  );
 }
 
 /** Two markets can have the same symbol and the same provider: the product separates them. */

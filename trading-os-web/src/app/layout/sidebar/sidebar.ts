@@ -34,8 +34,7 @@ export class Sidebar {
       label: 'Market Intelligence',
       items: [
         { label: 'Idées', route: '/ideas', exact: false },
-        { label: 'Markets', route: '/markets', exact: false },
-        { label: 'Marchés suivis', route: '/watched-markets', exact: false },
+        { label: 'Marchés', route: '/markets', exact: false },
         { label: 'Comparer les marchés', route: '/market-comparison', exact: false },
         { label: 'Economic Context', route: '/economic-context', exact: false },
         { label: 'Financial News', route: '/financial-news', exact: false },

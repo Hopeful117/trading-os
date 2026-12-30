@@ -21,8 +21,8 @@ describe('RecentTradesComponent', () => {
     const rows = fixture.nativeElement.querySelectorAll('.trade-row');
 
     expect(rows).toHaveLength(2);
-    expect(content).toContain('BUY');
-    expect(content).toContain('SELL');
+    expect(content).toContain('Achat');
+    expect(content).toContain('Vente');
     expect(content).toContain('253.125');
     expect(content).toContain('297');
   });

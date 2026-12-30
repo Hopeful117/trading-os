@@ -1,13 +1,3 @@
-export interface MarketFilter {
-  search: string;
-  provider?: string;
-  baseAsset?: string;
-  quoteAsset?: string;
-  productType?: string;
-  tradingStatus?: string;
-  tradable?: boolean;
-}
-
 export type MarketSortField =
   'SYMBOL' | 'PROVIDER' | 'PRODUCT_TYPE' | 'BASE_ASSET' | 'QUOTE_ASSET' | 'STATUS' | 'TRADABILITY';
 
