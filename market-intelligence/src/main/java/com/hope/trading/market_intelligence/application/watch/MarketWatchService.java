@@ -7,7 +7,6 @@ import com.hope.trading.market_intelligence.application.reading.MarketComparison
 import com.hope.trading.market_intelligence.application.reading.MarketComparisonService;
 import com.hope.trading.market_intelligence.application.reading.MarketComparisonService.WatchedMarket;
 import com.hope.trading.market_intelligence.application.watch.WatchReading.Problem;
-import com.hope.trading.market_intelligence.config.MarketWatchProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -20,8 +19,10 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -39,16 +40,18 @@ public class MarketWatchService {
     private final MarketComparisonService comparisons;
     private final MarketDataClient marketData;
     private final MarketWatchStore store;
-    private final MarketWatchProperties properties;
+    private final WatchedMarkets watchedMarkets;
     private final Clock clock;
     private final AtomicBoolean running = new AtomicBoolean();
+    /** The markets just added, read before the next turn. */
+    private final Queue<String> waiting = new ConcurrentLinkedQueue<>();
 
     public MarketWatchService(MarketComparisonService comparisons, MarketDataClient marketData,
-                              MarketWatchStore store, MarketWatchProperties properties, Clock clock) {
+                              MarketWatchStore store, WatchedMarkets watchedMarkets, Clock clock) {
         this.comparisons = comparisons;
         this.marketData = marketData;
         this.store = store;
-        this.properties = properties;
+        this.watchedMarkets = watchedMarkets;
         this.clock = clock;
     }
 
@@ -56,7 +59,7 @@ public class MarketWatchService {
     @Scheduled(initialDelayString = "${market-intelligence.watch.initial-delay:PT1M}",
             fixedDelayString = "${market-intelligence.watch.interval:PT15M}")
     public void start() {
-        if (properties.enabled()) Thread.ofVirtual().name("market-watch").start(this::readAll);
+        if (watchedMarkets.enabled()) Thread.ofVirtual().name("market-watch").start(this::readAll);
     }
 
     /** One reading at a time. A turn that comes during a reading is left out, and is not made up for. */
@@ -68,7 +71,7 @@ public class MarketWatchService {
         try {
             store.deleteBefore(now().minus(RETENTION));
             List<MarketResponse> catalogue = catalogue();
-            for (String symbol : properties.markets()) {
+            for (String symbol : watchedMarkets.markets()) {
                 try {
                     read(symbol, catalogue);
                 } catch (RuntimeException exception) {
@@ -80,7 +83,30 @@ public class MarketWatchService {
         } finally {
             running.set(false);
         }
+        readWaiting();
         return true;
+    }
+
+    /** Reads a market that was just added, without waiting for the next turn (Story 0309). */
+    public void readSoon(String symbol) {
+        waiting.add(symbol);
+        Thread.ofVirtual().name("market-watch-added").start(this::readWaiting);
+    }
+
+    /** During another reading, nothing starts here: that reading comes back here when it ends. */
+    void readWaiting() {
+        while (!waiting.isEmpty() && running.compareAndSet(false, true)) {
+            try {
+                List<MarketResponse> catalogue = catalogue();
+                for (String symbol = waiting.poll(); symbol != null; symbol = waiting.poll()) {
+                    if (watchedMarkets.markets().contains(symbol)) read(symbol, catalogue);
+                }
+            } catch (RuntimeException exception) {
+                log.warn("Market watch could not read an added market", exception);
+            } finally {
+                running.set(false);
+            }
+        }
     }
 
     private List<MarketResponse> catalogue() {
@@ -97,7 +123,7 @@ public class MarketWatchService {
             notRead(symbol, null, Problem.CATALOGUE_UNAVAILABLE);
             return;
         }
-        List<MarketResponse> found = named(properties.provider(), symbol, catalogue);
+        List<MarketResponse> found = named(watchedMarkets.provider(), symbol, catalogue);
         if (found.size() != 1) {
             notRead(symbol, null, found.isEmpty() ? Problem.UNKNOWN_MARKET : Problem.AMBIGUOUS_MARKET);
             return;
@@ -111,7 +137,7 @@ public class MarketWatchService {
             notRead(symbol, marketId, Problem.OLD_OR_MISSING_DATA);
         } else {
             Instant now = now();
-            store.save(properties.provider(), new WatchReading(symbol, marketId, now,
+            store.save(watchedMarkets.provider(), new WatchReading(symbol, marketId, now,
                     watched.unusableIntervals().isEmpty() ? null : Problem.PARTLY_OLD_OR_MISSING_DATA,
                     watched.unusableIntervals()), changes(symbol, watched, now));
         }
@@ -126,14 +152,14 @@ public class MarketWatchService {
     }
 
     private void notRead(String symbol, UUID marketId, Problem problem) {
-        store.save(properties.provider(), new WatchReading(symbol, marketId, now(), problem, Set.of()), List.of());
+        store.save(watchedMarkets.provider(), new WatchReading(symbol, marketId, now(), problem, Set.of()), List.of());
     }
 
     /** What this reading adds, continues or ends. What depends on old or missing candles does not change. */
     private List<WatchedSituation> changes(String symbol, WatchedMarket watched, Instant now) {
         UUID marketId = watched.market().marketId();
         List<WatchedSituation> known = store.openOrSeenSince(marketId, now.minus(RETURN_PAUSE));
-        List<WatchReading> earlier = store.readings(properties.provider(), symbol, now.minus(RETENTION));
+        List<WatchReading> earlier = store.readings(watchedMarkets.provider(), symbol, now.minus(RETENTION));
         List<WatchedSituation> changes = new ArrayList<>();
         Set<String> present = new HashSet<>();
         for (Situation situation : watched.market().situations()) {

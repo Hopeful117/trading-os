@@ -1,0 +1,187 @@
+@if (viewModel$ | async; as vm) {
+  <main class="watched-page">
+    <header>
+      <h1>Marchés suivis</h1>
+      <p class="facts-note">
+        Trading OS lit ces marchés même en votre absence, et garde ce qui apparaît. Un changement
+        fonctionne tout de suite. Suivre un marché n’envoie aucun ordre.
+      </p>
+    </header>
+
+    @if (vm.change.error; as message) {
+      <p class="facts-warning" role="alert" data-testid="change-error">{{ message }}</p>
+    }
+
+    @if (vm.list.error; as message) {
+      <p class="facts-warning" role="alert" data-testid="list-error">{{ message }}</p>
+      <button type="button" (click)="listRequests$.next()">Réessayer</button>
+    }
+    @if (vm.list.value; as list) {
+      <section class="facts-panel" aria-labelledby="list-title">
+        <h2 id="list-title">{{ list.markets.length }} sur {{ list.maximum }}</h2>
+        <ul class="markets">
+          @for (market of list.markets; track market.symbol) {
+            <li class="facts-block" data-testid="watched">
+              <div class="facts-header">
+                <h3>
+                  @if (market.marketId) {
+                    <a [routerLink]="['/markets', market.marketId]">{{ market.symbol }}</a>
+                  } @else {
+                    {{ market.symbol }}
+                  }
+                </h3>
+                <button
+                  type="button"
+                  data-testid="remove"
+                  [attr.aria-label]="'Ne plus suivre ' + market.symbol"
+                  [disabled]="vm.change.busy"
+                  (click)="remove(market)"
+                >
+                  Retirer
+                </button>
+              </div>
+              @if (isWaiting(market)) {
+                <p class="facts-note">Première lecture en cours…</p>
+              } @else if (problemText(market); as problem) {
+                <p class="facts-warning">Dernière lecture incomplète : {{ problem }}</p>
+                <p class="facts-note">
+                  @if (market.lastFullReadingAt) {
+                    Dernière lecture complète : {{ dateTimeText(market.lastFullReadingAt) }}
+                  } @else {
+                    Aucune lecture complète pour le moment.
+                  }
+                </p>
+              } @else {
+                <p class="facts-note">Lu {{ dateTimeText(market.lastReadingAt!) }}</p>
+              }
+              @if (list.ideaMarkets.includes(market.symbol)) {
+                <p class="facts-note">Trading OS y cherche aussi ses propres idées.</p>
+              }
+            </li>
+          } @empty {
+            <li class="facts-warning" data-testid="off">
+              Aucun marché n’est suivi : la veille est éteinte.
+            </li>
+          }
+        </ul>
+        <p class="facts-note">
+          Une lecture toutes les {{ list.readingEveryMinutes }} minutes. Trading OS cherche ses
+          propres idées seulement sur {{ list.ideaMarkets.join(' et ') }}, quand ils sont suivis.
+        </p>
+      </section>
+
+      <section class="facts-panel" aria-labelledby="add-title">
+        <h2 id="add-title">Suivre un autre marché</h2>
+        @if (vm.full) {
+          <p class="facts-note" data-testid="full">
+            Retirez un marché pour en ajouter un autre : cTrader limite le nombre de lectures.
+          </p>
+        } @else {
+          <label class="search">
+            <small>Chercher un marché de cTrader</small>
+            <input
+              #searchInput
+              type="search"
+              placeholder="USD/JPY"
+              data-testid="search"
+              [value]="vm.search"
+              (input)="search(searchInput.value)"
+            />
+          </label>
+
+          @if (vm.confirming; as market) {
+            <div class="facts-block confirm" data-testid="confirm">
+              <h3>Ajouter {{ market.symbol }} à Trading OS</h3>
+              <p class="facts-note">
+                Nom sur votre compte : {{ market.providerName }}
+                @if (market.description) {
+                  ({{ market.description }})
+                }
+              </p>
+              <p>
+                Vérifiez dans cTrader si ce marché est un CFD ou du Spot : Trading OS ne le devine
+                pas.
+              </p>
+              <p class="facts-note">
+                Il sera en lecture seule. Un ordre demande encore un contrat validé dans les
+                réglages.
+              </p>
+              <div class="choices">
+                <button
+                  type="button"
+                  data-testid="add-cfd"
+                  [disabled]="vm.change.busy"
+                  (click)="addFromAccount(market, 'CFD')"
+                >
+                  C’est un CFD, le suivre
+                </button>
+                <button
+                  type="button"
+                  data-testid="add-spot"
+                  [disabled]="vm.change.busy"
+                  (click)="addFromAccount(market, 'SPOT')"
+                >
+                  C’est du Spot, le suivre
+                </button>
+                <button type="button" [disabled]="vm.change.busy" (click)="confirm(null)">
+                  Annuler
+                </button>
+              </div>
+            </div>
+          } @else if (vm.searching) {
+            <h3 class="results-title">Déjà dans Trading OS</h3>
+            @if (vm.catalogue.error; as message) {
+              <p class="facts-warning" role="alert">{{ message }}</p>
+            }
+            <ul class="chips">
+              @for (market of vm.known; track market.marketId) {
+                <li>
+                  <button
+                    type="button"
+                    data-testid="known"
+                    [disabled]="vm.change.busy"
+                    (click)="add(market)"
+                  >
+                    + {{ market.symbol }}
+                  </button>
+                </li>
+              } @empty {
+                <li class="facts-note">Aucun autre marché avec ce nom.</li>
+              }
+            </ul>
+
+            <h3 class="results-title">Autres marchés de votre compte cTrader</h3>
+            @if (vm.account.error; as message) {
+              <p class="facts-warning" role="alert" data-testid="account-error">{{ message }}</p>
+              <button type="button" (click)="accountRequests$.next()">Réessayer</button>
+            } @else if (vm.account.value === null) {
+              <p class="facts-note">Lecture des marchés du compte…</p>
+            } @else {
+              <ul class="chips">
+                @for (market of vm.others; track market.providerName) {
+                  <li>
+                    <button
+                      type="button"
+                      data-testid="other"
+                      [disabled]="vm.change.busy"
+                      (click)="confirm(market)"
+                    >
+                      + {{ market.symbol }} <small>{{ market.providerName }}</small>
+                    </button>
+                  </li>
+                } @empty {
+                  <li class="facts-note">Aucun autre marché avec ce nom.</li>
+                }
+              </ul>
+            }
+          }
+          <p class="facts-note" aria-live="polite">
+            {{ vm.change.busy ? 'Changement en cours…' : '' }}
+          </p>
+        }
+      </section>
+    } @else if (vm.list.loading) {
+      <p class="facts-note">Lecture des marchés suivis…</p>
+    }
+  </main>
+}

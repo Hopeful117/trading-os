@@ -9,6 +9,12 @@ import java.util.function.Consumer;
 public interface CTraderOpenApiClient {
     List<CTraderSymbol> symbols();
     CTraderSymbol symbol(long symbolId);
+
+    /** Every market of the account with its two assets, and without the details needed to read or trade it. */
+    default List<CTraderListedMarket> listedMarkets() {
+        throw new UnsupportedOperationException("cTrader market list is unavailable");
+    }
+
     default Optional<CTraderSpotEvent> currentSpot(long symbolId) {
         return Optional.empty();
     }
@@ -22,6 +28,8 @@ public interface CTraderOpenApiClient {
         throw new UnsupportedOperationException("cTrader live streams are unavailable");
     }
 
+    record CTraderListedMarket(String name, String description, boolean enabled, String baseAsset,
+                               String quoteAsset) { }
     record CTraderSymbol(long id, String name, int digits, long minVolume, long maxVolume, long stepVolume,
                          String tradingMode, String scheduleTimeZone, List<CTraderInterval> schedule,
                          List<CTraderHoliday> holidays) {

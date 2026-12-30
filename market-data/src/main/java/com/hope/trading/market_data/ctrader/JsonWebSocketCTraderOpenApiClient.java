@@ -143,6 +143,26 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
         });
     }
 
+    @Override
+    public List<CTraderListedMarket> listedMarkets() {
+        return withAuthenticatedSession(session -> {
+            Map<Long, String> assets = new HashMap<>();
+            for (JsonNode asset : session.request(ASSET_LIST_REQUEST, ASSET_LIST_RESPONSE, accountPayload())
+                    .path("asset")) {
+                assets.put(asset.path("assetId").asLong(), asset.path("name").asText());
+            }
+            List<CTraderListedMarket> markets = new ArrayList<>();
+            for (JsonNode symbol : session.request(SYMBOL_LIST_REQUEST, SYMBOL_LIST_RESPONSE, accountPayload())
+                    .path("symbol")) {
+                markets.add(new CTraderListedMarket(symbol.path("symbolName").asText(""),
+                        textOrNull(symbol, "description"), symbol.path("enabled").asBoolean(true),
+                        assets.get(symbol.path("baseAssetId").asLong()),
+                        assets.get(symbol.path("quoteAssetId").asLong())));
+            }
+            return List.copyOf(markets);
+        });
+    }
+
     Optional<SymbolByIdDiagnostic> diagnoseSymbolByIdResponse(JsonNode response, long accountId,
                                                               long requestedSymbolId,
                                                               Map<Long, CTraderSymbol> fallbacks) {

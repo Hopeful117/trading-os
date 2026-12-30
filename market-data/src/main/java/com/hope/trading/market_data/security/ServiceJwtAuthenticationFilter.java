@@ -55,6 +55,7 @@ public final class ServiceJwtAuthenticationFilter extends OncePerRequestFilter {
     private boolean requiresServiceAuthentication(HttpServletRequest request) {
         String path = request.getRequestURI();
         return path.startsWith("/internal/")
+                || path.equals("/api/v1/ctrader/markets")
                 || (HttpMethod.POST.matches(request.getMethod())
                 && (path.equals("/api/v1/markets/synchronize")
                 || path.matches("/api/v1/markets/[^/]+/subscriptions")))

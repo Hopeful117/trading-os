@@ -29,7 +29,7 @@ The trader needs something smaller: to know which situations of `compare_markets
 2. It keeps facts only. It never creates an analysis, observation, thesis, opportunity, plan or order.
 3. The rules of the situations stay in the comparison. The watch adds only the rule of what is new.
 4. A period without a reading is part of the answer. The watch never presents it as a period without a new situation.
-5. The trader chooses the markets in the settings. An agent can read the watch, but cannot start, stop or change it.
+5. The trader chooses the markets in the settings, and on the site since ADR-118. An agent can read the watch, but cannot start, stop or change it.
 6. The watch sends no message. A client, such as a scheduled task of the Claude app, reads it and tells the trader.
 
 ## Consequences
