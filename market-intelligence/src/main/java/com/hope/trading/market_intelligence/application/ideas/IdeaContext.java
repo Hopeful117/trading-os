@@ -52,6 +52,14 @@ public class IdeaContext {
         return context;
     }
 
+    /** The same parts without an idea (Story 0308): a trend is 1 up, -1 down and 0 without one. */
+    public Map<String, BigDecimal> market(UUID marketId, Instant now, Instant until, MarketPriceSnapshotResponse price) {
+        Map<String, BigDecimal> market = new LinkedHashMap<>();
+        part("calendar", marketId, () -> announcements(market, marketId, now, until));
+        part("trend", marketId, () -> trend(market, marketId, TradeDirection.LONG, price));
+        return market;
+    }
+
     private static void part(String name, UUID marketId, Runnable read) {
         try {
             read.run();
