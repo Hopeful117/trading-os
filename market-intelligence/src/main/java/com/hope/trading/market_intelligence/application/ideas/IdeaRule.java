@@ -34,6 +34,15 @@ public interface IdeaRule {
     /** From the oldest to the newest candle. Empty most of the time. */
     Optional<Signal> read(List<Candle> candles);
 
+    /**
+     * The closes of the next candle that would give an idea, known before it ends (Story 0307). Empty when no close
+     * of the next candle can give one.
+     */
+    Optional<Levels> next(List<Candle> candles);
+
+    /** A purchase with a close above the first price, a sale with a close below the second. */
+    record Levels(double above, double below) { }
+
     /** The numbers that explain the idea. */
     record Signal(TradeDirection direction, double atr, Map<String, Double> facts) { }
 

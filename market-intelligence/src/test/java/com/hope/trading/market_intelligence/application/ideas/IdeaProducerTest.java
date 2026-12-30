@@ -50,6 +50,7 @@ class IdeaProducerTest {
     private final MarketDataClient marketData = mock(MarketDataClient.class);
     private final MarketReadingService readings = mock(MarketReadingService.class);
     private final RangeForecastService candles = mock(RangeForecastService.class);
+    private final IdeaContext context = mock(IdeaContext.class);
     private final IdeaRule rule = spy(new BreakoutAfterAQuietDay());
 
     @BeforeEach
@@ -78,6 +79,36 @@ class IdeaProducerTest {
             assertThat(idea.facts()).containsEntry("atr", new BigDecimal("0.00100"));
         });
         assertThat(producer(HOUR.plus(Duration.ofHours(24))).read().rules().getFirst().open()).isEmpty();
+    }
+
+    @Test
+    void keepsTheContextApartFromTheFactsOfTheRule() {
+        when(context.read(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(Map.of("trendOneHour", BigDecimal.ONE.negate()));
+        assertThat(look(HOUR)).isEqualTo(Answer.IDEA);
+
+        verify(context).read(eq(market), eq(TradeDirection.LONG), eq(HOUR.plus(AFTER)),
+                eq(HOUR.plus(Duration.ofHours(24))), any(), eq(new BigDecimal("0.00140")),
+                eq(new BigDecimal("0.00460")));
+        assertThat(producer(HOUR.plus(AFTER)).read().rules().getFirst().open()).singleElement().satisfies(idea -> {
+            assertThat(idea.context()).containsOnlyKeys("trendOneHour");
+            assertThat(idea.facts()).containsOnlyKeys("atr");
+        });
+    }
+
+    @Test
+    void announcesTheLevelsOfTheNextCandleWhileNoIdeaIsOpen() {
+        doReturn(Optional.empty()).when(rule).read(any());
+        doReturn(Optional.of(new IdeaRule.Levels(1.101, 1.099))).when(rule).next(any());
+        IdeaProducer producer = producer(HOUR.plus(AFTER));
+        assertThat(look(producer, history(HOUR, 504))).isEqualTo(Answer.NO_SIGNAL);
+        assertThat(producer.read().rules().getFirst().lastLooks().getFirst().next()).isEqualTo(
+                new ProposedIdeas.Next(HOUR.plus(Duration.ofHours(1)), new BigDecimal("1.10100"),
+                        new BigDecimal("1.09900")));
+
+        signal(TradeDirection.LONG);
+        assertThat(look(producer, history(HOUR, 504))).isEqualTo(Answer.IDEA);
+        assertThat(producer.read().rules().getFirst().lastLooks().getFirst().next()).isNull();
     }
 
     @Test
@@ -165,7 +196,7 @@ class IdeaProducerTest {
             when(readings.prices(any(), any())).thenAnswer(call -> Map.of(market, price(latest)));
         }
         latest = now;
-        return new IdeaProducer(List.of(rule), candles, readings, marketData,
+        return new IdeaProducer(List.of(rule), candles, readings, marketData, context,
                 new CheckedIdeaService(store, marketData, clock), store,
                 WatchedMarketsFixture.watching("EUR/USD", "XAU/USD"), clock);
     }

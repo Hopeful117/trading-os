@@ -33,13 +33,16 @@ Found by reading the code at the baseline. Nothing was run.
 
 ## Acceptance Criteria
 
-- [ ] The markets of the settings and their contracts work exactly as before.
+- [x] The markets of the settings and their contracts work exactly as before.
 - [ ] A market of the account is added without a restart, then has a price, candles and a first reading of the watch.
-- [ ] Nothing is added without a product type chosen by the trader.
-- [ ] Two names of the account can never become the same Trading OS market.
-- [ ] A plan on a market without a contract is still refused, with a clear reason.
-- [ ] When cTrader does not answer, the page says so and adds nothing.
-- [ ] An agent or a request without a sign-in cannot list or add these markets.
+- [x] Nothing is added without a product type chosen by the trader.
+- [x] Two names of the account can never become the same Trading OS market.
+- [x] A plan on a market without a contract is still refused, with a clear reason.
+- [x] When cTrader does not answer, the page says so and adds nothing.
+- [x] An agent or a request without a sign-in cannot list or add these markets.
+
+Checked with automated tests and, for the page, in a browser with test data. The open criterion needs the real account.
+The refusal without a contract is the existing one: Trading Core fails closed (`InstrumentFinancialContractResolverTest`).
 
 ## Repository Analysis
 

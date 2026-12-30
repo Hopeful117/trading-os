@@ -400,6 +400,63 @@ class ModeAwareRiskFactsProviderTest {
     }
 
     @Test
+    void usesTheEstimatedEquityOnlyWhereItIsAdmitted() {
+        var estimated = java.util.EnumSet.allOf(RiskFactRequirements.EquityProvenance.class);
+        var planned = java.util.Set.of(RiskFactRequirements.EquityProvenance.BROKER_REPORTED,
+                RiskFactRequirements.EquityProvenance.BROKER_DERIVED);
+
+        RiskFactsProvider.Snapshot followed = withOpenPosition(BigDecimal.ZERO, "CONSISTENT_WITH_OBSERVATIONS",
+                estimated);
+        assertThat(followed.complete()).isTrue();
+        assertThat(followed.account().equity()).isEqualByComparingTo("99550.25");
+        assertThat(followed.account().equityFact().provenance())
+                .isEqualTo(RiskFactRequirements.EquityProvenance.BROKER_ESTIMATED);
+        assertThat(followed.account().equityFact().reasons()).containsExactly("CLOSING_COMMISSION_NOT_INCLUDED");
+
+        // A plan and an order keep refusing it.
+        RiskFactsProvider.Snapshot plan = withOpenPosition(BigDecimal.ZERO, "CONSISTENT_WITH_OBSERVATIONS", planned);
+        assertThat(plan.complete()).isFalse();
+        assertThat(plan.account().equity()).isNull();
+
+        assertThat(withOpenPosition(BigDecimal.ONE, "CONSISTENT_WITH_OBSERVATIONS", estimated).complete()).isFalse();
+        assertThat(withOpenPosition(BigDecimal.ZERO, "INCOHERENT", estimated).complete()).isFalse();
+    }
+
+    private RiskFactsProvider.Snapshot withOpenPosition(BigDecimal bonus, String consistency,
+            java.util.Set<RiskFactRequirements.EquityProvenance> admitted) {
+        UUID brokerId = UUID.randomUUID();
+        UUID providerReference = UUID.randomUUID();
+        BrokerAccountSnapshotV2Client authoritative = mock(BrokerAccountSnapshotV2Client.class);
+        when(brokerAccount.executionMode()).thenReturn(ExecutionMode.LIVE);
+        when(brokerAccount.providerRegistrationReference()).thenReturn(providerReference);
+        when(brokerAccount.externalAccountId()).thenReturn("ctrader-1");
+        BigDecimal balance = new BigDecimal("99808.47");
+        var account = new BrokerAccountFactsV2Dto("USD", balance, null, null, null, null, null, 2, null,
+                BrokerAccountFactsV2Dto.EquityFactDto.unavailable("EMPTY_ACCOUNT_POSITIONS_NOT_EMPTY"),
+                new BrokerAccountFactsV2Dto.DerivedEquityFactDto(new BigDecimal("99550.25"), "USD", "BROKER_DERIVED",
+                        "CTRADER_DERIVED_EQUITY_V1", "BALANCE_PLUS_NET_UNREALIZED_PNL_V1", consistency, "UNVERIFIED",
+                        from, from.plusSeconds(2), List.of("CLOSING_COMMISSION_NOT_INCLUDED")),
+                new BrokerAccountFactsV2Dto.BonusFactsDto(bonus, null, null));
+        when(authoritative.getLatestAccountSnapshot(any(), eq(brokerId))).thenReturn(new BrokerAccountSnapshotV2Dto(
+                brokerId, providerReference, "ctrader-1", Map.of("USD", balance),
+                List.of(new com.hope.trading.trading_core.broker.dto.BrokerPositionSnapshotV2Dto("EURUSD",
+                        new BigDecimal("-100000"), new BigDecimal("1.06181"), from.plusSeconds(1), "position-1",
+                        null, new BigDecimal("1.06337"))),
+                from.plusSeconds(2), account, List.of(), List.of(),
+                List.of(new com.hope.trading.trading_core.broker.dto.BrokerPositionPnlSnapshotV2Dto("position-1",
+                        new BigDecimal("-255"), new BigDecimal("-258.22"), 2)),
+                SnapshotCollectionAvailability.AVAILABLE_NON_EMPTY, SnapshotCollectionAvailability.AVAILABLE_EMPTY,
+                SnapshotCollectionAvailability.AVAILABLE_NON_EMPTY, SnapshotCollectionAvailability.AVAILABLE_EMPTY,
+                true, "INCOMPLETE", "FRESH", from, from.plusSeconds(2),
+                List.of("EQUITY_UNAVAILABLE", "USED_MARGIN_UNAVAILABLE", "FREE_MARGIN_UNAVAILABLE")));
+        return new ModeAwareRiskFactsProvider(liveFacts, authoritative,
+                new ObjectMapper().registerModule(new JavaTimeModule()),
+                java.time.Clock.fixed(from.plusSeconds(10), java.time.ZoneOffset.UTC), null)
+                .load(mock(Account.class), brokerAccount, brokerId, from, to,
+                        new RiskFactRequirements(true, true, false, false, false, false, false, admitted, true));
+    }
+
+    @Test
     void paperUsesLocalBalancesAndOpenTradesWithoutCallingBrokerFacts() {
         UUID brokerId = UUID.randomUUID();
         UUID tradeId = UUID.randomUUID();

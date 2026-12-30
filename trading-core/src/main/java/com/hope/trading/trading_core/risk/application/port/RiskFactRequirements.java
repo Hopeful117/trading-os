@@ -40,7 +40,11 @@ public record RiskFactRequirements(
                 admissibleEquityProvenances, equityContractRequired, Map.of());
     }
 
-    public enum EquityProvenance { BROKER_REPORTED, BROKER_DERIVED, UNAVAILABLE }
+    /**
+     * {@code BROKER_ESTIMATED} is a calculation that no reference has confirmed. Only the follow-up of a challenge
+     * admits it: a plan or an order never does (ADR-117).
+     */
+    public enum EquityProvenance { BROKER_REPORTED, BROKER_DERIVED, BROKER_ESTIMATED, UNAVAILABLE }
 
     public enum Fact { BALANCE, EQUITY, POSITIONS, STARTING_BALANCE, CLOSED_DEALS, PROTECTIVE_STOPS }
 

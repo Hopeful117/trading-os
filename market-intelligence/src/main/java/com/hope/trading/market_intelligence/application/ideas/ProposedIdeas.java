@@ -25,10 +25,16 @@ public record ProposedIdeas(Instant readAt, List<Rule> rules, CheckedIdeas.Rules
                        CheckedIdeas.Summary real, List<Look> lastLooks, List<Idea> open, List<Idea> finished,
                        int olderIdeasLeftOut) { }
 
-    public record Look(String symbol, UUID marketId, Instant lookedAt, Answer answer) { }
+    public record Look(String symbol, UUID marketId, Instant lookedAt, Answer answer, Next next) { }
+
+    /**
+     * Announced before it happens (Story 0307): an idea only exists if the candle of one hour that ends at
+     * candleClosesAt closes above buyAbove or below sellBelow.
+     */
+    public record Next(Instant candleClosesAt, BigDecimal buyAbove, BigDecimal sellBelow) { }
 
     /** Market order at the price of proposedAt. Prices have moved since then. */
     public record Idea(UUID ideaId, UUID marketId, String symbol, Instant proposedAt, Instant endsAt,
                        TradeDirection direction, BigDecimal entryPrice, BigDecimal stopLoss, BigDecimal target,
-                       BigDecimal spread, Map<String, BigDecimal> facts, Result result) { }
+                       BigDecimal spread, Map<String, BigDecimal> facts, Map<String, BigDecimal> context, Result result) { }
 }

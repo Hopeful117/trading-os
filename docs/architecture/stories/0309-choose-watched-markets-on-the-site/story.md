@@ -37,14 +37,16 @@ Found by reading the code at the baseline. Nothing was run.
 
 ## Acceptance Criteria
 
-- [ ] After the update, the watched markets are the same as before, without any action.
-- [ ] A market added on the site is read without a restart, and appears in `read_market_watch`.
-- [ ] A removed market is not read any more. Its history stays for the usual 30 days.
-- [ ] A market added again shows the time in between as a period without a reading.
-- [ ] After a restart, the list of the site is kept, even when it is empty or when the setting is different.
-- [ ] An eleventh market is refused, with the reason. The same market twice changes nothing.
-- [ ] An agent can read the list but cannot change it: the request is refused.
-- [ ] The page is readable on a phone and on a computer, and shows loading and errors.
+- [x] After the update, the watched markets are the same as before, without any action.
+- [x] A market added on the site is read without a restart, and appears in `read_market_watch`.
+- [x] A removed market is not read any more. Its history stays for the usual 30 days.
+- [x] A market added again shows the time in between as a period without a reading.
+- [x] After a restart, the list of the site is kept, even when it is empty or when the setting is different.
+- [x] An eleventh market is refused, with the reason. The same market twice changes nothing.
+- [x] An agent can read the list but cannot change it: the request is refused.
+- [x] The page is readable on a phone and on a computer, and shows loading and errors.
+
+Checked with automated tests and, for the page, in a browser with test data. Not checked yet on the real installation.
 
 ## Decisions Included in This Story
 
