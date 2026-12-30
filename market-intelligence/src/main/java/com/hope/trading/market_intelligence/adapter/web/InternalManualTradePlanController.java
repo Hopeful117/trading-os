@@ -96,7 +96,8 @@ public final class InternalManualTradePlanController {
             @NotBlank String thesis,
             @NotEmpty Set<String> confirmationConditions,
             @NotEmpty Set<String> invalidationConditions,
-            Set<String> managementRules
+            Set<String> managementRules,
+            @Positive BigDecimal entryPriceLimit
     ) {
         ManualTradePlanningRequest toApplicationRequest(UUID authenticatedActor) {
             StopLoss stopLossValue = stopLossValue();
@@ -112,7 +113,7 @@ public final class InternalManualTradePlanController {
                     referencePrice, expiresAt, expirationPolicy, thesis,
                     confirmationConditions, invalidationConditions,
                      managementRules == null ? Set.of() : managementRules,
-                     instrumentProvider, instrumentProductType);
+                     instrumentProvider, instrumentProductType, entryPriceLimit);
         }
 
         private StopLoss stopLossValue() {

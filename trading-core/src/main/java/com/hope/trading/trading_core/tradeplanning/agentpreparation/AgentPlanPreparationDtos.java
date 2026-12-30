@@ -43,12 +43,16 @@ public final class AgentPlanPreparationDtos {
             @Size(max = 10) List<@NotBlank @Size(max = 300) String> managementRules,
             // Absent from the digest when unused, so that a request stored before ADR-106 can be repeated.
             @JsonInclude(JsonInclude.Include.NON_NULL)
-            @Positive @Digits(integer = 12, fraction = 2) BigDecimal riskAmount) {
+            @Positive @Digits(integer = 12, fraction = 2) BigDecimal riskAmount,
+            // Last price the trader accepts for an entry at market (ADR-115). Absent from the digest when unused.
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Positive @Digits(integer = 12, fraction = 12) BigDecimal entryPriceLimit) {
         public Request {
             entryPrice = strip(entryPrice);
             quantity = strip(quantity);
             stopLoss = strip(stopLoss);
             riskAmount = strip(riskAmount);
+            entryPriceLimit = strip(entryPriceLimit);
         }
     }
 
@@ -71,7 +75,7 @@ public final class AgentPlanPreparationDtos {
                            String direction, String entryType, String entryPrice, String referencePrice,
                            String quantity, String stopLoss, List<String> takeProfits, String monetaryRisk,
                            String riskReward, String currency, Instant planExpiresAt,
-                           String requestedRiskAmount) {
+                           String requestedRiskAmount, String entryPriceLimit) {
     }
 
     /** What the web interface and the decision form show about a plan prepared by an agent. */

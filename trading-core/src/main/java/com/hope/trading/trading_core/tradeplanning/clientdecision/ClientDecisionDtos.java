@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.tradeplanning.clientdecision;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.hope.trading.trading_core.api.NextStep;
 import com.hope.trading.trading_core.tradeplanning.clientdecision.ClientDecisionEntity.Decision;
 
@@ -22,7 +23,9 @@ public final class ClientDecisionDtos {
                           String executionMode, String instrument, String productType, String direction,
                           String entryType, String entryPrice, String quantity, String stopLoss,
                           List<String> takeProfits, String monetaryRisk, String riskReward, String currency,
-                          Instant planExpiresAt, String origin, String thesis, String preparedBy) {
+                          Instant planExpiresAt, String origin, String thesis, String preparedBy,
+                          // Absent from the digest when unused, so that a form opened before ADR-115 stays valid.
+                          @JsonInclude(JsonInclude.Include.NON_NULL) String entryPriceLimit) {
     }
 
     public record Form(UUID formId, Instant answerBefore, Content content) {

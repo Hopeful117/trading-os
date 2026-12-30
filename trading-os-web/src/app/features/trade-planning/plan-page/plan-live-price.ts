@@ -12,6 +12,21 @@ export interface LivePrice {
   ticker: TickerEvent | 'INTERRUPTED' | 'UNAVAILABLE' | null;
 }
 
+/** A purchase is made at the ask, a sale at the bid. */
+function orderPrice(plan: TradePlanResponse, live: LivePrice | null): number | null {
+  const ticker = live?.ticker;
+  if (!ticker || typeof ticker !== 'object') return null;
+  return (plan.direction === 'LONG' ? ticker.ask : ticker.bid) ?? null;
+}
+
+/** Whether the live price passed the plan's limit. The service checks it again before the order. */
+export function beyondEntryPriceLimit(plan: TradePlanResponse, live: LivePrice | null): boolean {
+  const price = orderPrice(plan, live);
+  const limit = plan.entryPriceLimit;
+  if (price === null || limit === null || limit === undefined) return false;
+  return plan.direction === 'LONG' ? price > limit : price < limit;
+}
+
 /** The price at which the order of a plan would leave now, and how far it is from the plan. */
 @Component({
   selector: 'app-plan-live-price',
@@ -38,6 +53,11 @@ export interface LivePrice {
       } @else {
         <p>En attente du prix en direct…</p>
       }
+      @if (limit(); as text) {
+        <p class="limit" [class.beyond]="beyondLimit()" data-testid="plan-price-limit">
+          {{ text }}
+        </p>
+      }
     </section>
   `,
   styleUrl: './plan-live-price.scss',
@@ -52,13 +72,24 @@ export class PlanLivePrice {
     const ticker = this.live()?.ticker;
     return ticker && typeof ticker === 'object' ? ticker : null;
   });
-  /** A purchase is made at the ask, a sale at the bid. */
-  readonly price = computed(() => (this.buying() ? this.ticker()?.ask : this.ticker()?.bid));
+  readonly price = computed(() => orderPrice(this.plan(), this.live()));
+  readonly beyondLimit = computed(() => beyondEntryPriceLimit(this.plan(), this.live()));
+  readonly limit = computed(() => {
+    const limit = this.plan().entryPriceLimit;
+    if (limit === null || limit === undefined) return null;
+    const known = `Prix limite d’entrée : ${this.text(limit)}`;
+    const price = this.price();
+    if (price === null) return `${known}.`;
+    const distance = this.text(Math.abs(price - limit));
+    return this.beyondLimit()
+      ? `${known}, dépassé de ${distance}. Trading OS refuserait cet ordre.`
+      : `${known}. Reste ${distance} avant la limite.`;
+  });
 
   readonly gap = computed(() => {
     const price = this.price();
     const reference = Number(this.referencePrice() ?? NaN);
-    if (price === undefined || price === null || !(reference > 0)) return null;
+    if (price === null || !(reference > 0)) return null;
     const known = `Prix du plan : ${this.text(reference)}`;
     const change = this.text(Math.abs(price - reference));
     if (Number(change) === 0) return `${known}. Le prix n’a pas bougé.`;

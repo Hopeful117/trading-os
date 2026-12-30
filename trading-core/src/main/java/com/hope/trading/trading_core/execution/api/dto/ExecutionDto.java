@@ -3,6 +3,7 @@ package com.hope.trading.trading_core.execution.api.dto;
 import com.hope.trading.trading_core.execution.api.BrokerRejectionText;
 import com.hope.trading.trading_core.execution.domain.aggregate.*;
 import com.hope.trading.trading_core.execution.domain.valueobject.*;
+import com.hope.trading.trading_core.risk.application.RiskEvaluationModels;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
@@ -25,6 +26,11 @@ public record ExecutionDto(
     }
     public static ExecutionDto from(ExecutionIntent intent,
             Optional<BrokerOrder> brokerOrder,Optional<ExecutionAttempt> latestAttempt){
+        return from(intent,brokerOrder,latestAttempt,Optional.empty());
+    }
+    /** {@code refusal} is why the check just before the order refused it, when it has a sentence. */
+    public static ExecutionDto from(ExecutionIntent intent,Optional<BrokerOrder> brokerOrder,
+            Optional<ExecutionAttempt> latestAttempt,Optional<RiskEvaluationModels.Reason> refusal){
         String extId=null;String brokerStatus=null;
         BigDecimal filledQty=null;BigDecimal avgPrice=null;BigDecimal fees=null;Instant lastFilledAt=null;
         if(brokerOrder.isPresent()){
@@ -46,6 +52,7 @@ public record ExecutionDto(
         }
         String resultCode=latestAttempt.map(ExecutionAttempt::resultCode).orElse(null);
         String failReason=BrokerRejectionText.ofAttempt(resultCode);
+        if(refusal.isPresent()){resultCode=refusal.get().code();failReason=refusal.get().detail();}
         return new ExecutionDto(intent.id().value(),intent.tradePlan() == null ? null : intent.tradePlan().tradePlanId(),
                 intent.tradePlan() == null ? 0 : intent.tradePlan().version(),intent.riskApproval() == null ? null : intent.riskApproval().evaluationId(),
                 intent.idempotencyKey().value(),intent.brokerAccountId(),intent.status(),

@@ -49,12 +49,12 @@ record ExecutionReadinessRequest(UUID evaluationId) { }
                      String direction, Entry entry, StopLoss stopLoss,
                      List<TakeProfit> takeProfits, PositionSizing positionSizing,
                      BigDecimal riskRewardRatio, Object expiration, Set<String> managementRules,
-                     BigDecimal referencePrice) {
+                     BigDecimal referencePrice, BigDecimal entryPriceLimit) {
         public Execution(String instrument, String direction, Entry entry, StopLoss stopLoss,
                          List<TakeProfit> takeProfits, PositionSizing positionSizing,
                          BigDecimal riskRewardRatio, Object expiration, Set<String> managementRules) {
             this(instrument, null, null, direction, entry, stopLoss, takeProfits, positionSizing,
-                    riskRewardRatio, expiration, managementRules, null);
+                    riskRewardRatio, expiration, managementRules, null, null);
         }
     }
     record Entry(String type, BigDecimal price, Set<String> conditions) { }
@@ -100,7 +100,7 @@ public final class MarketIntelligenceRiskClient implements TradePlanRiskPort {
             throw failure;
         }
         try {
-            EntryIntent entryIntent = toEntryIntent(value.execution().entry(), value.execution().referencePrice());
+            EntryIntent entryIntent = toEntryIntent(value.execution());
             return new Snapshot(value.tradePlanId(), value.tradePlanVersion(), value.status(), value.origin(), value.createdAt(),
                      value.context().id(), value.context().version(), value.context().capturedAt(),
                      value.context().ownerId(), value.context().tradingAccountId(), value.context().accountCurrency(),
@@ -138,7 +138,7 @@ public final class MarketIntelligenceRiskClient implements TradePlanRiskPort {
 
     private Snapshot loadTransport(TradePlanTransport value) {
         try {
-            EntryIntent entryIntent = toEntryIntent(value.execution().entry(), value.execution().referencePrice());
+            EntryIntent entryIntent = toEntryIntent(value.execution());
             return new Snapshot(value.tradePlanId(), value.tradePlanVersion(), value.status(), value.origin(), value.createdAt(),
                     value.context().id(), value.context().version(), value.context().capturedAt(),
                     value.context().ownerId(), value.context().tradingAccountId(), value.context().accountCurrency(),
@@ -156,14 +156,16 @@ public final class MarketIntelligenceRiskClient implements TradePlanRiskPort {
         }
     }
 
-    private static EntryIntent toEntryIntent(TradePlanTransport.Entry entry, BigDecimal referencePrice) {
+    private static EntryIntent toEntryIntent(TradePlanTransport.Execution execution) {
+        TradePlanTransport.Entry entry = execution.entry();
         EntryIntent.OrderType orderType = switch (entry.type()) {
             case "MARKET" -> EntryIntent.OrderType.MARKET;
             case "LIMIT" -> EntryIntent.OrderType.LIMIT;
             case "STOP" -> EntryIntent.OrderType.STOP;
             default -> throw new IllegalArgumentException("Unknown entry type: " + entry.type());
         };
-        return new EntryIntent(orderType, entry.price(), referencePrice);
+        return new EntryIntent(orderType, entry.price(), execution.referencePrice(),
+                execution.entryPriceLimit());
     }
 
     private static com.hope.trading.trading_core.shared.domain.model.InstrumentProductType parseProductType(String value) {

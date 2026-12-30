@@ -122,7 +122,8 @@ public final class ManualTradePlanController {
         @NotEmpty Set<String> invalidationConditions,
         Set<String> managementRules,
         String instrumentProvider,
-        String instrumentProductType
+        String instrumentProductType,
+        @Positive BigDecimal entryPriceLimit
     ) {
         ManualTradePlanningRequest toApplicationRequest(UUID actorId, UUID tradingAccountId) {
             return toApplicationRequest(actorId, tradingAccountId, instrumentProvider, instrumentProductType);
@@ -139,7 +140,8 @@ public final class ManualTradePlanController {
                     new PositionSizing(quantity, notional, monetaryRisk, currency),
                     referencePrice, expiresAt, expirationPolicy, thesis,
                     confirmationConditions, invalidationConditions,
-                     managementRules == null ? Set.of() : managementRules, provider, productType);
+                     managementRules == null ? Set.of() : managementRules, provider, productType,
+                     entryPriceLimit);
         }
 
         private StopLoss stopLossValue() {

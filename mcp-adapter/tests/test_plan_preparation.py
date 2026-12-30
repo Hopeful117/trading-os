@@ -65,6 +65,14 @@ async def test_sends_the_intention_and_returns_the_stored_values(gateway):
 
 
 @pytest.mark.asyncio
+async def test_sends_the_entry_price_limit_only_when_the_trader_gave_one(gateway):
+    await call(entry_price_limit=1.0680)
+    await call(idempotency_key="plan-2")
+
+    assert [request[1]["entryPriceLimit"] for request in gateway.requests] == ["1.068", None]
+
+
+@pytest.mark.asyncio
 async def test_sends_the_amount_to_risk_and_lets_trading_os_calculate_the_quantity(gateway):
     await call(quantity=None, risk_amount=200)
 
@@ -88,7 +96,8 @@ async def test_has_no_field_for_the_price_or_the_calculated_risk():
         tools = {tool.name: tool for tool in (await client.list_tools()).tools}
     schema = tools["prepare_trade_plan"].input_schema
 
-    assert set(schema["properties"]) == {*ARGUMENTS, "risk_amount", "entry_price", "management_rules"}
+    assert set(schema["properties"]) == {*ARGUMENTS, "risk_amount", "entry_price",
+                                         "entry_price_limit", "management_rules"}
     assert {"stop_loss", "stop_rationale"} <= set(schema["required"])
 
 

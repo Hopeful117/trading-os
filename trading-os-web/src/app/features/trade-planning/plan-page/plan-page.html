@@ -562,7 +562,7 @@
             <button
               class="btn-accept"
               (click)="execute(view.plan, view.decision)"
-              [disabled]="busy$ | async"
+              [disabled]="(busy$ | async) || beyondLimit(view.plan, livePrice(view.plan) | async)"
               data-testid="execute-button"
             >
               Execute Trade
@@ -612,7 +612,7 @@
             <button
               class="btn-accept"
               (click)="executeAuthorized(view.plan, view.execution)"
-              [disabled]="busy$ | async"
+              [disabled]="(busy$ | async) || beyondLimit(view.plan, livePrice(view.plan) | async)"
               data-testid="resume-authorized-execution-button"
             >
               Continue Authorized Execution
@@ -697,6 +697,53 @@
             </p>
           }
 
+          @if (view.execution.failureReason) {
+            <section class="failure-reason">
+              <p>{{ view.execution.failureReason }}</p>
+            </section>
+          }
+
+          @if (view.execution.status === 'SUBMISSION_OUTCOME_UNKNOWN') {
+            <section class="unknown-explanation">
+              <p>
+                Trading OS ne sait pas encore si le broker a accepté l’ordre. Vérifiez son résultat
+                avant toute autre action.
+              </p>
+            </section>
+          }
+
+          @if (view.execution.status === 'RECOVERY_BLOCKED') {
+            <section class="unknown-explanation">
+              <p>
+                Trading OS n’a pas pu confirmer le résultat automatiquement. Vérifiez le compte chez
+                le broker avant une autre exécution.
+              </p>
+            </section>
+          }
+          @if (view.execution.status === 'RISK_REVALIDATION_REJECTED') {
+            <section class="unknown-explanation">
+              @if (view.execution.failureCode === 'ENTRY_PRICE_LIMIT_EXCEEDED') {
+                <p data-testid="entry-price-refusal">
+                  Aucun ordre n’a été envoyé. Ce plan est terminé : pour entrer maintenant, préparez
+                  un nouveau plan au prix actuel.
+                </p>
+              } @else {
+                <p>
+                  Le contrôle du risque fait juste avant l’envoi a refusé ce trade. Aucun ordre n’a
+                  été envoyé. Cette décision est définitive pour cette demande d’exécution.
+                </p>
+              }
+            </section>
+          }
+          @if (view.execution.status === 'RISK_REVALIDATION_UNAVAILABLE') {
+            <section class="unknown-explanation">
+              <p>
+                Le contrôle du risque juste avant l’envoi n’a pas pu être fait, car les données du
+                marché ou du compte sont indisponibles. Aucun ordre n’a été envoyé.
+              </p>
+            </section>
+          }
+
           <section class="facts-grid execution-context" data-testid="execution-context">
             <div class="fact">
               <span class="label">Quantity</span>
@@ -766,46 +813,6 @@
                   </div>
                 }
               </div>
-            </section>
-          }
-
-          @if (view.execution.failureReason) {
-            <section class="failure-reason">
-              <p>{{ view.execution.failureReason }}</p>
-            </section>
-          }
-
-          @if (view.execution.status === 'SUBMISSION_OUTCOME_UNKNOWN') {
-            <section class="unknown-explanation">
-              <p>
-                Trading OS ne sait pas encore si le broker a accepté l’ordre. Vérifiez son résultat
-                avant toute autre action.
-              </p>
-            </section>
-          }
-
-          @if (view.execution.status === 'RECOVERY_BLOCKED') {
-            <section class="unknown-explanation">
-              <p>
-                Trading OS n’a pas pu confirmer le résultat automatiquement. Vérifiez le compte chez
-                le broker avant une autre exécution.
-              </p>
-            </section>
-          }
-          @if (view.execution.status === 'RISK_REVALIDATION_REJECTED') {
-            <section class="unknown-explanation">
-              <p>
-                Le contrôle du risque fait juste avant l’envoi a refusé ce trade. Aucun ordre n’a
-                été envoyé. Cette décision est définitive pour cette demande d’exécution.
-              </p>
-            </section>
-          }
-          @if (view.execution.status === 'RISK_REVALIDATION_UNAVAILABLE') {
-            <section class="unknown-explanation">
-              <p>
-                Le contrôle du risque juste avant l’envoi n’a pas pu être fait, car les données du
-                marché ou du compte sont indisponibles. Aucun ordre n’a été envoyé.
-              </p>
             </section>
           }
 
@@ -963,6 +970,10 @@
 <ng-template #entryPrice let-plan>
   @if (plan.entryType === 'MARKET') {
     At market
+    @if (plan.entryPriceLimit) {
+      ({{ plan.direction === 'LONG' ? 'maximum' : 'minimum' }}
+      {{ plan.entryPriceLimit | number: priceFormat }})
+    }
   } @else {
     {{ plan.entryPrice === null ? 'Unavailable' : (plan.entryPrice | number: priceFormat) }}
   }

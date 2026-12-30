@@ -78,6 +78,7 @@ describe('ManualTradeTicket', () => {
         marketId: 'market-1',
         entryType: 'MARKET',
         entryPrice: null,
+        entryPriceLimit: null,
         takeProfits: [{ price: 120, allocationPercent: 100 }],
       }),
       expect.any(String),

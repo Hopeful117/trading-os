@@ -71,6 +71,20 @@
           ><span>Limit price</span>
           <input type="number" step="any" formControlName="entryPrice" data-testid="limit-price" />
         </label>
+      } @else {
+        <label class="field"
+          ><span>Prix limite d’entrée (facultatif)</span>
+          <input
+            type="number"
+            step="any"
+            formControlName="entryPriceLimit"
+            data-testid="entry-price-limit"
+          />
+          <small>
+            {{ form.controls.direction.value === 'LONG' ? 'Au-dessus' : 'Au-dessous' }} de ce prix,
+            Trading OS n’envoie pas l’ordre et le plan est terminé.
+          </small>
+        </label>
       }
       <div class="field-grid three-columns">
         <label class="field"

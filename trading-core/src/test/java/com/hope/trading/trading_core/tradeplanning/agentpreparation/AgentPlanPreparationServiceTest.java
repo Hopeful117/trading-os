@@ -509,12 +509,36 @@ class AgentPlanPreparationServiceTest {
     private static Request sized(Request from, BigDecimal quantity, BigDecimal riskAmount) {
         return new Request(from.brokerAccountId(), from.marketId(), from.direction(), from.entryType(),
                 from.entryPrice(), quantity, from.stopLoss(), from.stopRationale(), from.takeProfits(), from.thesis(),
-                from.confirmationConditions(), from.invalidationConditions(), from.managementRules(), riskAmount);
+                from.confirmationConditions(), from.invalidationConditions(), from.managementRules(), riskAmount, null);
     }
 
     private void limits(String loss, String value) {
         doReturn(new PositionLimits(new BigDecimal(loss), new BigDecimal(value)))
                 .when(positionLimits).of(accountId, ownerId);
+    }
+
+    @Test
+    void keepsTheEntryPriceLimitOfTheTraderWithThePlan() {
+        var prepared = prepare(limited(shortAtMarket(), "1.0680"));
+
+        assertThat(createdPlan(1).entryPriceLimit()).isEqualByComparingTo("1.0680");
+        // The value stored with the plan, not the one that was sent.
+        assertThat(prepared.entryPriceLimit()).isEqualTo("1.068");
+        assertThatThrownBy(() -> prepare(limited(shortAtMarket(), "1.0681"))).hasMessage("IDEMPOTENCY_CONFLICT");
+    }
+
+    @Test
+    void refusesAnEntryPriceLimitThatDoesNotFitThePlan() {
+        refuses(limited(shortAtMarket(), "1.0687"), 422, "ENTRY_PRICE_LIMIT_ALREADY_PASSED");
+        refuses(limited(shortAtMarket(), "1.0625"), 422, "ENTRY_PRICE_LIMIT_BEYOND_TARGET");
+        refuses(limited(shortAtMarket(), "1.068001"), 422, "PRICE_PRECISION_NOT_ALLOWED");
+        refuses(limited(request(Direction.SHORT, EntryType.LIMIT, "1.0690", "1000", "1.0725", "1.0625"), "1.0680"),
+                422, "ENTRY_PRICE_LIMIT_ONLY_AT_MARKET");
+    }
+
+    @Test
+    void aRequestWithoutALimitKeepsTheDigestItHadBefore() throws Exception {
+        assertThat(new ObjectMapper().writeValueAsString(shortAtMarket())).doesNotContain("entryPriceLimit");
     }
 
     private AgentPlanPreparationDtos.Prepared prepare(Request request) {
@@ -548,7 +572,14 @@ class AgentPlanPreparationServiceTest {
         return new Request(brokerAccount.id(), marketId, direction, type, entry == null ? null : new BigDecimal(entry),
                 new BigDecimal(quantity), new BigDecimal(stop), "Above the last high",
                 List.of(new Target(new BigDecimal(target), new BigDecimal("100"))), "Trend",
-                List.of("Close below 1.0680"), List.of("Close above 1.0725"), null, null);
+                List.of("Close below 1.0680"), List.of("Close above 1.0725"), null, null, null);
+    }
+
+    private Request limited(Request from, String limit) {
+        return new Request(from.brokerAccountId(), from.marketId(), from.direction(), from.entryType(),
+                from.entryPrice(), from.quantity(), from.stopLoss(), from.stopRationale(), from.takeProfits(),
+                from.thesis(), from.confirmationConditions(), from.invalidationConditions(),
+                from.managementRules(), null, new BigDecimal(limit));
     }
 
     private void grant(boolean allowed) {
@@ -605,6 +636,6 @@ class AgentPlanPreparationServiceTest {
                 "EUR/USD", "SHORT", "CTRADER", "CFD", "MARKET", null, new BigDecimal("1.0725"),
                 List.of(new BigDecimal("1.0625")), new BigDecimal("1000"), new BigDecimal("1068.6"),
                 new BigDecimal("3.90"), new BigDecimal("1.56"), NOW.plus(Duration.ofHours(1)), "Trend", Set.of(),
-                Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), NOW, accountId, null);
+                Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), NOW, accountId, null, new BigDecimal("1.0680"));
     }
 }

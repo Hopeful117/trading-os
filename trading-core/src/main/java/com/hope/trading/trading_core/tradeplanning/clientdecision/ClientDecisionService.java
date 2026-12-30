@@ -226,7 +226,8 @@ public class ClientDecisionService {
                         : plan.takeProfits().stream().map(ClientDecisionService::text).toList(),
                 text(plan.monetaryRisk()), text(plan.riskReward()), account.getBaseCurrency(), plan.expiresAt(),
                 plan.origin(), plan.thesis(), preparations.recordOf(ownerId, planId)
-                        .map(record -> Objects.requireNonNullElse(record.agentName(), "?")).orElse(null)));
+                        .map(record -> Objects.requireNonNullElse(record.agentName(), "?")).orElse(null),
+                text(plan.entryPriceLimit())));
     }
 
     /** A plan of another owner is reported like a missing one. */
