@@ -88,6 +88,37 @@ class BrokerServiceFeignConfigurationTest {
     }
 
     @Test
+    void aScheduledTaskActsForTheOwnerNamedByTradingCore() {
+        assertThat(actorSentWith(null, actor)).isEqualTo(actor.toString());
+    }
+
+    @Test
+    void aSignedInUserOrAgentIsNeverReplacedByTheNamedOwner() {
+        UUID caller = UUID.fromString("22222222-2222-2222-2222-222222222222");
+
+        assertThat(actorSentWith(UserDto.builder().userId(caller).role(Role.ROLE_USER).build(), actor))
+                .isEqualTo(caller.toString());
+        assertThat(actorSentWith(new AgentPrincipal(UUID.randomUUID(), caller, UUID.randomUUID(), 1, "token-id"),
+                actor)).isEqualTo(caller.toString());
+    }
+
+    private String actorSentWith(Object principal, UUID namedOwner) {
+        ServiceJwtProperties properties = properties();
+        SecurityContextHolder.clearContext();
+        if (principal != null) SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null));
+        RequestTemplate template = new RequestTemplate();
+        template.header("X-Internal-Delegated-Actor", namedOwner.toString());
+
+        new BrokerServiceFeignConfiguration(new ServiceJwtService(properties))
+                .brokerServiceAuthenticationInterceptor().apply(template);
+
+        String token = template.headers().get("X-Service-Authorization").iterator().next().substring(7);
+        return Jwts.parser().verifyWith(Keys.hmacShaKeyFor(Decoders.BASE64.decode(properties.getSecret())))
+                .build().parseSignedClaims(token).getPayload().get("actor_id", String.class);
+    }
+
+    @Test
     void globalFeignConfigurationDoesNotForwardIncomingUserBearer() {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Authorization", "Bearer user-token");

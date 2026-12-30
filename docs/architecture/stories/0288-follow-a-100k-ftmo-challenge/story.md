@@ -1,6 +1,6 @@
 # Story 0288: Follow an FTMO Challenge of 100,000 USD
 
-**Status:** Approved on 2026-12-30 and implemented (PR 373), waiting for the review, the installation and the real trial
+**Status:** Approved on 2026-12-30 and implemented (PR 373), installed on 2026-12-30, corrected after the first real start, waiting for the comparison with FTMO
 **Primary modules:** `trading-core`, `risk-domain`, `trading-os-web`
 **Baseline:** `main` at `0c24d14`, the merge of PR 370
 
@@ -138,6 +138,10 @@ this Story must change before the development, because a limit that follows the 
 - **End of the follow-up.** `POST /api/v1/accounts/{accountId}/challenge/end` with a reason, for the authenticated owner only.
 - **Page.** The equity levels, the trading days, the days that remain and the time of the reading come from Trading Core. The page
   calculates nothing. After an end, the trader can start another follow-up on the same page.
+- **First real start, 2026-12-30.** Two faults were found on the installed version. The follow-up runs without a signed-in user and did
+  not tell Broker Service who owns the account, so the reading was refused. The tests replaced this call and did not see it. The
+  search for the latest evaluation scanned about 2.5 million rows, and the page asked again before the answer. `V81` adds an index,
+  and the page now waits for the answer.
 - **Not verified.** Nothing was compared with a real FTMO account. This is the last criterion, to do with the trader.
 
 ## Sources

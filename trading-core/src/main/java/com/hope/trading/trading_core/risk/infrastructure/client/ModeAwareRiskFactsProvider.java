@@ -85,8 +85,10 @@ public final class ModeAwareRiskFactsProvider implements RiskFactsProvider {
             if (authoritativeSnapshots != null) {
                 BrokerAccountSnapshotV2Dto authoritative = null;
                 try {
-                    UUID actorId = account.getUser() == null ? null : account.getUser().getUserId();
-                    authoritative = authoritativeSnapshots.getLatestAccountSnapshot(sourceId);
+                    // The follow-up of a challenge runs without a signed-in caller, so the owner is named here. A
+                    // signed-in user or agent always takes precedence (BrokerServiceFeignConfiguration).
+                    UUID ownerId = account.getUser() == null ? null : account.getUser().getUserId();
+                    authoritative = authoritativeSnapshots.getLatestAccountSnapshot(ownerId, sourceId);
                 } catch (RetryableException | feign.FeignException.NotFound ignored) {
                     throw new IllegalStateException("Authoritative broker snapshot is unavailable", ignored);
                 }

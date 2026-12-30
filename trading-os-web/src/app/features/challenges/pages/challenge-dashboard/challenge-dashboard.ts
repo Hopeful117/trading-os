@@ -6,16 +6,17 @@ import {
   catchError,
   combineLatest,
   concat,
+  defer,
   map,
   Observable,
   of,
+  repeat,
   shareReplay,
   startWith,
   Subject,
   switchMap,
   takeWhile,
   tap,
-  timer,
 } from 'rxjs';
 import { Account } from '../../../../core/models/account.model';
 import {
@@ -165,25 +166,23 @@ export class ChallengeDashboard {
         return of<ProgressState>({ kind: 'idle' });
       }
 
-      return timer(0, PROGRESS_POLL_INTERVAL_MS).pipe(
-        switchMap(() =>
-          this.challengeService.findProgress(accountId).pipe(
-            map((progress) => ({ kind: 'available', progress }) as ProgressState),
-            catchError((error: unknown) =>
-              of<ProgressState>(
-                challengeErrorCode(error) === 'CHALLENGE_NOT_STARTED'
-                  ? { kind: 'none' }
-                  : {
-                      kind: 'error',
-                      message: errorMessage(
-                        error,
-                        'La progression Challenge est temporairement indisponible.',
-                      ),
-                    },
-              ),
-            ),
+      return defer(() => this.challengeService.findProgress(accountId)).pipe(
+        map((progress) => ({ kind: 'available', progress }) as ProgressState),
+        catchError((error: unknown) =>
+          of<ProgressState>(
+            challengeErrorCode(error) === 'CHALLENGE_NOT_STARTED'
+              ? { kind: 'none' }
+              : {
+                  kind: 'error',
+                  message: errorMessage(
+                    error,
+                    'La progression Challenge est temporairement indisponible.',
+                  ),
+                },
           ),
         ),
+        // The next request waits for this answer, so a slow one never piles up others.
+        repeat({ delay: PROGRESS_POLL_INTERVAL_MS }),
         startWith<ProgressState>({ kind: 'loading' }),
         takeWhile(
           (state) =>

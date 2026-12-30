@@ -1,6 +1,8 @@
 package com.hope.trading.trading_core.risk.infrastructure.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -48,7 +50,7 @@ class ModeAwareRiskFactsProviderTest {
         when(brokerAccount.executionMode()).thenReturn(ExecutionMode.LIVE);
         when(brokerAccount.providerRegistrationReference()).thenReturn(providerReference);
         when(brokerAccount.externalAccountId()).thenReturn("ctrader-1");
-        when(authoritative.getLatestAccountSnapshot(brokerId)).thenReturn(new BrokerAccountSnapshotV2Dto(
+        when(authoritative.getLatestAccountSnapshot(any(), eq(brokerId))).thenReturn(new BrokerAccountSnapshotV2Dto(
                 brokerId, providerReference, "ctrader-1", Map.of("USD", new BigDecimal("1000")), List.of(),
                 from.plusSeconds(1), new BrokerAccountFactsV2Dto("USD", new BigDecimal("1000"),
                 new BigDecimal("990"), new BigDecimal("10"), new BigDecimal("980")), List.of(), List.of(),
@@ -64,6 +66,22 @@ class ModeAwareRiskFactsProviderTest {
     }
 
     @Test
+    void namesTheAccountOwnerToTheBrokerServiceWithoutASignedInCaller() {
+        UUID brokerId = UUID.randomUUID();
+        UUID ownerId = UUID.randomUUID();
+        BrokerAccountSnapshotV2Client authoritative = mock(BrokerAccountSnapshotV2Client.class);
+        when(brokerAccount.executionMode()).thenReturn(ExecutionMode.LIVE);
+        Account account = Account.builder().user(com.hope.trading.trading_core.model.User.builder()
+                .userId(ownerId).build()).build();
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new ModeAwareRiskFactsProvider(liveFacts,
+                authoritative, new ObjectMapper(), java.time.Clock.fixed(from, java.time.ZoneOffset.UTC), null)
+                .load(account, brokerAccount, brokerId, from, to)).isInstanceOf(IllegalStateException.class);
+
+        org.mockito.Mockito.verify(authoritative).getLatestAccountSnapshot(ownerId, brokerId);
+    }
+
+    @Test
     void staleAuthoritativeV2FactsFailClosed() {
         UUID brokerId = UUID.randomUUID();
         BrokerAccountSnapshotV2Client authoritative = mock(BrokerAccountSnapshotV2Client.class);
@@ -71,7 +89,7 @@ class ModeAwareRiskFactsProviderTest {
         when(brokerAccount.executionMode()).thenReturn(ExecutionMode.LIVE);
         when(brokerAccount.providerRegistrationReference()).thenReturn(providerReference);
         when(brokerAccount.externalAccountId()).thenReturn("ctrader-1");
-        when(authoritative.getLatestAccountSnapshot(brokerId)).thenReturn(new BrokerAccountSnapshotV2Dto(
+        when(authoritative.getLatestAccountSnapshot(any(), eq(brokerId))).thenReturn(new BrokerAccountSnapshotV2Dto(
                 brokerId, providerReference, "ctrader-1", Map.of("USD", BigDecimal.ONE), List.of(),
                 from.plusSeconds(1), new BrokerAccountFactsV2Dto("USD", BigDecimal.ONE, BigDecimal.ONE,
                 BigDecimal.ZERO, BigDecimal.ONE), List.of(), List.of(), "INCOMPLETE", "STALE", from,
@@ -95,7 +113,7 @@ class ModeAwareRiskFactsProviderTest {
         when(brokerAccount.executionMode()).thenReturn(ExecutionMode.LIVE);
         when(brokerAccount.providerRegistrationReference()).thenReturn(providerReference);
         when(brokerAccount.externalAccountId()).thenReturn("ctrader-1");
-        when(authoritative.getLatestAccountSnapshot(brokerId)).thenReturn(new BrokerAccountSnapshotV2Dto(
+        when(authoritative.getLatestAccountSnapshot(any(), eq(brokerId))).thenReturn(new BrokerAccountSnapshotV2Dto(
                 brokerId, providerReference, "ctrader-1", Map.of("USD", new BigDecimal("1000")),
                 List.of(new com.hope.trading.trading_core.broker.dto.BrokerPositionSnapshotV2Dto(
                         "EUR/USD", new BigDecimal("2"), new BigDecimal("1.1"), from.plusSeconds(1),
@@ -128,7 +146,7 @@ class ModeAwareRiskFactsProviderTest {
         when(brokerAccount.executionMode()).thenReturn(ExecutionMode.LIVE);
         when(brokerAccount.providerRegistrationReference()).thenReturn(providerReference);
         when(brokerAccount.externalAccountId()).thenReturn("ctrader-1");
-        when(authoritative.getLatestAccountSnapshot(brokerId)).thenReturn(new BrokerAccountSnapshotV2Dto(
+        when(authoritative.getLatestAccountSnapshot(any(), eq(brokerId))).thenReturn(new BrokerAccountSnapshotV2Dto(
                 brokerId, providerReference, "ctrader-1", Map.of("USD", new BigDecimal("1000")),
                 List.of(new com.hope.trading.trading_core.broker.dto.BrokerPositionSnapshotV2Dto(
                         "EUR/USD", new BigDecimal("2"), new BigDecimal("1.1"), from.plusSeconds(1),
@@ -155,7 +173,7 @@ class ModeAwareRiskFactsProviderTest {
         when(brokerAccount.executionMode()).thenReturn(ExecutionMode.LIVE);
         when(brokerAccount.providerRegistrationReference()).thenReturn(providerReference);
         when(brokerAccount.externalAccountId()).thenReturn("ctrader-1");
-        when(authoritative.getLatestAccountSnapshot(brokerId)).thenReturn(new BrokerAccountSnapshotV2Dto(
+        when(authoritative.getLatestAccountSnapshot(any(), eq(brokerId))).thenReturn(new BrokerAccountSnapshotV2Dto(
                 brokerId, providerReference, "ctrader-1", Map.of("USD", new BigDecimal("1000")),
                 List.of(new com.hope.trading.trading_core.broker.dto.BrokerPositionSnapshotV2Dto(
                         "EUR/USD", new BigDecimal("2"), new BigDecimal("1.1"), from.plusSeconds(1),
@@ -180,7 +198,7 @@ class ModeAwareRiskFactsProviderTest {
         when(brokerAccount.executionMode()).thenReturn(ExecutionMode.LIVE);
         Request request = Request.create(Request.HttpMethod.GET, "http://broker", Map.of(),
                 (byte[]) null, null);
-        when(authoritative.getLatestAccountSnapshot(brokerId)).thenThrow(new RetryableException(
+        when(authoritative.getLatestAccountSnapshot(any(), eq(brokerId))).thenThrow(new RetryableException(
                 503, "timeout", Request.HttpMethod.GET, (Long) null, request));
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> new ModeAwareRiskFactsProvider(
                 liveFacts, authoritative, new ObjectMapper(), java.time.Clock.fixed(from.plusSeconds(10), java.time.ZoneOffset.UTC), null)
@@ -203,7 +221,7 @@ class ModeAwareRiskFactsProviderTest {
         var outside = new com.hope.trading.trading_core.broker.dto.BrokerDealSnapshotV2Dto(
                 "deal-2", "EUR/USD", "JPY", "BUY", BigDecimal.ONE, BigDecimal.ONE,
                 BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.TEN, to.plusSeconds(1));
-        when(authoritative.getLatestAccountSnapshot(brokerId)).thenReturn(new BrokerAccountSnapshotV2Dto(
+        when(authoritative.getLatestAccountSnapshot(any(), eq(brokerId))).thenReturn(new BrokerAccountSnapshotV2Dto(
                 brokerId, providerReference, "ctrader-1", Map.of("USD", new BigDecimal("1000")), List.of(),
                 from.plusSeconds(2), new BrokerAccountFactsV2Dto("USD", new BigDecimal("1000"),
                 new BigDecimal("990"), new BigDecimal("10"), new BigDecimal("980")), List.of(),
@@ -227,7 +245,7 @@ class ModeAwareRiskFactsProviderTest {
         when(brokerAccount.executionMode()).thenReturn(ExecutionMode.LIVE);
         when(brokerAccount.providerRegistrationReference()).thenReturn(UUID.randomUUID());
         when(brokerAccount.externalAccountId()).thenReturn("ctrader-1");
-        when(authoritative.getLatestAccountSnapshot(brokerId)).thenReturn(new BrokerAccountSnapshotV2Dto(
+        when(authoritative.getLatestAccountSnapshot(any(), eq(brokerId))).thenReturn(new BrokerAccountSnapshotV2Dto(
                 UUID.randomUUID(), UUID.randomUUID(), "ctrader-1", Map.of("USD", BigDecimal.ONE), List.of(),
                 from.plusSeconds(1), null, List.of(), List.of(), "COMPLETE", "FRESH", from,
                 from.plusSeconds(1), List.of()));
@@ -265,7 +283,7 @@ class ModeAwareRiskFactsProviderTest {
         when(brokerAccount.executionMode()).thenReturn(ExecutionMode.LIVE);
         when(brokerAccount.providerRegistrationReference()).thenReturn(providerReference);
         when(brokerAccount.externalAccountId()).thenReturn("ctrader-1");
-        when(authoritative.getLatestAccountSnapshot(brokerId)).thenReturn(new BrokerAccountSnapshotV2Dto(
+        when(authoritative.getLatestAccountSnapshot(any(), eq(brokerId))).thenReturn(new BrokerAccountSnapshotV2Dto(
                 brokerId, providerReference, "ctrader-1", Map.of("USD", BigDecimal.ONE), List.of(),
                 from.plusSeconds(1), new BrokerAccountFactsV2Dto("USD", BigDecimal.ONE,
                 BigDecimal.ONE, BigDecimal.ZERO, null), List.of(), List.of(),
@@ -288,7 +306,7 @@ class ModeAwareRiskFactsProviderTest {
         when(brokerAccount.executionMode()).thenReturn(ExecutionMode.LIVE);
         when(brokerAccount.providerRegistrationReference()).thenReturn(providerReference);
         when(brokerAccount.externalAccountId()).thenReturn("ctrader-1");
-        when(authoritative.getLatestAccountSnapshot(brokerId)).thenReturn(new BrokerAccountSnapshotV2Dto(
+        when(authoritative.getLatestAccountSnapshot(any(), eq(brokerId))).thenReturn(new BrokerAccountSnapshotV2Dto(
                 brokerId, providerReference, "ctrader-1", Map.of("USD", BigDecimal.ONE), List.of(),
                 from.plusSeconds(1), new BrokerAccountFactsV2Dto("USD", BigDecimal.ONE,
                 BigDecimal.ONE, null, null), List.of(), List.of(),
@@ -310,7 +328,7 @@ class ModeAwareRiskFactsProviderTest {
         when(brokerAccount.executionMode()).thenReturn(ExecutionMode.LIVE);
         when(brokerAccount.providerRegistrationReference()).thenReturn(providerReference);
         when(brokerAccount.externalAccountId()).thenReturn("ctrader-1");
-        when(authoritative.getLatestAccountSnapshot(brokerId)).thenReturn(new BrokerAccountSnapshotV2Dto(
+        when(authoritative.getLatestAccountSnapshot(any(), eq(brokerId))).thenReturn(new BrokerAccountSnapshotV2Dto(
                 brokerId, providerReference, "ctrader-1", Map.of("USD", BigDecimal.ONE), List.of(),
                 from.plusSeconds(2), new BrokerAccountFactsV2Dto("USD", BigDecimal.ONE, BigDecimal.ONE,
                 null, null), List.of(), List.of(), List.of(),
@@ -337,7 +355,7 @@ class ModeAwareRiskFactsProviderTest {
         when(brokerAccount.executionMode()).thenReturn(ExecutionMode.LIVE);
         when(brokerAccount.providerRegistrationReference()).thenReturn(providerReference);
         when(brokerAccount.externalAccountId()).thenReturn("ctrader-1");
-        when(authoritative.getLatestAccountSnapshot(brokerId)).thenReturn(new BrokerAccountSnapshotV2Dto(
+        when(authoritative.getLatestAccountSnapshot(any(), eq(brokerId))).thenReturn(new BrokerAccountSnapshotV2Dto(
                 brokerId, providerReference, "ctrader-1", Map.of("USD", BigDecimal.ONE), List.of(),
                 from.plusSeconds(2), new BrokerAccountFactsV2Dto("USD", BigDecimal.ONE, BigDecimal.ONE,
                 null, null), List.of(), List.of(), List.of(),
@@ -363,7 +381,7 @@ class ModeAwareRiskFactsProviderTest {
         when(brokerAccount.executionMode()).thenReturn(ExecutionMode.LIVE);
         when(brokerAccount.providerRegistrationReference()).thenReturn(providerReference);
         when(brokerAccount.externalAccountId()).thenReturn("ctrader-1");
-        when(authoritative.getLatestAccountSnapshot(brokerId)).thenReturn(new BrokerAccountSnapshotV2Dto(
+        when(authoritative.getLatestAccountSnapshot(any(), eq(brokerId))).thenReturn(new BrokerAccountSnapshotV2Dto(
                 brokerId, providerReference, "ctrader-1", Map.of("USD", BigDecimal.ONE), List.of(),
                 from.plusSeconds(2), new BrokerAccountFactsV2Dto("USD", BigDecimal.ONE, null,
                 null, null), List.of(), List.of(), List.of(),
