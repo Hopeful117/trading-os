@@ -27,5 +27,6 @@ public record ChallengeProgress(
         Instant passedAt,
         Instant breachedAt,
         String terminalReason,
-        UUID terminalRiskEvaluationId
+        UUID terminalRiskEvaluationId,
+        ChallengeFollowUp followUp
 ) { }

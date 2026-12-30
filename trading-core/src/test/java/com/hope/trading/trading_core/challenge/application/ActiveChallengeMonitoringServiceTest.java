@@ -29,6 +29,7 @@ import static org.mockito.Mockito.*;
 
 class ActiveChallengeMonitoringServiceTest {
     private static final Instant NOW = Instant.parse("2026-10-14T10:00:00Z");
+    private final EndChallengeService endings = mock(EndChallengeService.class);
 
     @Test
     void monitorsPaperChallengesAndContinuesAfterOneFailure() {
@@ -67,6 +68,56 @@ class ActiveChallengeMonitoringServiceTest {
     }
 
     @Test
+    void evaluatesALiveChallengeOncePerAccountReading() {
+        Candidate live = candidate(ExecutionMode.LIVE, "live");
+        ChallengeReevaluationService reevaluation = mock(ChallengeReevaluationService.class);
+        when(reevaluation.reevaluate(live.challenge.id()))
+                .thenThrow(new IllegalStateException("facts are late"))
+                .thenReturn(ChallengeStatus.ACTIVE);
+        var now = new java.util.concurrent.atomic.AtomicReference<>(NOW);
+        ActiveChallengeMonitoringService service = service(live, reevaluation, now);
+
+        live.broker.markSynchronized(NOW.minusSeconds(5));
+        assertThat(service.monitor().failed()).isEqualTo(1);
+        now.set(NOW.plusSeconds(30));
+        assertThat(service.monitor().skipped()).isEqualTo(1);
+        now.set(NOW.plusSeconds(61));
+        assertThat(service.monitor().evaluated()).isEqualTo(1);
+        now.set(NOW.plusSeconds(200));
+        assertThat(service.monitor().skipped()).isEqualTo(1);
+        live.broker.markSynchronized(NOW.plusSeconds(900));
+        now.set(NOW.plusSeconds(905));
+        assertThat(service.monitor().evaluated()).isEqualTo(1);
+        verify(reevaluation, times(3)).reevaluate(live.challenge.id());
+    }
+
+    @Test
+    void doesNotEvaluateALiveChallengeFromAnOldReading() {
+        Candidate live = candidate(ExecutionMode.LIVE, "live");
+        ChallengeReevaluationService reevaluation = mock(ChallengeReevaluationService.class);
+        live.broker.markSynchronized(NOW.minusSeconds(301));
+
+        assertThat(service(live, reevaluation, new java.util.concurrent.atomic.AtomicReference<>(NOW)).monitor()
+                .skipped()).isEqualTo(1);
+        verifyNoInteractions(reevaluation);
+    }
+
+    private ActiveChallengeMonitoringService service(Candidate candidate, ChallengeReevaluationService reevaluation,
+                                                     java.util.concurrent.atomic.AtomicReference<Instant> now) {
+        ChallengeInstanceRepository challenges = mock(ChallengeInstanceRepository.class);
+        AccountRepository accounts = mock(AccountRepository.class);
+        BrokerAccountRepository brokers = mock(BrokerAccountRepository.class);
+        when(challenges.findFirstPageByStatus(eq(ChallengeStatus.ACTIVE), any()))
+                .thenReturn(List.of(candidate.challenge));
+        when(accounts.findById(candidate.account.getAccountId())).thenReturn(Optional.of(candidate.account));
+        when(brokers.findById(candidate.broker.id())).thenReturn(Optional.of(candidate.broker));
+        Clock clock = mock(Clock.class);
+        when(clock.instant()).thenAnswer(invocation -> now.get());
+        return new ActiveChallengeMonitoringService(challenges, accounts, brokers, reevaluation, endings,
+                new ChallengeMonitoringProperties(), clock);
+    }
+
+    @Test
     void usesStableBatchesAndDoesNotRediscoverTerminalChallenges() {
         Candidate first = candidate(ExecutionMode.PAPER, "first");
         Candidate second = candidate(ExecutionMode.PAPER, "second");
@@ -100,7 +151,7 @@ class ActiveChallengeMonitoringServiceTest {
                                                      int batchSize) {
         ChallengeMonitoringProperties properties = new ChallengeMonitoringProperties();
         properties.setBatchSize(batchSize);
-        return new ActiveChallengeMonitoringService(challenges, accounts, brokers, reevaluation, properties,
+        return new ActiveChallengeMonitoringService(challenges, accounts, brokers, reevaluation, endings, properties,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 

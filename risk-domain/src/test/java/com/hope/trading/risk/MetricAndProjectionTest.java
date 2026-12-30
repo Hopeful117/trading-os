@@ -25,6 +25,21 @@ class MetricAndProjectionTest {
         assertEquals(new BigDecimal("9300"), metrics.freeMargin().orElseThrow().amount());
     }
 
+    @Test void countsTheDailyLossFromTheDayStartAndDividesItByTheLimitBasis() {
+        // FTMO example: 102,000 at midnight and a limit of 5% of 100,000 give a floor of 97,000.
+        AccountSnapshot ftmo = new AccountSnapshot(ACCOUNT_ID, 1, NOW, usd("102000"), usd("97000"), usd("0"),
+                Optional.of(usd("100000")),
+                new DailyRiskBaseline(usd("102000"), NOW, "TEST", Map.of(), usd("100000")), Optional.empty());
+
+        var metrics = new DerivedMetricsCalculator().calculate(ftmo,
+                new ObservedMetricsCalculator().calculate(ftmo), engine.project(ftmo, emptyPortfolio(), null), null,
+                new Ratio(new BigDecimal("0.01")));
+
+        assertRatio(metrics.dailyDrawdownRatio(), "0.05");
+        assertThrows(IllegalArgumentException.class,
+                () -> new DailyRiskBaseline(usd("102000"), NOW, "TEST", Map.of(), usd("0")));
+    }
+
     @Test void preservesUnavailableDailyClosedPnlWithoutTurningItIntoZero() {
         AccountSnapshot unavailable = new AccountSnapshot(
                 ACCOUNT_ID, 1, NOW, usd("10000"), usd("9800"), usd("500"),

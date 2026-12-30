@@ -1,6 +1,7 @@
 package com.hope.trading.trading_core.challenge.api;
 
 import com.hope.trading.trading_core.challenge.application.ChallengeCatalogService;
+import com.hope.trading.trading_core.challenge.application.EndChallengeService;
 import com.hope.trading.trading_core.challenge.application.StartChallengeCommand;
 import com.hope.trading.trading_core.challenge.application.StartChallengeService;
 import com.hope.trading.trading_core.dto.UserDto;
@@ -22,10 +23,13 @@ import java.util.UUID;
 public class ChallengeLifecycleController {
     private final ChallengeCatalogService catalog;
     private final StartChallengeService startChallenge;
+    private final EndChallengeService endChallenge;
 
-    public ChallengeLifecycleController(ChallengeCatalogService catalog, StartChallengeService startChallenge) {
+    public ChallengeLifecycleController(ChallengeCatalogService catalog, StartChallengeService startChallenge,
+                                        EndChallengeService endChallenge) {
         this.catalog = catalog;
         this.startChallenge = startChallenge;
+        this.endChallenge = endChallenge;
     }
 
     @GetMapping("/challenges")
@@ -40,8 +44,18 @@ public class ChallengeLifecycleController {
                                                              Authentication authentication) {
         UserDto owner = requireUser(authentication);
         var challenge = startChallenge.start(new StartChallengeCommand(owner.getUserId(), accountId,
-                request.definitionId(), request.definitionVersion()));
+                request.definitionId(), request.definitionVersion(),
+                request.evaluationStartedOn()));
         return ResponseEntity.ok(ChallengeInstanceResponse.from(challenge));
+    }
+
+    @PostMapping("/accounts/{accountId}/challenge/end")
+    public ResponseEntity<ChallengeInstanceResponse> end(@PathVariable UUID accountId,
+                                                           @Valid @RequestBody EndChallengeRequest request,
+                                                           Authentication authentication) {
+        UserDto owner = requireUser(authentication);
+        return ResponseEntity.ok(ChallengeInstanceResponse.from(
+                endChallenge.end(owner.getUserId(), accountId, request.reason())));
     }
 
     private static UserDto requireUser(Authentication authentication) {

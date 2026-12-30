@@ -26,7 +26,9 @@ public record ChallengeDefinitionResponse(
         String sourceUrl,
         Instant retrievedAt,
         Instant effectiveFrom,
-        String provenance
+        String provenance,
+        Integer durationDays,
+        boolean evaluationStartRequired
 ) {
     public static ChallengeDefinitionResponse from(ChallengeDefinition definition) {
         return new ChallengeDefinitionResponse(definition.id(), definition.definitionVersion(),
@@ -35,6 +37,7 @@ public record ChallengeDefinitionResponse(
                 definition.progressionValueSource(), definition.requiredSettlementModel(),
                 definition.requiredInstrumentProductType(), definition.riskPolicyId(),
                 definition.riskPolicyVersion(), definition.sourceUrl(), definition.retrievedAt(),
-                definition.effectiveFrom(), definition.provenance());
+                definition.effectiveFrom(), definition.provenance(),
+                definition.durationDays(), definition.evaluationStartRequired());
     }
 }

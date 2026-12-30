@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -54,8 +55,13 @@ public class StartChallengeService {
             throw new ChallengeValidationException("CHALLENGE_SETTLEMENT_MISMATCH",
                     "Account settlement model does not match Challenge requirement");
         }
-        if (riskPersistence.profile(definition.riskPolicyId(), definition.riskPolicyVersion()).isEmpty()) {
-            throw new ChallengeConfigurationException("Challenge Risk Policy does not exist");
+        RiskPersistence.Profile required = riskPersistence.profile(definition.riskPolicyId(),
+                        definition.riskPolicyVersion())
+                .orElseThrow(() -> new ChallengeConfigurationException("Challenge Risk Policy does not exist"));
+        if (riskPersistence.assignedProfile(account.getAccountId())
+                .filter(assigned -> !ChallengePolicyStrictness.atLeastAsStrict(assigned, required)).isPresent()) {
+            throw new ChallengeValidationException("CHALLENGE_POLICY_LESS_STRICT",
+                    "Account Risk Policy is less strict than the Challenge");
         }
         if (definition.riskTimeZone() != null) {
             RiskPersistence.AccountConfiguration configuration = riskPersistence.configuration(account.getAccountId())
@@ -81,7 +87,27 @@ public class StartChallengeService {
                     "Account starting balance does not match Challenge capital");
         }
 
-        return instances.save(ChallengeInstance.start(UUID.randomUUID(), account.getAccountId(), definition,
-                definition.startingCapital(), clock.instant()));
+        Instant now = clock.instant();
+        ChallengeInstance challenge = ChallengeInstance.start(UUID.randomUUID(), account.getAccountId(), definition,
+                definition.startingCapital(), now, command.evaluationStartedOn());
+        validateEvaluationPeriod(definition, challenge, now);
+        return instances.save(challenge);
+    }
+
+    private void validateEvaluationPeriod(ChallengeDefinition definition, ChallengeInstance challenge, Instant now) {
+        if (challenge.evaluationStartedOn() == null) {
+            if (definition.evaluationStartRequired()) {
+                throw new ChallengeValidationException("CHALLENGE_START_DATE_REQUIRED",
+                        "The provider start date of the evaluation is required");
+            }
+            return;
+        }
+        if (challenge.evaluationStartedOn().isAfter(challenge.today(now))) {
+            throw new ChallengeValidationException("CHALLENGE_START_DATE_INVALID",
+                    "The provider start date of the evaluation is in the future");
+        }
+        if (challenge.periodOver(now)) {
+            throw new ChallengeValidationException("CHALLENGE_PERIOD_OVER", "The evaluation period is over");
+        }
     }
 }

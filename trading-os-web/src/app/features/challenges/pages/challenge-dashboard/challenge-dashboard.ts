@@ -1,4 +1,4 @@
-import { AsyncPipe, CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
+import { AsyncPipe, CurrencyPipe, DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
@@ -54,6 +54,15 @@ type StartState =
   | { kind: 'success'; accountId: string; instance: ChallengeInstance }
   | { kind: 'error'; accountId: string; message: string };
 
+type EndState =
+  | { kind: 'idle' | 'ending'; accountId: string | null }
+  | { kind: 'error'; accountId: string; message: string };
+
+const PRODUCT_LABELS: Record<string, string> = {
+  FREE_TRIAL_2_STEP: 'Essai gratuit 2-Step',
+  '2_STEP': '2-Step',
+};
+
 interface ChallengeViewModel {
   accountsState: AccountsState;
   selectedAccountId: string | null;
@@ -62,16 +71,27 @@ interface ChallengeViewModel {
   selectedDefinitionKey: string | null;
   progress: ProgressState;
   start: StartState;
+  startDefinition: ChallengeDefinition | null;
+  startDefinitionKey: string | null;
+  startDate: string;
+  end: EndState;
+  endReason: string;
 }
 
 interface StartRequest {
   accountId: string;
   definition: ChallengeDefinition;
+  evaluationStartedOn: string;
+}
+
+interface EndRequest {
+  accountId: string;
+  reason: string;
 }
 
 @Component({
   selector: 'app-challenge-dashboard',
-  imports: [AsyncPipe, CurrencyPipe, DatePipe, DecimalPipe, RouterLink],
+  imports: [AsyncPipe, CurrencyPipe, DatePipe, DecimalPipe, NgTemplateOutlet, RouterLink],
   templateUrl: './challenge-dashboard.html',
   styleUrl: './challenge-dashboard.scss',
 })
@@ -80,7 +100,10 @@ export class ChallengeDashboard {
   private readonly challengeService = inject(ChallengeService);
   private readonly selectedAccountId = new BehaviorSubject<string | null>(null);
   private readonly selectedDefinitionKey = new BehaviorSubject<string | null>(null);
+  private readonly startDate = new BehaviorSubject('');
+  private readonly endReason = new BehaviorSubject('');
   private readonly startRequests = new Subject<StartRequest>();
+  private readonly endRequests = new Subject<EndRequest>();
   private readonly progressRefresh = new Subject<void>();
   private accountsSnapshot: Account[] = [];
   private catalogSnapshot: ChallengeDefinition[] = [];
@@ -174,13 +197,14 @@ export class ChallengeDashboard {
   );
 
   private readonly startState$: Observable<StartState> = this.startRequests.pipe(
-    switchMap(({ accountId, definition }) =>
+    switchMap(({ accountId, definition, evaluationStartedOn }) =>
       concat(
         of<StartState>({ kind: 'starting', accountId }),
         this.challengeService
           .startChallenge(accountId, {
             definitionId: definition.id,
             definitionVersion: definition.definitionVersion,
+            ...(evaluationStartedOn ? { evaluationStartedOn } : {}),
           })
           .pipe(
             tap(() => this.progressRefresh.next()),
@@ -199,6 +223,30 @@ export class ChallengeDashboard {
     shareReplay({ bufferSize: 1, refCount: true }),
   );
 
+  private readonly endState$: Observable<EndState> = this.endRequests.pipe(
+    switchMap(({ accountId, reason }) =>
+      concat(
+        of<EndState>({ kind: 'ending', accountId }),
+        this.challengeService.endChallenge(accountId, reason).pipe(
+          tap(() => {
+            this.endReason.next('');
+            this.progressRefresh.next();
+          }),
+          map(() => ({ kind: 'idle', accountId }) as EndState),
+          catchError((error: unknown) =>
+            of<EndState>({
+              kind: 'error',
+              accountId,
+              message: errorMessage(error, 'Le suivi n’a pas pu être arrêté.'),
+            }),
+          ),
+        ),
+      ),
+    ),
+    startWith<EndState>({ kind: 'idle', accountId: null }),
+    shareReplay({ bufferSize: 1, refCount: true }),
+  );
+
   readonly viewModel$: Observable<ChallengeViewModel> = combineLatest({
     accountsState: this.accountsState$,
     selectedAccountId: this.effectiveAccountId$,
@@ -206,9 +254,22 @@ export class ChallengeDashboard {
     selectedDefinitionKey: this.selectedDefinitionKey,
     progress: this.progressState$,
     start: this.startState$,
+    startDate: this.startDate,
+    end: this.endState$,
+    endReason: this.endReason,
   }).pipe(
     map(
-      ({ accountsState, selectedAccountId, catalog, selectedDefinitionKey, progress, start }) => ({
+      ({
+        accountsState,
+        selectedAccountId,
+        catalog,
+        selectedDefinitionKey,
+        progress,
+        start,
+        startDate,
+        end,
+        endReason,
+      }) => ({
         accountsState,
         selectedAccountId,
         catalog,
@@ -241,6 +302,17 @@ export class ChallengeDashboard {
           start.accountId === selectedAccountId || start.kind === 'idle'
             ? start
             : ({ kind: 'idle', accountId: selectedAccountId } as StartState),
+        startDefinition:
+          catalog.definitions.find(
+            (definition) => this.definitionKey(definition) === selectedDefinitionKey,
+          ) ?? null,
+        startDefinitionKey: selectedDefinitionKey,
+        startDate,
+        end:
+          end.accountId === selectedAccountId
+            ? end
+            : ({ kind: 'idle', accountId: selectedAccountId } as EndState),
+        endReason,
       }),
     ),
     shareReplay({ bufferSize: 1, refCount: true }),
@@ -260,10 +332,30 @@ export class ChallengeDashboard {
       this.catalogSnapshot.find(
         (candidate) => this.definitionKey(candidate) === this.selectedDefinitionKey.value,
       ) ?? this.catalogSnapshot[0];
-    if (!accountId || !definition) {
+    const evaluationStartedOn = definition?.evaluationStartRequired ? this.startDate.value : '';
+    if (!accountId || !definition || (definition.evaluationStartRequired && !evaluationStartedOn)) {
       return;
     }
-    this.startRequests.next({ accountId, definition });
+    this.startRequests.next({ accountId, definition, evaluationStartedOn });
+  }
+
+  setStartDate(day: string): void {
+    this.startDate.next(day);
+  }
+
+  setEndReason(reason: string): void {
+    this.endReason.next(reason);
+  }
+
+  endChallenge(accountId: string): void {
+    const reason = this.endReason.value.trim();
+    if (reason) {
+      this.endRequests.next({ accountId, reason });
+    }
+  }
+
+  productLabel(product: string): string {
+    return PRODUCT_LABELS[product] ?? product;
   }
 
   definitionKey(definition: ChallengeDefinition): string {
@@ -279,7 +371,7 @@ export class ChallengeDashboard {
   }
 
   isTerminal(status: ChallengeStatus): boolean {
-    return status === 'PASSED' || status === 'BREACHED';
+    return status !== 'ACTIVE';
   }
 
   progressPercent(progress: ChallengeProgress): number | null {

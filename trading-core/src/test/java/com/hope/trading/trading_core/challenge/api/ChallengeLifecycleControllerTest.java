@@ -3,6 +3,7 @@ package com.hope.trading.trading_core.challenge.api;
 import com.hope.trading.trading_core.challenge.application.ChallengeCatalogService;
 import com.hope.trading.trading_core.challenge.application.ChallengeNotFoundException;
 import com.hope.trading.trading_core.challenge.application.ChallengeOwnershipException;
+import com.hope.trading.trading_core.challenge.application.EndChallengeService;
 import com.hope.trading.trading_core.challenge.application.StartChallengeService;
 import com.hope.trading.trading_core.challenge.domain.ChallengeDefinition;
 import com.hope.trading.trading_core.challenge.domain.ChallengeInstance;
@@ -34,9 +35,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ChallengeLifecycleControllerTest {
     private final ChallengeCatalogService catalog = mock(ChallengeCatalogService.class);
     private final StartChallengeService start = mock(StartChallengeService.class);
+    private final EndChallengeService end = mock(EndChallengeService.class);
     private final LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(
-            new ChallengeLifecycleController(catalog, start))
+            new ChallengeLifecycleController(catalog, start, end))
             .setControllerAdvice(new ChallengeExceptionHandler())
             .setValidator(validator)
             .build();
@@ -73,6 +75,26 @@ class ChallengeLifecycleControllerTest {
                 .andExpect(jsonPath("$.status").value("ACTIVE"));
 
         verify(start).start(any());
+    }
+
+    @Test
+    void endsTheFollowUpOnlyWithAReason() throws Exception {
+        UUID accountId = UUID.randomUUID();
+        ChallengeDefinition definition = definition();
+        ChallengeInstance instance = ChallengeInstance.start(UUID.randomUUID(), accountId, definition,
+                definition.startingCapital(), Instant.parse("2026-10-13T12:00:00Z"));
+        instance.end(Instant.parse("2026-10-14T12:00:00Z"), "Wrong start date");
+        when(end.end(any(), any(), any())).thenReturn(instance);
+
+        mvc.perform(post("/api/v1/accounts/{accountId}/challenge/end", accountId).principal(authentication())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\" \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CHALLENGE_REQUEST_INVALID"));
+        mvc.perform(post("/api/v1/accounts/{accountId}/challenge/end", accountId).principal(authentication())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Wrong start date\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ENDED"))
+                .andExpect(jsonPath("$.terminalReason").value("Wrong start date"));
     }
 
     @Test

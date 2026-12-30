@@ -1,9 +1,13 @@
 package com.hope.trading.trading_core.challenge.application;
 
+import com.hope.trading.trading_core.brokeraccount.application.BrokerAccountRepository;
+import com.hope.trading.trading_core.brokeraccount.domain.ExecutionMode;
 import com.hope.trading.trading_core.challenge.domain.ChallengeDefinition;
 import com.hope.trading.trading_core.challenge.domain.ChallengeDefinitionKey;
 import com.hope.trading.trading_core.challenge.domain.ChallengeInstance;
 import com.hope.trading.trading_core.challenge.domain.ChallengePhaseDefinition;
+import com.hope.trading.trading_core.challenge.domain.ChallengeStatus;
+import com.hope.trading.trading_core.challenge.domain.DailyLossBasis;
 import com.hope.trading.trading_core.model.Account;
 import com.hope.trading.trading_core.repository.AccountRepository;
 import com.hope.trading.trading_core.risk.infrastructure.persistence.RiskPersistence;
@@ -14,6 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 @Service
@@ -21,8 +27,13 @@ public class ChallengeProgressService {
     private final AccountRepository accounts;
     private final ChallengeInstanceRepository instances;
     private final ChallengeDefinitionRepository definitions;
+    /** The account is read automatically every 30 minutes. */
+    private static final Duration ACCOUNT_READING_OLD_AFTER = Duration.ofMinutes(35);
+
     private final RiskPersistence riskPersistence;
     private final Clock clock;
+    private final BrokerAccountRepository brokerAccounts;
+    private final ExecutedTradingEvidenceReader evidenceReader;
     private final ChallengeProgressionValueResolver progressionValues = new ChallengeProgressionValueResolver();
 
     public ChallengeProgressService(AccountRepository accounts, ChallengeInstanceRepository instances,
@@ -35,15 +46,24 @@ public class ChallengeProgressService {
         this(accounts, instances, definitions, riskPersistence, Clock.systemUTC());
     }
 
-    @Autowired
     public ChallengeProgressService(AccountRepository accounts, ChallengeInstanceRepository instances,
                                     ChallengeDefinitionRepository definitions, RiskPersistence riskPersistence,
                                     Clock clock) {
+        this(accounts, instances, definitions, riskPersistence, clock, null, null);
+    }
+
+    @Autowired
+    public ChallengeProgressService(AccountRepository accounts, ChallengeInstanceRepository instances,
+                                    ChallengeDefinitionRepository definitions, RiskPersistence riskPersistence,
+                                    Clock clock, BrokerAccountRepository brokerAccounts,
+                                    ExecutedTradingEvidenceReader evidenceReader) {
         this.accounts = accounts;
         this.instances = instances;
         this.definitions = definitions;
         this.riskPersistence = riskPersistence;
         this.clock = clock;
+        this.brokerAccounts = brokerAccounts;
+        this.evidenceReader = evidenceReader;
     }
 
     @Transactional(readOnly = true, noRollbackFor = ChallengeNotStartedException.class)
@@ -75,19 +95,57 @@ public class ChallengeProgressService {
         RiskPersistence.AccountMonitoringEvaluation evaluation = riskPersistence == null ? null
                 : riskPersistence.latestAccountMonitoringEvaluation(accountId, challenge.id(),
                 challenge.startedAt(), clock.instant().minus(Duration.ofHours(24)), clock.instant()).orElse(null);
-        RiskHeadroom dailyHeadroom = headroom(challenge, evaluation, true);
+        Instant now = clock.instant();
+        // The limit of an earlier day says nothing about this one, until the account is read again.
+        boolean earlierDay = evaluation != null && challenge.status() == ChallengeStatus.ACTIVE
+                && challenge.dailyLossBasis() == DailyLossBasis.INITIAL_CAPITAL
+                && challenge.today(evaluation.evaluatedAt()).isBefore(challenge.today(now));
+        RiskHeadroom dailyHeadroom = earlierDay
+                ? RiskHeadroom.unavailable("RISK_DAY_NOT_EVALUATED", evaluation.evaluatedAt())
+                : headroom(challenge, evaluation, true);
         RiskHeadroom totalHeadroom = headroom(challenge, evaluation, false);
         BigDecimal dailyReferenceBalance = riskPersistence == null
-                ? null : evaluation == null ? null : evaluation.dailyReferenceBalance();
+                ? null : evaluation == null || earlierDay ? null : evaluation.dailyReferenceBalance();
         return new ChallengeProgress(challenge.id(), accountId, challenge.definitionId(), challenge.definitionVersion(),
                 challenge.status(), challenge.startingCapital(),
                 current, target, profit, progress, dailyReferenceBalance,
                 dailyHeadroom.remaining(), totalHeadroom.remaining(),
                 dailyHeadroom, totalHeadroom,
-                challenge.status() == com.hope.trading.trading_core.challenge.domain.ChallengeStatus.PASSED
-                        ? challenge.passedAt() : challenge.breachedAt(),
+                switch (challenge.status()) {
+                    case PASSED -> challenge.passedAt();
+                    case BREACHED -> challenge.breachedAt();
+                    case ACTIVE, ENDED -> evaluation == null ? null : evaluation.evaluatedAt();
+                },
                 challenge.passedAt(), challenge.breachedAt(), challenge.terminalReason(),
-                challenge.terminalRiskEvaluationId());
+                challenge.terminalRiskEvaluationId(),
+                followUp(account, challenge, phase, dailyReferenceBalance, dailyHeadroom, totalHeadroom, now));
+    }
+
+    private ChallengeFollowUp followUp(Account account, ChallengeInstance challenge, ChallengePhaseDefinition phase,
+                                       BigDecimal dailyReferenceBalance, RiskHeadroom daily, RiskHeadroom total,
+                                       Instant now) {
+        var broker = brokerAccounts == null || account.getBrokerAccountId() == null ? null
+                : brokerAccounts.findById(account.getBrokerAccountId()).orElse(null);
+        boolean live = broker != null && broker.executionMode() == ExecutionMode.LIVE;
+        Instant readAt = live ? broker.lastSynchronizedAt() : null;
+        boolean active = challenge.status() == ChallengeStatus.ACTIVE;
+        Instant lastMoment = switch (challenge.status()) {
+            case ACTIVE -> now;
+            case PASSED -> challenge.passedAt();
+            case BREACHED -> challenge.breachedAt();
+            case ENDED -> challenge.endedAt();
+        };
+        var trading = evidenceReader == null ? null : evidenceReader.read(challenge, lastMoment);
+        return new ChallengeFollowUp(phase.phaseKey(),
+                dailyReferenceBalance == null || daily.limit() == null ? null
+                        : dailyReferenceBalance.subtract(daily.limit()),
+                total.limit() == null ? null : challenge.startingCapital().subtract(total.limit()),
+                trading == null || !trading.complete() ? null : trading.qualifyingTradingDays().size(),
+                phase.minimumTradingDays(), challenge.evaluationStartedOn(), challenge.endsOn(),
+                active && challenge.endsOn() != null
+                        ? Math.max(0, ChronoUnit.DAYS.between(challenge.today(now), challenge.endsOn())) : null,
+                challenge.endedAt(), live, readAt,
+                live && active && (readAt == null || readAt.isBefore(now.minus(ACCOUNT_READING_OLD_AFTER))));
     }
 
     private RiskHeadroom headroom(ChallengeInstance challenge,

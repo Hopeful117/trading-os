@@ -177,7 +177,7 @@ public final class ModeAwareRiskFactsProvider implements RiskFactsProvider {
         List<RiskFactsProvider.ClosedTrade> closedTrades = snapshot.deals() == null ? List.of()
                 : snapshot.deals().stream().map(deal -> new RiskFactsProvider.ClosedTrade(
                         deal.providerTradeReference(), deal.instrument(), deal.settlementAsset(), deal.fee(),
-                        deal.realizedPnl(), deal.closedAt()))
+                        deal.realizedPnl(), deal.closedAt(), deal.closingPosition(), deal.balanceAfter()))
                 .filter(deal -> deal.closedAt() == null
                         || (!deal.closedAt().isBefore(from) && deal.closedAt().isBefore(to)))
                 .toList();

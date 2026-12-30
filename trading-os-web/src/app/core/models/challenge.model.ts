@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 
-export type ChallengeStatus = 'ACTIVE' | 'PASSED' | 'BREACHED';
+export type ChallengeStatus = 'ACTIVE' | 'PASSED' | 'BREACHED' | 'ENDED';
 export type ProgressionValueSource = 'BALANCE' | 'EQUITY';
 export type SettlementModel = 'CASH' | 'INVENTORY';
 export type InstrumentProductType = 'SPOT' | 'LINEAR_PERPETUAL' | 'INVERSE_PERPETUAL';
@@ -23,11 +23,15 @@ export interface ChallengeDefinition {
   retrievedAt: string;
   effectiveFrom: string;
   provenance: string;
+  durationDays?: number | null;
+  evaluationStartRequired?: boolean;
 }
 
 export interface StartChallengeRequest {
   definitionId: string;
   definitionVersion: string;
+  /** Day on which the provider started the evaluation, as yyyy-mm-dd. */
+  evaluationStartedOn?: string;
 }
 
 export interface ChallengeInstance {
@@ -66,6 +70,23 @@ export interface ChallengeProgress {
   breachedAt: string | null;
   terminalReason: string | null;
   terminalRiskEvaluationId: string | null;
+  followUp?: ChallengeFollowUp;
+}
+
+/** Facts to compare with the provider. An unknown fact is null, never zero. */
+export interface ChallengeFollowUp {
+  phaseKey: string | null;
+  dailyEquityFloor: number | null;
+  totalEquityFloor: number | null;
+  tradingDays: number | null;
+  minimumTradingDays: number | null;
+  evaluationStartedOn: string | null;
+  endsOn: string | null;
+  daysRemaining: number | null;
+  endedAt: string | null;
+  brokerAccount: boolean;
+  accountReadAt: string | null;
+  accountReadingOld: boolean;
 }
 
 export interface ChallengeProblemDetail {
