@@ -26,6 +26,7 @@ import {
 import { PassiveAwarenessItem } from '../../../../core/models/passive-awareness.model';
 import { AccountService } from '../../../../core/services/account.service';
 import { ActiveScanService } from '../../../../core/services/active-scan.service';
+import { newIdempotencyKey } from '../../../../core/utils/idempotency-key';
 import { errorMessage } from '../../../../core/utils/service-refusal';
 
 type InvestigationView =
@@ -82,7 +83,7 @@ export class PassiveCandidateInvestigatePanel implements OnInit {
     if (!this.canStart) return;
 
     if (!this.storedIdempotencyKey) {
-      this.storedIdempotencyKey = crypto.randomUUID();
+      this.storedIdempotencyKey = newIdempotencyKey();
     }
 
     const candidate = this.candidate();
