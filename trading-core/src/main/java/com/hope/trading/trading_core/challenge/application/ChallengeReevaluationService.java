@@ -124,6 +124,8 @@ public class ChallengeReevaluationService {
                         new ChallengeDefinitionKey(challenge.definitionId(), challenge.definitionVersion()))
                 .orElseThrow(() -> new IllegalStateException("Challenge definition does not exist"));
         AccountRiskMonitoringService.Evaluation evaluation = monitoring.evaluate(challenge, account, clock.instant());
+        // An estimate shows the margins. Only an exact equity can end a challenge or change its phase (ADR-117).
+        if (evaluation.equityEstimated()) return challenge.status();
         ChallengeProgressionEvidence effectiveEvidence = evidence == null
                 ? evidenceFor(challenge, evaluation.result().evaluatedAt()) : evidence;
         ChallengeStatus before = challenge.status();
