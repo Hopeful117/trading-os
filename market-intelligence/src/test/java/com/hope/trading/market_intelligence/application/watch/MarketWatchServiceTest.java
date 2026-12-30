@@ -253,6 +253,55 @@ class MarketWatchServiceTest {
     }
 
     @Test
+    void readsAnAddedMarketAloneAndWithoutARestart() {
+        WatchedMarkets list = WatchedMarketsFixture.watching();
+        MarketWatchService running = new MarketWatchService(comparisons, marketData, store, list, clock);
+        assertThat(running.readAll()).isTrue();
+        assertThat(store.readings).isEmpty();
+
+        when(comparisons.readForWatch(gold)).thenReturn(watched(gold, Set.of(), UP));
+        list.add("XAU/USD");
+        running.readSoon("XAU/USD");
+        await(() -> store.readings.size() == 1);
+        assertThat(store.readings.getFirst().symbol()).isEqualTo("XAU/USD");
+
+        list.remove("XAU/USD");
+        running.readSoon("XAU/USD");
+        running.readAll();
+        assertThat(store.readings).hasSize(1);
+        assertThat(new MarketWatchQuery(store, list, clock).read(null).on()).isFalse();
+    }
+
+    @Test
+    void readsAMarketAddedDuringAReadingWhenItEnds() throws Exception {
+        CountDownLatch reading = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(comparisons.readForWatch(euro)).thenAnswer(call -> {
+            reading.countDown();
+            release.await(10, TimeUnit.SECONDS);
+            return watched(euro, Set.of());
+        });
+        when(comparisons.readForWatch(gold)).thenReturn(watched(gold, Set.of()));
+        WatchedMarkets list = WatchedMarketsFixture.watching("EUR/USD");
+        MarketWatchService running = new MarketWatchService(comparisons, marketData, store, list, clock);
+        Thread first = Thread.ofVirtual().start(running::readAll);
+        assertThat(reading.await(10, TimeUnit.SECONDS)).isTrue();
+
+        list.add("XAU/USD");
+        running.readSoon("XAU/USD");
+        release.countDown();
+        first.join();
+        await(() -> store.readings.size() == 2);
+        assertThat(store.readings).extracting(WatchReading::symbol).containsExactly("EUR/USD", "XAU/USD");
+    }
+
+    private static void await(java.util.function.BooleanSupplier condition) {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!condition.getAsBoolean() && System.nanoTime() < end) Thread.onSpinWait();
+        assertThat(condition.getAsBoolean()).isTrue();
+    }
+
+    @Test
     void deletesWhatIsOlderThanThirtyDays() {
         read(UP);
         clock.now = START.plus(Duration.ofDays(31));
@@ -266,7 +315,7 @@ class MarketWatchServiceTest {
         read();
         next();
         read(UP);
-        MarketWatch before = new MarketWatchQuery(store, properties("EUR/USD"), clock).read(null);
+        MarketWatch before = new MarketWatchQuery(store, WatchedMarketsFixture.watching("EUR/USD"), clock).read(null);
         // The reading was kept less than the margin ago: it waits for the next question.
         assertThat(before.newSituations()).isEmpty();
         assertThat(before.alreadyPresent()).isEmpty();
@@ -330,16 +379,12 @@ class MarketWatchServiceTest {
     }
 
     private MarketWatchService service(String... markets) {
-        return new MarketWatchService(comparisons, marketData, store, properties(markets), clock);
+        return new MarketWatchService(comparisons, marketData, store, WatchedMarketsFixture.watching(markets), clock);
     }
 
     /** Asked five seconds later, so that the last reading is included. */
     private MarketWatchQuery query(String... markets) {
-        return new MarketWatchQuery(store, properties(markets), Clock.offset(clock, MarketWatchQuery.MARGIN));
-    }
-
-    private static MarketWatchProperties properties(String... markets) {
-        return new MarketWatchProperties(null, List.of(markets), null);
+        return new MarketWatchQuery(store, WatchedMarketsFixture.watching(markets), Clock.offset(clock, MarketWatchQuery.MARGIN));
     }
 
     private static WatchedMarket watched(UUID marketId, Set<String> unusable, Situation... situations) {

@@ -14,6 +14,7 @@ import com.hope.trading.market_data.model.MarketHistorySnapshot;
 import com.hope.trading.market_data.model.OhlcEvent;
 import com.hope.trading.market_data.model.OhlcInterval;
 import com.hope.trading.market_data.model.TickerEvent;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -26,7 +27,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.time.Instant;
+import java.util.function.Supplier;
 
 @Component
 @Slf4j
@@ -43,23 +44,38 @@ public class CTraderMarketData implements MarketDataProvider {
     private final MarketStateBuilder marketStateBuilder;
     private final CTraderMarketStateResolver marketStateResolver;
     private final Clock clock;
+    private final Supplier<List<CTraderAddedMarkets.AddedMarket>> addedMarkets;
     private volatile List<String> lastReport = List.of();
 
+    @Autowired
     public CTraderMarketData(CTraderOpenApiClient client, CTraderMarketDataProperties properties,
-                             MarketStateBuilder marketStateBuilder, Clock clock) {
+                             MarketStateBuilder marketStateBuilder, Clock clock, CTraderAddedMarkets addedMarkets) {
+        this(client, properties, marketStateBuilder, clock, addedMarkets::all);
+    }
+
+    CTraderMarketData(CTraderOpenApiClient client, CTraderMarketDataProperties properties,
+                      MarketStateBuilder marketStateBuilder, Clock clock) {
+        this(client, properties, marketStateBuilder, clock, List::of);
+    }
+
+    CTraderMarketData(CTraderOpenApiClient client, CTraderMarketDataProperties properties,
+                      MarketStateBuilder marketStateBuilder, Clock clock,
+                      Supplier<List<CTraderAddedMarkets.AddedMarket>> addedMarkets) {
         this.client = client;
         this.properties = properties;
         this.marketStateBuilder = marketStateBuilder;
         this.marketStateResolver = new CTraderMarketStateResolver(clock);
         this.clock = clock;
+        this.addedMarkets = addedMarkets;
     }
 
     @Override
     public List<Market> getMarkets() {
+        CTraderMarketNames names = names();
         List<CTraderOpenApiClient.CTraderSymbol> symbols = client.symbols();
-        List<Market> markets = symbols.stream().map(this::toMarket)
+        List<Market> markets = symbols.stream().map(symbol -> toMarket(symbol, names))
                 .filter(Optional::isPresent).map(Optional::get).toList();
-        reportConfiguration(symbols, markets);
+        reportConfiguration(names, symbols, markets);
         Map<String, String> providerSymbolsByIdentity = new HashMap<>();
         for (Market market : markets) {
             String identity = market.getSymbol() + ":" + market.getProductType();
@@ -69,6 +85,12 @@ public class CTraderMarketData implements MarketDataProvider {
             }
         }
         return markets;
+    }
+
+    /** Read again at each use, so that a market added on the site needs no restart (Story 0310). */
+    CTraderMarketNames names() {
+        return CTraderMarketNames.of(properties.symbolMappings(), properties.symbolProductTypes(),
+                name -> contractReference(name).isPresent(), addedMarkets.get());
     }
 
     @Override
@@ -149,15 +171,16 @@ public class CTraderMarketData implements MarketDataProvider {
     }
 
     /** Says once, then after each change, which configured markets are missing, off or without a contract. */
-    private void reportConfiguration(List<CTraderOpenApiClient.CTraderSymbol> symbols, List<Market> markets) {
-        List<String> report = CTraderConfigurationReport.of(properties.symbolMappings(), symbols, markets);
+    private void reportConfiguration(CTraderMarketNames names, List<CTraderOpenApiClient.CTraderSymbol> symbols,
+                                     List<Market> markets) {
+        List<String> report = CTraderConfigurationReport.of(names.symbols(), symbols, markets);
         if (report.equals(lastReport)) return;
         lastReport = report;
         report.forEach(line -> log.info("CTRADER_MARKET_CONFIGURATION {}", line));
     }
 
-    private Optional<Market> toMarket(CTraderOpenApiClient.CTraderSymbol symbol) {
-        String canonical = properties.symbolMappings().get(symbol.name());
+    private Optional<Market> toMarket(CTraderOpenApiClient.CTraderSymbol symbol, CTraderMarketNames names) {
+        String canonical = names.symbols().get(symbol.name());
         if (canonical == null || canonical.isBlank()) return Optional.empty();
         String[] assets = canonical.split("/", 2);
         if (assets.length != 2 || assets[0].isBlank() || assets[1].isBlank()) return Optional.empty();
@@ -171,7 +194,7 @@ public class CTraderMarketData implements MarketDataProvider {
                     symbol.name());
             return Optional.empty();
         }
-        return productType(symbol.name(), reference.orElse(null)).map(type -> Market.builder()
+        return productType(symbol.name(), names, reference.orElse(null)).map(type -> Market.builder()
                 .provider(MarketProvider.CTRADER).symbol(canonical)
                 .providerSymbol(Long.toString(symbol.id())).baseAsset(assets[0]).quoteAsset(assets[1])
                 .productType(type)
@@ -212,7 +235,7 @@ public class CTraderMarketData implements MarketDataProvider {
         return precision;
     }
 
-    private Optional<InstrumentProductType> productType(String providerSymbol,
+    private Optional<InstrumentProductType> productType(String providerSymbol, CTraderMarketNames names,
                                                          CTraderMarketDataProperties.ContractReference reference) {
         if (reference != null) {
             try {
@@ -223,7 +246,7 @@ public class CTraderMarketData implements MarketDataProvider {
                 return Optional.empty();
             }
         }
-        String configured = properties.symbolProductTypes().get(providerSymbol);
+        String configured = names.productTypes().get(providerSymbol);
         // The configuration report names the markets without a product type.
         if (configured == null || configured.isBlank()) return Optional.empty();
         try {

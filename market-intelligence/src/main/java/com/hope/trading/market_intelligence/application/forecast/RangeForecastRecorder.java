@@ -4,7 +4,7 @@ import com.hope.trading.market_intelligence.adapter.marketdata.MarketDataClient;
 import com.hope.trading.market_intelligence.adapter.marketdata.MarketResponse;
 import com.hope.trading.market_intelligence.application.reading.MarketReadingException;
 import com.hope.trading.market_intelligence.application.watch.MarketWatchService;
-import com.hope.trading.market_intelligence.config.MarketWatchProperties;
+import com.hope.trading.market_intelligence.application.watch.WatchedMarkets;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -31,23 +31,23 @@ public class RangeForecastRecorder {
     private final RangeForecastService forecasts;
     private final RangeForecastStore store;
     private final MarketDataClient marketData;
-    private final MarketWatchProperties properties;
+    private final WatchedMarkets watched;
     private final Clock clock;
     private final AtomicBoolean running = new AtomicBoolean();
 
     public RangeForecastRecorder(RangeForecastService forecasts, RangeForecastStore store, MarketDataClient marketData,
-                                 MarketWatchProperties properties, Clock clock) {
+                                 WatchedMarkets watched, Clock clock) {
         this.forecasts = forecasts;
         this.store = store;
         this.marketData = marketData;
-        this.properties = properties;
+        this.watched = watched;
         this.clock = clock;
     }
 
     /** Three minutes after the hour, when the last candle is published. */
     @Scheduled(cron = "${market-intelligence.forecast.cron:0 3 * * * *}", zone = "UTC")
     public void start() {
-        if (properties.enabled()) Thread.ofVirtual().name("range-forecast").start(this::recordAll);
+        if (watched.enabled()) Thread.ofVirtual().name("range-forecast").start(this::recordAll);
     }
 
     void recordAll() {
@@ -55,8 +55,8 @@ public class RangeForecastRecorder {
         try {
             store.deleteBefore(clock.instant().minus(RETENTION));
             List<MarketResponse> catalogue = marketData.findAllMarkets();
-            for (String symbol : properties.markets()) {
-                List<MarketResponse> found = MarketWatchService.named(properties.provider(), symbol, catalogue);
+            for (String symbol : watched.markets()) {
+                List<MarketResponse> found = MarketWatchService.named(watched.provider(), symbol, catalogue);
                 if (found.size() != 1) {
                     log.warn("Range forecast left out symbol={} markets={}", symbol, found.size());
                     continue;

@@ -51,6 +51,13 @@ public class MarketSynchronizationImpl implements MarketSynchronization {
 
     }
 
+    @Override
+    @Transactional
+    public List<Market> synchronizeMarkets(MarketProvider provider) {
+        List<Market> markets = providers.get(provider).getMarkets().stream().map(this::mergeMarket).toList();
+        return marketRepository.saveAll(markets);
+    }
+
     private Market mergeMarket(Market market) {
 
         return marketRepository

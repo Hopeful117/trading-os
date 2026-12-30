@@ -81,7 +81,7 @@ as well, with the usual daily range.
 
 `read_market_watch` says which of these situations appeared since a chosen time, 24 hours by
 default (Story 0280, ADR-110). Market Intelligence makes the comparison every 15 minutes for the
-markets of `MARKET_WATCH_MARKETS`, for example `EUR/USD,XAU/USD`. It is off by default. When a
+markets that the trader chose on the page "Marchés suivis" of the site (Story 0309). It is off by default. When a
 name exists as a CFD and as a spot market, the CFD is watched. The answer also names the periods without a reading. The tool cannot start, stop or change the watch.
 
 `read_market_links` ranks the currencies from the strongest to the weakest over the current day,
@@ -91,7 +91,7 @@ nothing and does not read the positions of the account.
 
 `forecast_range` says how far one market can move in the next four hours, from high to low, with
 its chances (Story 0291, ADR-113). It gives no direction. Each hour, Market Intelligence keeps one
-forecast for each market of `MARKET_WATCH_MARKETS`, then compares it with what happened; the answer
+forecast for each watched market, then compares it with what happened; the answer
 shows these results. A market that is not watched has a forecast without results.
 
 `check_idea_overlap` compares an idea, a market and a direction, with the open positions of one
@@ -129,7 +129,7 @@ became a trade. It gives an average for each author only after 30 finished ideas
 
 `get_trade_ideas` reads the ideas that Market Intelligence itself proposes (Story 0302, ADR-115). Three
 minutes after each hour, its rules look at the finished candles of EUR/USD and GBP/USD, when these
-markets are in `MARKET_WATCH_MARKETS`. Each idea has an entry, a stop and a target, and is followed
+markets are watched. Each idea has an entry, a stop and a target, and is followed
 until its end. No rule is proven, and an empty answer is normal.
 
 `start_market_scan` starts an account-scoped Market Intelligence scan through the

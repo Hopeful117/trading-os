@@ -67,4 +67,27 @@ class MarketDataServiceAuthorizationFilterTest {
         assertThat(forwarded.get().getRequest().getHeaders().getFirst("X-Service-Authorization"))
                 .startsWith("Bearer ");
     }
+
+    @Test
+    void opensTheMarketsOfTheAccountToTheTraderButNotToAnAgent() {
+        for (var request : java.util.List.of(MockServerHttpRequest.get("/api/v1/ctrader/markets"),
+                MockServerHttpRequest.post("/api/v1/ctrader/markets"))) {
+            AtomicReference<ServerWebExchange> forwarded = new AtomicReference<>();
+            GatewayFilterChain chain = value -> {
+                forwarded.set(value);
+                return value.getResponse().setComplete();
+            };
+            var filter = new MarketDataServiceAuthorizationFilter(SECRET, "/api/v1/markets/");
+            MockServerWebExchange agent = MockServerWebExchange.from(request.build());
+            agent.getAttributes().put(AgentAuthenticationFilter.AGENT_AUTHENTICATED, Boolean.TRUE);
+
+            filter.filter(agent, chain).block();
+            assertThat(agent.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+            assertThat(forwarded.get()).isNull();
+
+            filter.filter(MockServerWebExchange.from(request.build()), chain).block();
+            assertThat(forwarded.get().getRequest().getHeaders().getFirst("X-Service-Authorization"))
+                    .startsWith("Bearer ");
+        }
+    }
 }

@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -40,10 +41,15 @@ public class JdbcMarketWatchStore implements MarketWatchStore {
     @Transactional(readOnly = true)
     public List<WatchReading> readings(String provider, String symbol, Instant since) {
         return jdbc.query("SELECT * FROM market_watch_readings WHERE provider = ? AND symbol = ? AND read_at >= ?"
-                + " ORDER BY read_at", (row, index) -> new WatchReading(row.getString("symbol"),
-                row.getObject("market_id", UUID.class), instant(row, "read_at"),
-                value(WatchReading.Problem.class, row.getString("problem")),
-                Set.copyOf(list(row.getString("unusable_intervals")))), provider, symbol, at(since));
+                + " ORDER BY read_at", (row, index) -> reading(row), provider, symbol, at(since));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<WatchReading> lastReading(String provider, String symbol, boolean full) {
+        return jdbc.query("SELECT * FROM market_watch_readings WHERE provider = ? AND symbol = ?"
+                + (full ? " AND problem IS NULL" : "") + " ORDER BY read_at DESC LIMIT 1",
+                (row, index) -> reading(row), provider, symbol).stream().findFirst();
     }
 
     @Override
@@ -84,6 +90,12 @@ public class JdbcMarketWatchStore implements MarketWatchStore {
                 instant(row, "level_at"), row.getBigDecimal("price"), row.getBoolean("starting_point"),
                 instant(row, "absent_at"), instant(row, "appeared_at"), instant(row, "last_seen_at"),
                 instant(row, "ended_at"));
+    }
+
+    private static WatchReading reading(ResultSet row) throws SQLException {
+        return new WatchReading(row.getString("symbol"), row.getObject("market_id", UUID.class),
+                instant(row, "read_at"), value(WatchReading.Problem.class, row.getString("problem")),
+                Set.copyOf(list(row.getString("unusable_intervals"))));
     }
 
     private static List<String> list(String text) {

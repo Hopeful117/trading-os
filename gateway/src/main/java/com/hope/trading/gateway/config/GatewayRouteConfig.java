@@ -118,7 +118,8 @@ public class GatewayRouteConfig {
                  .route("ctrader-market-data-authorization", r -> r
                         .path(
                                 "/api/v1/ctrader/authorization",
-                                "/api/v1/ctrader/authorization/**"
+                                "/api/v1/ctrader/authorization/**",
+                                "/api/v1/ctrader/markets"
                         )
                         .uri(uriFor.apply("market-data", "lb://market-data"))
                 )

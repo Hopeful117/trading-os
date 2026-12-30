@@ -6,7 +6,7 @@ import com.hope.trading.market_intelligence.adapter.marketdata.MarketResponse;
 import com.hope.trading.market_intelligence.adapter.persistence.JdbcMarketStateStore;
 import com.hope.trading.market_intelligence.application.ideas.IdeaContext;
 import com.hope.trading.market_intelligence.application.reading.MarketReadingService;
-import com.hope.trading.market_intelligence.config.MarketWatchProperties;
+import com.hope.trading.market_intelligence.application.watch.WatchedMarketsFixture;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -78,6 +78,6 @@ class MarketStateRecorderTest {
 
     private MarketStateRecorder recorder() {
         return new MarketStateRecorder(marketData, readings, context, store,
-                new MarketWatchProperties(null, List.of("EUR/USD"), null), Clock.fixed(NOW, ZoneOffset.UTC));
+                WatchedMarketsFixture.watching("EUR/USD"), Clock.fixed(NOW, ZoneOffset.UTC));
     }
 }

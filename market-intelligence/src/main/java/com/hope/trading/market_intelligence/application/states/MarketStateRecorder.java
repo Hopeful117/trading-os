@@ -6,7 +6,7 @@ import com.hope.trading.market_intelligence.adapter.marketdata.MarketResponse;
 import com.hope.trading.market_intelligence.application.ideas.IdeaContext;
 import com.hope.trading.market_intelligence.application.reading.MarketReadingService;
 import com.hope.trading.market_intelligence.application.watch.MarketWatchService;
-import com.hope.trading.market_intelligence.config.MarketWatchProperties;
+import com.hope.trading.market_intelligence.application.watch.WatchedMarkets;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -38,32 +38,32 @@ public class MarketStateRecorder {
     private final MarketReadingService readings;
     private final IdeaContext context;
     private final MarketStateStore store;
-    private final MarketWatchProperties properties;
+    private final WatchedMarkets watched;
     private final Clock clock;
     private final AtomicBoolean running = new AtomicBoolean();
 
     public MarketStateRecorder(MarketDataClient marketData, MarketReadingService readings, IdeaContext context,
-                               MarketStateStore store, MarketWatchProperties properties, Clock clock) {
+                               MarketStateStore store, WatchedMarkets watched, Clock clock) {
         this.marketData = marketData;
         this.readings = readings;
         this.context = context;
         this.store = store;
-        this.properties = properties;
+        this.watched = watched;
         this.clock = clock;
     }
 
     /** After the forecasts and the ideas. */
     @Scheduled(cron = "${market-intelligence.states.cron:0 5 * * * *}", zone = "UTC")
     public void start() {
-        if (properties.enabled()) Thread.ofVirtual().name("market-states").start(this::recordAll);
+        if (watched.enabled()) Thread.ofVirtual().name("market-states").start(this::recordAll);
     }
 
     void recordAll() {
         if (!running.compareAndSet(false, true)) return;
         try {
             List<MarketResponse> catalogue = marketData.findAllMarkets();
-            for (String symbol : properties.markets()) {
-                List<MarketResponse> found = MarketWatchService.named(properties.provider(), symbol, catalogue);
+            for (String symbol : watched.markets()) {
+                List<MarketResponse> found = MarketWatchService.named(watched.provider(), symbol, catalogue);
                 if (found.size() != 1) continue;
                 try {
                     record(found.getFirst().marketId(), symbol);
