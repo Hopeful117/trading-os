@@ -260,10 +260,11 @@
               >
             </div>
             @if (view.ticker$ | async; as ticker) {
+              <app-price-age [at]="ticker.occurredAt" />
               <div class="ticker-grid" data-testid="market-ticker">
                 <article class="ticker-card ticker-card--primary">
-                  <span>Last</span><strong>{{ formatMarketPrice(ticker.last, view.market) }}</strong
-                  ><small>{{ ticker.occurredAt | date: 'mediumTime' }}</small>
+                  <span>Last</span
+                  ><strong>{{ formatMarketPrice(ticker.last, view.market) }}</strong>
                 </article>
                 <article class="ticker-card">
                   <span>Bid</span><strong>{{ formatMarketPrice(ticker.bid, view.market) }}</strong>

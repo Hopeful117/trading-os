@@ -108,6 +108,9 @@ Found by reading the code at the baseline. Nothing was run.
 - **Targets.** The share of a usual day is a fact about today. A target can also be reached on another day.
 - **Comparison.** The new situation is `NEAR_DAY_OR_WEEK_LEVEL`, at 0.5 ATR of the 1-hour timeframe. The new warning is
   `USUAL_DAILY_RANGE_USED`, from 100% of a usual day.
+- **Current day (corrected on 2026-12-30).** On the installation, cTrader returned only finished daily candles, so the
+  current day was always missing. It is now calculated from the candles of 4 hours, 1 hour and 15 minutes that are already
+  read. It stays missing when one of these timeframes failed or when the start of the day is not proved.
 - **Not run yet.** No real cTrader price was read. The first acceptance criterion waits for the trial after installation.
 
 ## Next Increments

@@ -471,6 +471,57 @@ describe('MarketsDetails', () => {
       expect(streamServiceMock.streamOhlc).not.toHaveBeenCalled();
     });
 
+    it('removes the price of a closed connection, then opens it again', async () => {
+      try {
+        const price = (bid: number) => ({
+          bid,
+          ask: bid + 0.00002,
+          last: null,
+          volume: null,
+          occurredAt: new Date().toISOString(),
+        });
+        const sockets: Subject<any>[] = [];
+        const candles: Subject<any>[] = [];
+        const open = (list: Subject<any>[]) =>
+          vi.fn(() => {
+            list.push(new Subject());
+            return list.at(-1);
+          });
+        await setup('mkt-1', { streamTicker: open(sockets), streamOhlc: open(candles) });
+        vi.useFakeTimers();
+        const text = () => {
+          fixture.detectChanges();
+          return fixture.nativeElement.textContent as string;
+        };
+        text();
+        sockets[0].next(price(106.27));
+        expect(text()).toContain('106.27');
+        expect(marketServiceMock.findOhlcHistory).toHaveBeenCalledTimes(1);
+
+        // An installation closes every connection.
+        sockets[0].error(new Error('closed'));
+        candles[0].error(new Error('closed'));
+        expect(text()).not.toContain('106.27');
+        expect(text()).toContain('Reconnexion automatique');
+
+        vi.advanceTimersByTime(5_000);
+        sockets[1].next(price(106.07));
+        vi.advanceTimersByTime(10_000);
+        expect(text()).toContain('106.07');
+        expect(text()).not.toContain('Les prix en direct sont interrompus');
+        // The service that restarted has forgotten the request.
+        const tickers = marketServiceMock.subscribe.mock.calls.filter(
+          ([, request]: any) => request.type === 'TICKER',
+        );
+        expect(tickers).toHaveLength(2);
+        expect(candles).toHaveLength(2);
+        expect(marketServiceMock.findOhlcHistory).toHaveBeenCalledTimes(2);
+      } finally {
+        fixture.destroy();
+        vi.useRealTimers();
+      }
+    });
+
     it('should call findOhlcHistory with market and timeframe', async () => {
       await setup('mkt-1');
       component.ohlcHistory$.subscribe();

@@ -90,8 +90,9 @@ export class MarketDataStreamService {
         subscriber.error(new Error(`${parameters.type} market data WebSocket error`));
       };
 
+      // Live data has no normal end: a service that stops also closes with the code 1000.
       socket.onclose = () => {
-        subscriber.complete();
+        subscriber.error(new Error(`${parameters.type} market data WebSocket closed`));
       };
 
       return () => {

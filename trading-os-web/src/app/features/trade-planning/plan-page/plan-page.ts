@@ -45,6 +45,8 @@ import { TickerEvent } from '../../../core/models/ticker-event.model';
 import { MarketDataStreamService } from '../../../core/services/market-data-stream.service';
 import { MarketStreamRequest } from '../../../core/models/market-stream-request';
 import { MarketStreamType } from '../../../core/models/market-stream-type';
+import { keepLive } from '../../../core/utils/keep-live';
+import { PriceAge } from '../../../shared/price-age/price-age';
 import { PlanStrategyNotice } from './plan-strategy-notice';
 import { MarketChartComponent } from '../../markets/market-chart-component/market-chart-component';
 import { accountRefreshErrorMessage } from '../../../core/utils/trade-flow-error';
@@ -85,7 +87,7 @@ export type PlanView =
       projectionFailure?: boolean;
       market?: MarketResponse;
       candles?: OhlcEvent[];
-      ticker$?: Observable<TickerEvent>;
+      ticker$?: Observable<TickerEvent | null>;
     }
   | { status: 'deciding' }
   | {
@@ -152,6 +154,7 @@ const BROKER_ORDER_LABELS: Record<string, string> = {
     RouterLink,
     MarketChartComponent,
     PlanStrategyNotice,
+    PriceAge,
   ],
   templateUrl: './plan-page.html',
   styleUrl: './plan-page.scss',
@@ -1051,12 +1054,17 @@ export class PlanPage implements OnDestroy {
             projectionFailure: projectionState.projectionFailure,
             market,
             candles,
-            ticker$: this.marketService.subscribe(market.marketId, this.tickerRequest).pipe(
-              switchMap(() =>
-                this.marketDataStreamService.streamTicker(market.symbol, market.marketId),
-              ),
-              shareReplay({ bufferSize: 1, refCount: true }),
-            ),
+            ticker$: keepLive(
+              () =>
+                this.marketService
+                  .subscribe(market.marketId, this.tickerRequest)
+                  .pipe(
+                    switchMap(() =>
+                      this.marketDataStreamService.streamTicker(market.symbol, market.marketId),
+                    ),
+                  ),
+              null,
+            ).pipe(shareReplay({ bufferSize: 1, refCount: true })),
           })),
         ),
       ),

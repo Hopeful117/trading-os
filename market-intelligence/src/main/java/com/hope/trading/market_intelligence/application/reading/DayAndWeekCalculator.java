@@ -25,7 +25,9 @@ final class DayAndWeekCalculator {
 
     private DayAndWeekCalculator() { }
 
-    static DayAndWeek calculate(Optional<List<OhlcResponse>> daily, ReferencePrice price, Instant now, int decimals) {
+    /** The intraday candles give the current day when the provider returns only finished daily candles. */
+    static DayAndWeek calculate(Optional<List<OhlcResponse>> daily, List<OhlcResponse> intraday, ReferencePrice price,
+                                Instant now, int decimals) {
         if (daily.isEmpty()) return DayAndWeek.without(TimeframeStatus.UNAVAILABLE);
         NavigableMap<Instant, OhlcResponse> days = new TreeMap<>();
         for (OhlcResponse candle : daily.get()) {
@@ -34,6 +36,9 @@ final class DayAndWeekCalculator {
             days.put(candle.openTime(), candle);
         }
         if (days.isEmpty()) return DayAndWeek.without(TimeframeStatus.MISSING);
+        if (!days.lastEntry().getValue().closeTime().isAfter(now)) {
+            currentDay(days.lastEntry().getValue(), intraday, now).ifPresent(day -> days.put(day.openTime(), day));
+        }
 
         List<OhlcResponse> all = List.copyOf(days.values());
         OhlcResponse last = all.getLast();
@@ -51,6 +56,28 @@ final class DayAndWeekCalculator {
                 week(all, thisWeek, reached, price.price(), open),
                 usual == null ? null : usual.setScale(decimals, RoundingMode.HALF_UP), DayAndWeek.USUAL_RANGE_DAYS,
                 currentDay == null ? null : percent(currentDay.high().subtract(currentDay.low()), usual));
+    }
+
+    /**
+     * cTrader does not return the day that is not finished. It starts with the first candle after the last finished
+     * day. An older candle must prove that no candle of the day is missing.
+     */
+    private static Optional<OhlcResponse> currentDay(OhlcResponse lastDay, List<OhlcResponse> intraday, Instant now) {
+        List<OhlcResponse> known = intraday.stream()
+                .filter(candle -> !candle.synthetic() && !candle.openTime().isAfter(now) && coherent(candle))
+                .sorted(Comparator.comparing(OhlcResponse::openTime).thenComparing(OhlcResponse::closeTime)).toList();
+        List<OhlcResponse> today = known.stream()
+                .filter(candle -> !candle.openTime().isBefore(lastDay.closeTime())).toList();
+        if (today.isEmpty() || today.size() == known.size()) return Optional.empty();
+        OhlcResponse first = today.getFirst();
+        Instant end = first.openTime().plus(Duration.ofDays(1));
+        // Another day has finished since, and its daily candle is missing.
+        if (!end.isAfter(now)) return Optional.empty();
+        return Optional.of(new OhlcResponse(first.marketId(), first.provider(), first.symbol(), lastDay.interval(),
+                first.openTime(), end, first.open(),
+                today.stream().map(OhlcResponse::high).max(Comparator.naturalOrder()).orElseThrow(),
+                today.stream().map(OhlcResponse::low).min(Comparator.naturalOrder()).orElseThrow(),
+                today.getLast().close(), null, null, null, false, now));
     }
 
     /** In percent of a usual day. Absent without a usual day. */
