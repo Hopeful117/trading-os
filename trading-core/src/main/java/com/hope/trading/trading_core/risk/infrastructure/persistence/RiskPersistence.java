@@ -2,6 +2,7 @@ package com.hope.trading.trading_core.risk.infrastructure.persistence;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hope.trading.trading_core.risk.application.RiskEvaluationModels.Response;
+import com.hope.trading.risk.domain.RiskValidationResult;
 import com.hope.trading.risk.projection.RiskHeadroomProjection;
 import com.hope.trading.trading_core.model.Account;
 import com.hope.trading.trading_core.risk.margin.MarginResolutionContext;
@@ -419,9 +420,52 @@ public class RiskPersistence {
                 e.accountId, e.status, e.decision, response, e.evaluationMode));
     }
 
+    public Optional<MonitoringState> monitoringState(UUID challengeId) {
+        return Optional.ofNullable(entityManager.find(ChallengeMonitoringStateEntity.class, challengeId))
+                .map(state -> new MonitoringState(state.recordedSignature, state.recordedAt));
+    }
+
+    /** Replaces the latest check of a challenge. It is a value to display, never evidence (ADR-112). */
+    public void saveMonitoringState(UUID challengeId, UUID evaluationId, Instant evaluatedAt,
+                                    RiskValidationResult result, BigDecimal dailyReferenceBalance,
+                                    RiskHeadroomProjection headroom, String signature, boolean recorded) {
+        ChallengeMonitoringStateEntity state = entityManager.find(ChallengeMonitoringStateEntity.class, challengeId);
+        boolean first = state == null;
+        if (first) {
+            state = new ChallengeMonitoringStateEntity();
+            state.challengeId = challengeId;
+        }
+        state.evaluationId = evaluationId;
+        state.evaluatedAt = evaluatedAt;
+        state.status = result.evaluationStatus().name();
+        state.decision = result.decision().map(Enum::name).orElse(null);
+        state.dailyReferenceBalance = dailyReferenceBalance;
+        var daily = headroom.dailyLoss().orElse(null);
+        state.dailyLossLimit = daily == null ? null : daily.limit().amount();
+        state.dailyLossUsed = daily == null ? null : daily.used().amount();
+        state.dailyLossRemaining = daily == null ? null : daily.remaining().amount();
+        var total = headroom.totalLoss().orElse(null);
+        state.totalDrawdownLimit = total == null ? null : total.limit().amount();
+        state.totalDrawdownUsed = total == null ? null : total.used().amount();
+        state.totalDrawdownRemaining = total == null ? null : total.remaining().amount();
+        state.resultPayload = write(result);
+        if (recorded) {
+            state.recordedSignature = signature;
+            state.recordedAt = evaluatedAt;
+        }
+        if (first) entityManager.persist(state);
+        entityManager.flush();
+    }
+
+    /** The latest check, or the latest recorded evaluation for a challenge not checked since the state exists. */
     public Optional<AccountMonitoringEvaluation> latestAccountMonitoringEvaluation(UUID accountId, UUID challengeId,
                                                                                    Instant startedAt, Instant freshSince,
                                                                                    Instant asOf) {
+        ChallengeMonitoringStateEntity state = entityManager.find(ChallengeMonitoringStateEntity.class, challengeId);
+        if (state != null && !state.evaluatedAt.isBefore(startedAt) && !state.evaluatedAt.isBefore(freshSince)
+                && !state.evaluatedAt.isAfter(asOf)) {
+            return monitoringEvaluation(accountId, state);
+        }
         return entityManager.createQuery("select e from RiskEvaluationEntity e where e.accountId=:account "
                         + "and e.evaluationMode='ACCOUNT_MONITORING' and e.idempotencyKey like :key "
                         + "and e.requestedAt>=:startedAt and e.requestedAt>=:freshSince "
@@ -446,6 +490,18 @@ public class RiskPersistence {
                 .setParameter("key", "challenge:" + challengeId + ":account:%")
                 .setParameter("dayStart", dayStart)
                 .setMaxResults(1).getResultStream().findFirst();
+    }
+
+    private Optional<AccountMonitoringEvaluation> monitoringEvaluation(UUID accountId,
+                                                                      ChallengeMonitoringStateEntity e) {
+        try {
+            return Optional.of(new AccountMonitoringEvaluation(e.evaluationId, accountId, e.evaluatedAt, e.status,
+                    e.decision, e.dailyReferenceBalance, e.dailyLossLimit, e.dailyLossUsed,
+                    e.dailyLossRemaining, e.totalDrawdownLimit, e.totalDrawdownUsed,
+                    e.totalDrawdownRemaining, read(e.resultPayload, RiskValidationResult.class)));
+        } catch (RuntimeException unreadable) {
+            return Optional.empty();
+        }
     }
 
     private Optional<AccountMonitoringEvaluation> monitoringEvaluation(RiskEvaluationEntity e) {
@@ -492,6 +548,8 @@ public class RiskPersistence {
                         e.resultPayload, e.responseSchemaVersion, e.responsePayload, e.evaluatedAt, e.createdAt))
                 .toList();
     }
+
+    public record MonitoringState(String recordedSignature, Instant recordedAt) { }
 
     public record StoredEvaluation(UUID id, UUID tradePlanId, Long tradePlanVersion,
                                    UUID accountId, String status, String decision,
@@ -667,4 +725,24 @@ class RiskAcknowledgmentOutboxEntity {
     @Column(name="created_at", nullable=false) Instant createdAt;
     @Column(name="updated_at", nullable=false) Instant updatedAt;
     @Column(name="delivered_at") Instant deliveredAt;
+}
+
+/** One row per challenge, replaced at each check. */
+@Entity(name = "ChallengeMonitoringStateEntity") @Table(name = "challenge_monitoring_state")
+class ChallengeMonitoringStateEntity {
+    @Id @Column(name="challenge_id") UUID challengeId;
+    @Column(name="evaluation_id", nullable=false) UUID evaluationId;
+    @Column(name="evaluated_at", nullable=false) Instant evaluatedAt;
+    @Column(nullable=false, length=32) String status;
+    @Column(length=32) String decision;
+    @Column(name="daily_reference_balance", precision=30, scale=12) BigDecimal dailyReferenceBalance;
+    @Column(name="daily_loss_limit", precision=30, scale=12) BigDecimal dailyLossLimit;
+    @Column(name="daily_loss_used", precision=30, scale=12) BigDecimal dailyLossUsed;
+    @Column(name="daily_loss_remaining", precision=30, scale=12) BigDecimal dailyLossRemaining;
+    @Column(name="total_drawdown_limit", precision=30, scale=12) BigDecimal totalDrawdownLimit;
+    @Column(name="total_drawdown_used", precision=30, scale=12) BigDecimal totalDrawdownUsed;
+    @Column(name="total_drawdown_remaining", precision=30, scale=12) BigDecimal totalDrawdownRemaining;
+    @Column(name="result_payload", nullable=false, columnDefinition="text") String resultPayload;
+    @Column(name="recorded_signature", nullable=false, columnDefinition="text") String recordedSignature;
+    @Column(name="recorded_at", nullable=false) Instant recordedAt;
 }

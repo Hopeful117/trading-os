@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
 /** Coordinates one post-settlement evaluation without owning Risk calculations. */
@@ -126,8 +127,15 @@ public class ChallengeReevaluationService {
         ChallengeProgressionEvidence effectiveEvidence = evidence == null
                 ? evidenceFor(challenge, evaluation.result().evaluatedAt()) : evidence;
         ChallengeStatus before = challenge.status();
+        String phaseBefore = challenge.currentPhaseKey();
+        var progressionBefore = challenge.phaseProgressionState();
         evaluator.evaluate(challenge, definition, account, evaluation.result(), evaluation.evaluationId(),
                 evaluation.result().evaluatedAt(), effectiveEvidence);
+        // A challenge never changes without the evaluation that decided it, in the same transaction.
+        if (before != challenge.status() || !Objects.equals(phaseBefore, challenge.currentPhaseKey())
+                || progressionBefore != challenge.phaseProgressionState()) {
+            monitoring.recordIfNeeded(evaluation);
+        }
         if (before != challenge.status()
                 || challenge.phaseProgressionState() != null) instances.save(challenge);
         return challenge.status();
