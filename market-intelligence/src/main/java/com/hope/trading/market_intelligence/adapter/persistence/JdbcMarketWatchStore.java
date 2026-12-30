@@ -47,9 +47,13 @@ public class JdbcMarketWatchStore implements MarketWatchStore {
     @Override
     @Transactional(readOnly = true)
     public Optional<WatchReading> lastReading(String provider, String symbol, boolean full) {
-        return jdbc.query("SELECT * FROM market_watch_readings WHERE provider = ? AND symbol = ?"
-                + (full ? " AND problem IS NULL" : "") + " ORDER BY read_at DESC LIMIT 1",
-                (row, index) -> reading(row), provider, symbol).stream().findFirst();
+        List<WatchReading> found = full
+                ? jdbc.query("SELECT * FROM market_watch_readings WHERE provider = ? AND symbol = ?"
+                        + " AND problem IS NULL ORDER BY read_at DESC LIMIT 1",
+                        (row, index) -> reading(row), provider, symbol)
+                : jdbc.query("SELECT * FROM market_watch_readings WHERE provider = ? AND symbol = ?"
+                        + " ORDER BY read_at DESC LIMIT 1", (row, index) -> reading(row), provider, symbol);
+        return found.stream().findFirst();
     }
 
     @Override

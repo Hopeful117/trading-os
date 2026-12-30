@@ -45,6 +45,7 @@ import static com.hope.trading.ctrader.openapi.protocol.CTraderPayloadTypes.*;
 @ConditionalOnProperty(name = "ctrader.market-data.enabled", havingValue = "true")
 @Slf4j
 public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
+    private static final String DESCRIPTION = "description";
     private static final int HEARTBEAT_EVENT = 51;
     private static final String HEARTBEAT = "{\"payloadType\":" + HEARTBEAT_EVENT + ",\"payload\":{}}";
     /** cTrader closes a connection that sends nothing: it asks for a heartbeat at least every 10 seconds. */
@@ -155,7 +156,7 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
             for (JsonNode symbol : session.request(SYMBOL_LIST_REQUEST, SYMBOL_LIST_RESPONSE, accountPayload())
                     .path("symbol")) {
                 markets.add(new CTraderListedMarket(symbol.path("symbolName").asText(""),
-                        textOrNull(symbol, "description"), symbol.path("enabled").asBoolean(true),
+                        textOrNull(symbol, DESCRIPTION), symbol.path("enabled").asBoolean(true),
                         assets.get(symbol.path("baseAssetId").asLong()),
                         assets.get(symbol.path("quoteAssetId").asLong())));
             }
@@ -724,8 +725,8 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
                                 || response.path("payload").path("errorCode").isTextual()) {
                             String errorCode = response.path("errorCode").asText(
                                     response.path("payload").path("errorCode").asText("unknown"));
-                            String description = response.path("description").asText(
-                                    response.path("payload").path("description").asText(""));
+                            String description = response.path(DESCRIPTION).asText(
+                                    response.path("payload").path(DESCRIPTION).asText(""));
                             throw new IllegalStateException("cTrader provider rejected the request: "
                                     + errorCode + (description.isBlank() ? "" : " (" + description + ")"));
                         }
@@ -741,8 +742,8 @@ public class JsonWebSocketCTraderOpenApiClient implements CTraderOpenApiClient {
                             || response.path("payload").path("errorCode").isTextual())) {
                         String errorCode = response.path("errorCode").asText(
                                 response.path("payload").path("errorCode").asText("unknown"));
-                        String description = response.path("description").asText(
-                                response.path("payload").path("description").asText(""));
+                        String description = response.path(DESCRIPTION).asText(
+                                response.path("payload").path(DESCRIPTION).asText(""));
                         throw new IllegalStateException("cTrader provider rejected the request: "
                                 + errorCode + (description.isBlank() ? "" : " (" + description + ")"));
                     }
