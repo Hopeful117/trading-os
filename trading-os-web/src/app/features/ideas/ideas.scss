@@ -1,0 +1,62 @@
+.ideas-page {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 2rem;
+  color: #e7edf7;
+}
+
+h1 {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 600;
+}
+
+header {
+  margin-bottom: 1.25rem;
+}
+
+.rule {
+  margin-top: 1rem;
+}
+
+.unproven {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.1rem 0.5rem;
+  color: #f2c67e;
+  font-size: 0.72rem;
+  font-weight: 500;
+  border: 1px solid #6d5a34;
+  border-radius: 1rem;
+}
+
+.idea {
+  border-color: #3f6ea8;
+}
+
+.facts-block > p {
+  margin: 0.5rem 0;
+  font-size: 0.9rem;
+}
+
+.facts-block .facts-note {
+  font-size: 0.8rem;
+}
+
+.facts-panel > .facts-block {
+  margin-top: 1rem;
+}
+
+.facts-end .outcome {
+  white-space: normal;
+}
+
+.facts-list strong {
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .ideas-page {
+    padding: 1rem;
+  }
+}

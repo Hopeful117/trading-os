@@ -1,0 +1,237 @@
+@if (viewModel$ | async; as vm) {
+  <main class="ideas-page">
+    <header class="facts-header">
+      <div>
+        <h1>Idées</h1>
+        <p class="facts-note">
+          Ce que Market Intelligence propose et annonce, et ce que les idées ont donné. 1 R est le
+          montant risqué. Rien ne part au broker depuis cette page.
+        </p>
+      </div>
+      <button
+        type="button"
+        data-testid="again"
+        [disabled]="vm.proposed.loading || vm.checked.loading"
+        (click)="requests$.next()"
+      >
+        {{ vm.proposed.loading || vm.checked.loading ? 'Lecture…' : 'Relire' }}
+      </button>
+    </header>
+
+    <section class="facts-panel" aria-labelledby="now-title">
+      <h2 id="now-title">Maintenant</h2>
+      @if (vm.proposed.error; as message) {
+        <p class="facts-warning" role="alert" data-testid="proposed-error">{{ message }}</p>
+      }
+      @if (vm.proposed.value; as proposed) {
+        <p class="facts-note">
+          Lu {{ dateTimeText(proposed.readAt) }}. Trading OS regarde ces marchés une fois par heure.
+        </p>
+        @for (rule of proposed.rules; track rule.name) {
+          <div class="rule">
+            <h3>{{ ruleText(rule.name) }} <span class="unproven">non prouvée</span></h3>
+            <div class="facts-grid">
+              @for (idea of rule.open; track idea.ideaId) {
+                <article class="facts-block idea" data-testid="open-idea">
+                  <h3>
+                    {{ idea.symbol }} · {{ directionText(idea.direction) }}
+                    <span class="unproven">non prouvée</span>
+                  </h3>
+                  <ul class="facts-list">
+                    <li>
+                      <span>Entrée</span><strong>{{ numberText(idea.entryPrice) }}</strong>
+                    </li>
+                    <li>
+                      <span>Stop</span><strong>{{ numberText(idea.stopLoss) }}</strong>
+                    </li>
+                    <li>
+                      <span>Objectif</span><strong>{{ numberText(idea.target) }}</strong>
+                    </li>
+                    <li>
+                      <span>Donnée</span><span>{{ dateTimeText(idea.proposedAt) }}</span>
+                    </li>
+                    <li>
+                      <span>Se termine</span><span>{{ dateTimeText(idea.endsAt) }}</span>
+                    </li>
+                  </ul>
+                  @if (isPast(idea.endsAt, vm.now)) {
+                    <p class="facts-warning">Cette idée est terminée. Son résultat arrive.</p>
+                  } @else {
+                    <p class="facts-note">
+                      Le prix a bougé depuis. Le stop ou l’objectif est peut-être déjà touché :
+                      vérifiez avec Claude avant de vous en servir.
+                    </p>
+                  }
+                  @for (line of contextTexts(idea.context); track $index) {
+                    <p class="facts-note" data-testid="context">{{ line }}</p>
+                  }
+                </article>
+              }
+              @for (look of looksWithoutIdea(rule); track look.symbol) {
+                <article class="facts-block" data-testid="look">
+                  <h3>{{ look.symbol }}</h3>
+                  <p>Aucune idée ouverte.</p>
+                  <p class="facts-note">
+                    {{ noIdeaText(look.answer) }}
+                    @if (look.answer === 'NOT_WATCHED') {
+                      <a routerLink="/watched-markets">Choisir des marchés</a>
+                    }
+                  </p>
+                  @if (look.next; as next) {
+                    @if (isCurrent(next, vm.now)) {
+                      <p data-testid="next">
+                        Une idée apparaît si la bougie qui se termine
+                        <strong>{{ dateTimeText(next.candleClosesAt) }}</strong> ferme :
+                      </p>
+                      <ul class="facts-list">
+                        <li>
+                          <span>Achat, au-dessus de</span>
+                          <strong>{{ numberText(next.buyAbove) }}</strong>
+                        </li>
+                        <li>
+                          <span>Vente, en dessous de</span>
+                          <strong>{{ numberText(next.sellBelow) }}</strong>
+                        </li>
+                      </ul>
+                      <p class="facts-note">
+                        Seule la fermeture compte. Ce ne sont pas des prix où placer un ordre.
+                      </p>
+                    } @else {
+                      <p class="facts-note" data-testid="next-over">
+                        La bougie annoncée est terminée. Relisez la page.
+                      </p>
+                    }
+                  } @else {
+                    <p class="facts-note">Rien n’est annoncé pour la prochaine heure.</p>
+                  }
+                  @if (look.lookedAt) {
+                    <p class="facts-note">Regardé {{ dateTimeText(look.lookedAt) }}</p>
+                  }
+                </article>
+              }
+            </div>
+          </div>
+        }
+      } @else if (vm.proposed.loading) {
+        <p class="facts-note">Lecture des idées…</p>
+      }
+    </section>
+
+    <app-range-forecasts />
+
+    <section class="facts-panel" aria-labelledby="past-title">
+      <h2 id="past-title">Ce que les idées ont donné</h2>
+      <p class="facts-note">
+        Ce ne sont pas des trades exécutés. Le spread est compté, mais pas les commissions ni les
+        frais de nuit.
+      </p>
+      @if (vm.proposed.value; as proposed) {
+        @for (rule of proposed.rules; track rule.name) {
+          <article class="facts-block" data-testid="rule-results">
+            <h3>Market Intelligence : {{ ruleText(rule.name) }}</h3>
+            <p data-testid="past-test">
+              Test sur les prix passés : {{ resultInRText(rule.pastTest.averageR) }} en moyenne
+              après frais, sur {{ rule.pastTest.trades }} trades de
+              {{ rule.pastTest.from.slice(0, 4) }} à {{ rule.pastTest.to.slice(0, 4) }}, entre
+              {{ resultInRText(rule.pastTest.lowR) }} et {{ resultInRText(rule.pastTest.highR) }}.
+              @if (rule.pastTest.lowR < 0 && rule.pastTest.highR > 0) {
+                La chance peut expliquer ce résultat.
+              }
+            </p>
+            <ng-container
+              *ngTemplateOutlet="
+                results;
+                context: {
+                  summary: rule.real,
+                  needed: proposed.measuredWith.finishedIdeasForAnAverage,
+                }
+              "
+            />
+            <ng-container
+              *ngTemplateOutlet="list; context: { ideas: rule.finished, at: 'proposedAt' }"
+            />
+            @if (rule.olderIdeasLeftOut > 0) {
+              <p class="facts-note">
+                {{ rule.olderIdeasLeftOut }} idées plus anciennes ne sont pas dans la liste.
+              </p>
+            }
+          </article>
+        }
+      } @else if (vm.proposed.error) {
+        <p class="facts-warning">Les résultats de Market Intelligence manquent.</p>
+      }
+
+      @if (vm.checked.error; as message) {
+        <p class="facts-warning" role="alert" data-testid="checked-error">{{ message }}</p>
+      }
+      @if (vm.checked.value; as checked) {
+        @for (summary of checked.byOrigin; track summary.origin) {
+          <article class="facts-block" data-testid="origin-results">
+            <h3>
+              {{ summary.origin === 'TRADER' ? 'Vos idées' : 'Idées de Claude' }}, depuis
+              {{ dateTimeText(checked.since) }}
+            </h3>
+            <ng-container
+              *ngTemplateOutlet="
+                results;
+                context: { summary, needed: checked.rules.finishedIdeasForAnAverage }
+              "
+            />
+            <ng-container
+              *ngTemplateOutlet="
+                list;
+                context: { ideas: ofOrigin(checked.ideas, summary.origin), at: 'checkedAt' }
+              "
+            />
+          </article>
+        }
+        @if (checked.olderIdeasLeftOut > 0) {
+          <p class="facts-note">
+            {{ checked.olderIdeasLeftOut }} idées plus anciennes ne sont pas dans ces listes.
+          </p>
+        }
+      } @else if (vm.checked.loading) {
+        <p class="facts-note">Lecture des résultats…</p>
+      }
+    </section>
+  </main>
+}
+
+<ng-template #results let-summary="summary" let-needed="needed">
+  <p class="facts-note">{{ countsText(summary) }}</p>
+  <p class="facts-note" data-testid="average">
+    @if (summary.averageR !== null) {
+      Moyenne réelle : {{ resultInRText(summary.averageR) }}. La chance reste possible.
+    } @else {
+      Pas de moyenne avant {{ needed }} idées terminées : elle montrerait surtout la chance.
+    }
+  </p>
+</ng-template>
+
+<ng-template #list let-ideas="ideas" let-at="at">
+  @if (ideas.length > 0) {
+    <details>
+      <summary>Voir les idées ({{ ideas.length }})</summary>
+      <ul class="facts-list">
+        @for (idea of ideas; track idea.ideaId) {
+          <li data-testid="past-idea">
+            <span>
+              {{ idea.symbol }} · {{ directionText(idea.direction) }}
+              <small>{{ dateTimeText(idea[at]) }}</small>
+            </span>
+            <span class="facts-end">
+              <strong>{{ resultInRText(idea.result?.r ?? null) }}</strong>
+              <small class="outcome">
+                {{
+                  idea.revised
+                    ? 'remplacée, non comptée'
+                    : outcomeText(idea.result?.outcome ?? null, idea.result?.reason ?? null)
+                }}
+              </small>
+            </span>
+          </li>
+        }
+      </ul>
+    </details>
+  }
+</ng-template>
