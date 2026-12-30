@@ -76,6 +76,7 @@ const opportunityServiceMock = {
 };
 
 const accountServiceMock = {
+  getAccount: vi.fn((id: string): Observable<unknown> => of({ accountId: id, name: '' })),
   refreshOldFacts: vi.fn((): Observable<unknown> => of({ result: 'RECENT' })),
 };
 
@@ -549,9 +550,64 @@ describe('PlanPage', () => {
       'Entry price: At market',
       'Stop loss: 1.17432',
       'Take profits: 1.18125, 1.18567',
+      'Planned loss: 5.00',
       'Account: ftmo-account',
       expect.stringContaining('Expires: Jan'),
     ]);
+  });
+
+  it('shows the live price, its distance to the plan and the account name where the order is sent', () => {
+    configureMocks(of({ ...eurUsdPlan('ACCEPTED', 2), direction: 'SHORT' }));
+    useEurUsdCfdMarket();
+    accountServiceMock.getAccount.mockReturnValueOnce(of({ name: 'FTMO 100K' }));
+    vi.spyOn(TestBed.inject(TradePlanService), 'getLatestRiskEvaluation').mockReturnValue(
+      of({
+        ...fakeRiskDecision('APPROVED_WITH_WARNINGS'),
+        warnings: [{ code: 'W', ruleVersion: null, severity: 'WARNING', message: 'Attention' }],
+      }),
+    );
+    vi.spyOn(TestBed.inject(TradePlanService), 'getAgentPreparation').mockReturnValue(
+      of({ agentName: 'Claude', preparedAt: '2025-01-01T00:00:00Z', referencePrice: '100.4' }),
+    );
+    fixture = TestBed.createComponent(PlanPage);
+    fixture.detectChanges();
+
+    const state = fixture.nativeElement.querySelector('[data-testid="execution-ready-state"]');
+    // A sale leaves at the bid.
+    expect(state.querySelector('[data-testid="plan-live-price-value"]').textContent).toBe('99.90');
+    expect(state.querySelector('[data-testid="plan-price-gap"]').textContent).toBe(
+      'Prix du plan : 100.40. Écart : 0.50, en votre défaveur.',
+    );
+    expect(state.querySelector('[data-testid="price-old"]')).toBeTruthy();
+    expect(readback()).toContain('Account: FTMO 100K');
+    expect(state.querySelector('[data-testid="execute-button"]').disabled).toBe(false);
+    // The button is always visible: a warning must come before the order, not under it.
+    const warning = state.querySelector('.risk-details');
+    const order = state.querySelector('[data-testid="order-readback"]');
+    expect(warning.compareDocumentPosition(order)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    fixture.destroy();
+  });
+
+  it('keeps the send screen usable when the market has no live price', () => {
+    configureMocks(of(eurUsdPlan('ACCEPTED')));
+    fixture = TestBed.createComponent(PlanPage);
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('[data-testid="evaluate-risk-button"]').click();
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="live-price-unavailable"]'),
+    ).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('[data-testid="execute-button"]')).toBeTruthy();
+  });
+
+  it('gives the time between the plan of the agent and the order, only when it is known', () => {
+    configureMocks();
+    const page = TestBed.createComponent(PlanPage).componentInstance;
+    const execution = { createdAt: '2026-12-30T13:30:14Z' } as never;
+
+    expect(page.timeToOrder('2026-12-30T13:22:29Z', execution)).toBe('7 min 45 s');
+    expect(page.timeToOrder(undefined, execution)).toBeNull();
   });
 
   it('reads the order back before continuing an authorized execution', () => {

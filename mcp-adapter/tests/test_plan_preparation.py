@@ -6,7 +6,7 @@ import pytest
 from mcp import Client
 
 from app import plan_preparation, server
-from app.client import GatewayClientError
+from app.client import GatewayClientError, web_url
 
 ACCOUNT = "00000000-0000-0000-0000-000000000001"
 PLAN = "00000000-0000-0000-0000-000000000002"
@@ -110,3 +110,18 @@ async def test_reports_why_trading_os_refused(gateway):
 
     assert error["code"] == "STOP_LOSS_ON_WRONG_SIDE"
     assert error["status"] == 422
+
+
+@pytest.mark.parametrize("address", [
+    "http://localhost:17085", "http://100.64.0.10:17085", "http://192.168.1.20:17085", "https://trading.example"])
+def test_links_can_use_a_private_network_address(monkeypatch, address):
+    monkeypatch.setenv("TRADING_OS_WEB_URL", address)
+    assert web_url() == address
+
+
+@pytest.mark.parametrize("address", [
+    "http://trading.example", "http://8.8.8.8:17085", "http://100.128.0.1:17085", "ftp://localhost", "localhost:17085"])
+def test_links_refuse_a_public_address_without_https(monkeypatch, address):
+    monkeypatch.setenv("TRADING_OS_WEB_URL", address)
+    with pytest.raises(RuntimeError):
+        web_url()
