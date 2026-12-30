@@ -28,4 +28,17 @@ interface SpringDataHistoricalReconstructionLifecycleRepository
                      @Param("staleBefore") java.time.Instant staleBefore,
                      @Param("claimedAt") java.time.Instant claimedAt,
                      @Param("outputDirectory") String outputDirectory);
+    /** Inserts the lifecycle, or changes nothing when the execution already has one. */
+    @Modifying
+    @Query(value = """
+            insert into historical_reconstruction_lifecycles
+                (execution_id, lease_id, status, phase, output_directory, started_at, updated_at)
+            values (:executionId, :leaseId, :status, :phase, :outputDirectory, :startedAt, :updatedAt)
+            on conflict do nothing
+            """, nativeQuery = true)
+    int insertIfAbsent(@Param("executionId") UUID executionId, @Param("leaseId") UUID leaseId,
+                       @Param("status") String status, @Param("phase") String phase,
+                       @Param("outputDirectory") String outputDirectory,
+                       @Param("startedAt") java.time.Instant startedAt,
+                       @Param("updatedAt") java.time.Instant updatedAt);
 }
