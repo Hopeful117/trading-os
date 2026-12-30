@@ -26,10 +26,13 @@ public class TradeIdeaService {
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     private final MarketReadingService readings;
+    private final SpreadAheadService spreadsAhead;
     private final RangeForecastService forecasts;
 
-    public TradeIdeaService(MarketReadingService readings, RangeForecastService forecasts) {
+    public TradeIdeaService(MarketReadingService readings, SpreadAheadService spreadsAhead,
+                            RangeForecastService forecasts) {
         this.readings = readings;
+        this.spreadsAhead = spreadsAhead;
         this.forecasts = forecasts;
     }
 
@@ -52,7 +55,8 @@ public class TradeIdeaService {
                 new Stop(idea.stopLoss(), risk, percent(risk, entry)), targets, List.of(Cost.values()),
                 reading.timeframes().stream()
                         .map(timeframe -> timeframe(timeframe, idea, entry, risk, targets)).toList(),
-                dayAndWeek(reading.dayAndWeek(), idea, entry, targets), chances(idea, reading.referencePrice(), buying));
+                dayAndWeek(reading.dayAndWeek(), idea, entry, targets), spreadsAhead.read(idea.marketId(), risk),
+                chances(idea, reading.referencePrice(), buying));
     }
 
     /** A missing forecast never stops the check of the idea. */

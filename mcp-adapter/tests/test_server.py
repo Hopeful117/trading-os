@@ -448,6 +448,7 @@ async def test_check_trade_idea_sends_the_prices_and_creates_nothing(fake_client
     assert "no verdict" in description
     assert "Never say which price is touched first" in description
     assert "give none of your own" in description
+    assert "When its warning is true, always tell the trader" in description
     assert result.content[0].text == fake_client.response
     assert fake_client.calls == [(path, market), (path, {**market, "entryType": "LIMIT", "entryPrice": "1.0990"})]
     assert fake_client.post_calls == []

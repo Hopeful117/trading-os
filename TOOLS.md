@@ -181,6 +181,15 @@ PYTHONPATH=research/ml/src \
   research/ml/.venv/bin/python -m research_dataset validate <bundle-directory>
 ```
 
+Tester des regles de plan sur des prix exportes, frais compris (mode d'emploi
+dans [research/ml/README.md](research/ml/README.md#plan-test-bench)) :
+
+```bash
+PYTHONPATH=research/ml/src research/ml/.venv/bin/python -m plan_bench run \
+  --rules research/ml/plans/first-rules.json --prices <dossier> \
+  --journal research/ml/plans/journal.jsonl
+```
+
 Le code Python de recherche consomme des exports valides et ne remplace pas la
 verite deterministe canonique de Market Intelligence en Java.
 

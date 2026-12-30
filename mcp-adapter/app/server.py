@@ -219,7 +219,12 @@ def check_trade_idea(
     say why there is no chance and give none of your own. Tell the trader the source and
     the age of the current price, what is old or missing, and that commissions and overnight fees are not included.
     No level in the way means none in the few candles of that timeframe; older levels are not known. The Trade Plan
-    shows the ratio of its first target only."""
+    shows the ratio of its first target only.
+
+    spreadAhead is the open hour of the next 24 with the widest usual spread. When its warning is true, always tell the
+    trader, with the hour in their time zone, that the spread alone can come close to the stop or reach it if the trade is
+    still open then. Say how many days were measured. FEW_DAYS_MEASURED means that the numbers are fragile. UNKNOWN,
+    or fewer measuredHours than openHours, means that a wide spread may not be known: never call it a small one."""
     params: dict[str, object] = {"direction": direction, "entryType": entry_type,
                                  "stopLoss": plain_number(stop_loss),
                                  "targets": [plain_number(target) for target in targets]}
