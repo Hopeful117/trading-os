@@ -153,6 +153,12 @@ public final class Refusals {
         add("UNSUPPORTED_ENTRY_TYPE", CORRECT_REQUEST, "Seules les entrées au marché et à cours limité sont possibles.");
         add("ENTRY_PRICE_REQUIRED", CORRECT_REQUEST, "Une entrée à cours limité demande un prix d’entrée.");
         add("MARKET_ENTRY_PRICE_FORBIDDEN", CORRECT_REQUEST, "Une entrée au marché ne doit pas avoir de prix d’entrée.");
+        add("ENTRY_PRICE_LIMIT_ONLY_AT_MARKET", CORRECT_REQUEST,
+                "Le prix limite d’entrée est réservé à une entrée au marché.");
+        add("ENTRY_PRICE_LIMIT_ALREADY_PASSED", CORRECT_REQUEST,
+                "Le prix du marché a déjà dépassé le prix limite d’entrée.");
+        add("ENTRY_PRICE_LIMIT_BEYOND_TARGET", CORRECT_REQUEST,
+                "Le prix limite d’entrée doit être avant le take profit.");
         add("STOP_RATIONALE_REQUIRED", CORRECT_REQUEST, "Indiquez la raison du stop loss.");
         add("STOP_LOSS_ON_WRONG_SIDE", CORRECT_REQUEST, "Le stop loss est du mauvais côté du prix d’entrée.");
         add("TAKE_PROFIT_ON_WRONG_SIDE", CORRECT_REQUEST, "Un take profit est du mauvais côté du prix d’entrée.");

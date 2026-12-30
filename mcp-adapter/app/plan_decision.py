@@ -154,6 +154,8 @@ def _message(form: dict[str, Any]) -> str:
         f"Marché : {_plain(plan['instrument'])} ({_plain(plan['productType'])})",
         f"Sens : {_plain(plan['direction'])}",
         f"Entrée : {entry}",
+        *([f"Prix limite d'entrée : {plan['entryPriceLimit']} (aucun ordre au-delà)"]
+          if plan.get("entryPriceLimit") else []),
         f"Quantité : {plan['quantity']}",
         f"Stop loss : {plan['stopLoss']}",
         f"Take profit : {', '.join(plan['takeProfits']) or 'aucun'}",

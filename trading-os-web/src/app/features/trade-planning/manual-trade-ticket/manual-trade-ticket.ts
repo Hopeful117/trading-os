@@ -41,6 +41,7 @@ export class ManualTradeTicket implements OnChanges {
       Validators.min(0.00000001),
     ]),
     entryPrice: new FormControl<number | null>(null, [Validators.min(0.00000001)]),
+    entryPriceLimit: new FormControl<number | null>(null, [Validators.min(0.00000001)]),
     stopLoss: new FormControl<number | null>(null, [
       Validators.required,
       Validators.min(0.00000001),
@@ -120,6 +121,7 @@ export class ManualTradeTicket implements OnChanges {
       entryType: value.entryType,
       entryPrice,
       referencePrice: value.referencePrice,
+      entryPriceLimit: value.entryType === 'MARKET' ? value.entryPriceLimit : null,
       stopLoss: value.stopLoss,
       stopRationale: value.stopRationale,
       takeProfits: [{ price: value.takeProfit, allocationPercent: 100 }],

@@ -78,6 +78,21 @@ class MarketIntelligenceRiskClientTest {
     }
 
     @Test
+    void readsTheEntryPriceLimitAndAnOlderPlanWithoutIt() throws Exception {
+        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+        var json = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.valueToTree(buildTransport("MARKET", null));
+        var execution = (com.fasterxml.jackson.databind.node.ObjectNode) json.get("execution");
+        execution.put("entryPriceLimit", "50100");
+        when(feignClient.getReady(tradePlanId, version)).thenReturn(mapper.treeToValue(json, TradePlanTransport.class));
+        assertThat(clientWithMockMapper().loadReady(tradePlanId, version).entryIntent().entryPriceLimit())
+                .isEqualByComparingTo("50100");
+
+        execution.remove("entryPriceLimit");
+        when(feignClient.getReady(tradePlanId, version)).thenReturn(mapper.treeToValue(json, TradePlanTransport.class));
+        assertThat(clientWithMockMapper().loadReady(tradePlanId, version).entryIntent().entryPriceLimit()).isNull();
+    }
+
+    @Test
     void preservesManualOriginInRiskProvenancePayload() throws Exception {
         when(feignClient.get(tradePlanId, version))
                 .thenReturn(buildTransport("MARKET", null));

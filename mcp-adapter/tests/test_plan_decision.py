@@ -26,6 +26,7 @@ class FakeGateway:
         self.answer_seconds = 240.0
         self.thesis = "Tendance baissière"
         self.prepared_by: str | None = None
+        self.entry_price_limit: str | None = None
         self.open_error: GatewayClientError | None = None
         self.decision_error: GatewayClientError | None = None
         self.deadline = datetime.now(timezone.utc)
@@ -46,6 +47,7 @@ class FakeGateway:
                     "quantity": "1000", "stopLoss": "1.0725", "takeProfits": ["1.0625"], "monetaryRisk": "3.9",
                     "riskReward": "1.56", "currency": "USD", "planExpiresAt": "2099-01-01T00:00:00Z",
                     "origin": "MANUAL", "thesis": self.thesis, "preparedBy": self.prepared_by,
+                    **({"entryPriceLimit": self.entry_price_limit} if self.entry_price_limit else {}),
                 },
             })
         assert path == f"/api/v1/agent/trade-plan-decision-forms/{FORM}/decision"
@@ -204,3 +206,19 @@ def test_server_module_can_be_started_directly():
         capture_output=True, text=True, timeout=60, check=False,
     )
     assert completed.returncode == 0, completed.stderr
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("limit", ["1.068", None])
+async def test_shows_the_entry_price_limit(gateway, limit):
+    gateway.entry_price_limit = limit
+    shown = []
+
+    async def answer(context, params):
+        shown.append(params.message)
+        return ElicitResult(action="cancel")
+
+    async with Client(server.mcp, elicitation_callback=answer) as client:
+        await client.call_tool("decide_trade_plan", ARGUMENTS)
+
+    assert ("Prix limite d'entrée : 1.068 (aucun ordre au-delà)" in shown[0]) is (limit is not None)

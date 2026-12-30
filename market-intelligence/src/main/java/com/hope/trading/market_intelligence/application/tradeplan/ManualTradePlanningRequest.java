@@ -24,8 +24,22 @@ public record ManualTradePlanningRequest(
         Set<String> invalidationConditions,
         Set<String> managementRules,
         String instrumentProvider,
-        String instrumentProductType
+        String instrumentProductType,
+        BigDecimal entryPriceLimit
 ) {
+    public ManualTradePlanningRequest(
+            UUID planningContextId, long contextVersion, UUID actorId, UUID tradingAccountId,
+            String instrument, TradeDirection direction, EntryStrategy entry, StopLoss stopLoss,
+            List<TakeProfit> takeProfits, PositionSizing positionSizing, BigDecimal referencePrice,
+            Instant expiresAt, String expirationPolicy, String thesis, Set<String> confirmationConditions,
+            Set<String> invalidationConditions, Set<String> managementRules,
+            String instrumentProvider, String instrumentProductType) {
+        this(planningContextId, contextVersion, actorId, tradingAccountId, instrument, direction, entry,
+                stopLoss, takeProfits, positionSizing, referencePrice, expiresAt, expirationPolicy, thesis,
+                confirmationConditions, invalidationConditions, managementRules, instrumentProvider,
+                instrumentProductType, null);
+    }
+
     public ManualTradePlanningRequest(
             UUID planningContextId, long contextVersion, UUID actorId, UUID tradingAccountId,
             String instrument, TradeDirection direction, EntryStrategy entry, StopLoss stopLoss,
@@ -34,7 +48,7 @@ public record ManualTradePlanningRequest(
             Set<String> invalidationConditions, Set<String> managementRules) {
         this(planningContextId, contextVersion, actorId, tradingAccountId, instrument, direction, entry,
                 stopLoss, takeProfits, positionSizing, referencePrice, expiresAt, expirationPolicy, thesis,
-                confirmationConditions, invalidationConditions, managementRules, null, null);
+                confirmationConditions, invalidationConditions, managementRules, null, null, null);
     }
     public ManualTradePlanningRequest {
         Objects.requireNonNull(planningContextId);

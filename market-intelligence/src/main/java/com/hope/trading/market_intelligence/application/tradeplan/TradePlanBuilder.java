@@ -83,7 +83,7 @@ final class TradePlanBuilder {
                          : new RiskReward(reward.divide(risk, 4, RoundingMode.HALF_UP)),
                  new PlanExpiration(request.expiresAt(), request.expirationPolicy()),
                  request.managementRules(), request.instrumentProvider(), request.instrumentProductType(),
-                 request.referencePrice());
+                 request.referencePrice(), request.entryPriceLimit());
         if (request.instrumentProvider() == null || request.instrumentProvider().isBlank()
                 || request.instrumentProductType() == null || request.instrumentProductType().isBlank()) {
             throw new IllegalArgumentException("Canonical instrument product identity is required");
