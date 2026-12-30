@@ -1,4 +1,4 @@
-# Story 0307: Review the Serious SonarQube Alerts
+# Story 0308: Review the Serious SonarQube Alerts
 
 **Status:** Requested by Ludo on 2026-12-30, developed, waiting for the review
 **Modules:** `trading-core`, `market-intelligence`
