@@ -81,6 +81,17 @@ describe('LoginComponent', () => {
     expect(router.navigateByUrl).toHaveBeenCalledWith(page);
   });
 
+  it.each(['https://example.com', '//example.com', '/\\example.com'])(
+    'ignores the return address %s, which is not a path of the site',
+    async (returnUrl) => {
+      await setup({ returnUrl });
+
+      component.onSubmit();
+
+      expect(router.navigateByUrl).toHaveBeenCalledWith('/');
+    },
+  );
+
   it('shows visible error in DOM on failed login', async () => {
     authService.login.mockReturnValue(throwError(() => ({ status: 401 })));
     await setup();

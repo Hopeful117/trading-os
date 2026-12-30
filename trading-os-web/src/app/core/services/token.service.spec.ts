@@ -61,6 +61,17 @@ describe('TokenService', () => {
     expect(service.isLoggedIn()).toBe(true);
   });
 
+  it('isLoggedIn returns false once the session has ended', () => {
+    const session = (exp: number) => `header.${btoa(JSON.stringify({ exp }))}.signature`;
+    const now = Math.floor(Date.now() / 1000);
+
+    localStorage.setItem('jwt', session(now - 1));
+    expect(service.isLoggedIn()).toBe(false);
+
+    localStorage.setItem('jwt', session(now + 60));
+    expect(service.isLoggedIn()).toBe(true);
+  });
+
   it('isLoggedIn returns false when no token exists', () => {
     expect(service.isLoggedIn()).toBe(false);
   });

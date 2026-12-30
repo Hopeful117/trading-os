@@ -98,6 +98,8 @@ export interface RiskDecisionResponse {
 export interface TradePlanAgentPreparation {
   agentName: string | null;
   preparedAt: string;
+  /** Market price used to prepare the plan, as plain text. */
+  referencePrice?: string | null;
 }
 
 /** A decision the trader took in a form of an agent's client, such as Claude. */
