@@ -17,6 +17,7 @@ import {
   priceSourceText,
   sideText,
 } from '../../core/utils/reading-text';
+import { situationText } from '../../core/utils/situation-text';
 
 /** The markets with a situation first, in the order of the choice, as in Claude. */
 @Component({
@@ -55,36 +56,7 @@ export class MarketSituations {
     ];
   }
 
-  situationText({ type, intervals, direction, level }: MarketSituation): string {
-    const durations = intervals.map(intervalText).join(' et ');
-    const pivot = level?.type === 'LOW' ? 'creux' : 'sommet';
-    const price = numberText(level?.price);
-    switch (type) {
-      case 'PULLBACK_IN_TREND':
-        return `Repli dans une tendance. ${directionText(direction)} en ${durations}`;
-      case 'ALIGNED_TREND':
-        return `${directionText(direction)} en ${durations}`;
-      case 'NEAR_LEVEL':
-        return `Prix près d’un ${pivot} à ${price}, en ${durations}`;
-      case 'NEAR_DAY_OR_WEEK_LEVEL': {
-        const extreme = level?.type === 'LOW' ? 'plus bas' : 'plus haut';
-        const period = intervals.includes('ONE_DAY')
-          ? 'du jour précédent'
-          : 'de la semaine précédente';
-        return `Prix près du ${extreme} ${period}, à ${price}`;
-      }
-      case 'STRUCTURE_BREAK':
-        return (
-          `Cassure ${direction === 'DOWN' ? 'vers le bas d’un creux' : 'vers le haut d’un sommet'} ` +
-          `à ${price}, en ${durations}, ${dateTimeText(level?.at ?? null)}` +
-          (isBack(direction, level)
-            ? '. Le prix est repassé de l’autre côté, mais aucune bougie ne s’y est encore terminée'
-            : '')
-        );
-      default:
-        return `Situation inconnue de cette page, en ${durations}`;
-    }
-  }
+  readonly situationText = situationText;
 
   levelText({ level }: MarketSituation): string {
     return level === null ? '' : `${sideText(level.distance)}, ${atrText(level.distanceInAtr)}`;
@@ -109,10 +81,4 @@ export class MarketSituations {
         return `Avertissement inconnu de cette page${duration}`;
     }
   }
-}
-
-/** A break is over when a candle closes on the other side. The current price can be there before. */
-function isBack(direction: string | null, level: MarketSituation['level']): boolean {
-  if (level === null) return false;
-  return direction === 'DOWN' ? level.distance < 0 : level.distance > 0;
 }

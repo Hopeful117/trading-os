@@ -1,273 +1,192 @@
-<section class="market-detail">
-  <a routerLink="/markets" class="back-link"> ← Back to markets </a>
+<main class="market-detail">
+  <a routerLink="/markets" class="back-link">← Marchés</a>
 
   @if (market$ | async; as market) {
     <header class="market-header">
-      <div class="market-identity">
-        <span class="provider">{{ market.provider }}</span>
-
+      <div>
         <h1>{{ market.symbol }}</h1>
-
-        <p>{{ market.baseAsset }} / {{ market.quoteAsset }}</p>
-        <span class="product-type-badge">{{ productTypeLabel(market.productType) }}</span>
+        <p class="facts-note">
+          {{ marketOriginText(market) }} ·
+          <span class="market-status" [class.open]="market.marketState.tradingStatus === 'OPEN'">{{
+            marketStateText(market)
+          }}</span>
+        </p>
       </div>
 
-      <div class="market-header-status">
-        <span class="market-status" [class.open]="market.marketState.tradable">
-          {{ market.marketState.tradingStatus }}
-        </span>
-
+      <div class="actions">
+        @if (canReceiveOrder(market)) {
+          <a
+            class="action action--main"
+            routerLink="/trade-planning/manual"
+            [queryParams]="{ marketId: market.marketId }"
+            data-testid="plan-link"
+            >Préparer un plan</a
+          >
+        }
         <a
-          class="decision-workspace-link"
+          class="action"
           [routerLink]="['/decision-workspace']"
           [queryParams]="{ marketId: market.marketId }"
           data-testid="decision-workspace-link"
+          >Decision Cockpit</a
         >
-          Review in Decision Workspace
-        </a>
       </div>
     </header>
 
-    <main class="market-workspace">
-      <section class="market-section market-section--ticker" aria-labelledby="live-market-title">
-        <div class="section-header">
-          <div>
-            <span class="section-eyebrow">Live market</span>
-            <h2 id="live-market-title">Ticker</h2>
+    <section class="facts-panel" aria-labelledby="live-market-title">
+      <h2 id="live-market-title">Prix en direct</h2>
+      @if (ticker$ | async; as ticker) {
+        <app-price-age class="price-time" [at]="ticker.occurredAt" />
+        <div class="values">
+          <div class="facts-block facts-value">
+            <small>Vente (bid)</small>
+            <strong>{{ formatMarketPrice(ticker.bid, marketPricePrecision(market)) }}</strong>
           </div>
-
-          <span class="stream-badge">TICKER</span>
-        </div>
-
-        @if (ticker$ | async; as ticker) {
-          <app-price-age [at]="ticker.occurredAt" />
-          <div class="ticker-grid">
-            <article class="ticker-card ticker-card--primary">
-              <span>Last price</span>
-              <strong>{{ ticker.last }}</strong>
-            </article>
-
-            <article class="ticker-card">
-              <span>Bid</span>
-              <strong>{{ formatMarketPrice(ticker.bid, marketPricePrecision(market)) }}</strong>
-            </article>
-
-            <article class="ticker-card">
-              <span>Ask</span>
-              <strong>{{ formatMarketPrice(ticker.ask, marketPricePrecision(market)) }}</strong>
-            </article>
-
-            <article class="ticker-card">
-              <span>Spread</span>
-              <strong>{{
-                formatMarketPrice(
-                  calculateMarketSpread(ticker.bid, ticker.ask, marketPricePrecision(market)),
-                  marketPricePrecision(market)
-                )
-              }}</strong>
-            </article>
-
-            @if (ticker.volume !== null) {
-              <article class="ticker-card">
-                <span>Volume</span>
-                <strong>{{ ticker.volume }}</strong>
-              </article>
-            }
+          <div class="facts-block facts-value">
+            <small>Achat (ask)</small>
+            <strong>{{ formatMarketPrice(ticker.ask, marketPricePrecision(market)) }}</strong>
           </div>
-        } @else {
-          <div class="section-placeholder">
-            @if (tickerFailed()) {
-              <p role="alert" data-testid="ticker-unavailable">
-                Les prix en direct sont interrompus. Reconnexion automatique en cours…
-              </p>
-            } @else {
-              <p>Waiting for live market data...</p>
-            }
+          <div class="facts-block facts-value">
+            <small>Écart (spread)</small>
+            <strong>{{
+              formatMarketPrice(
+                calculateMarketSpread(ticker.bid, ticker.ask, marketPricePrecision(market)),
+                marketPricePrecision(market)
+              )
+            }}</strong>
           </div>
-        }
-      </section>
-
-      <section class="market-section market-section--chart" aria-labelledby="price-chart-title">
-        <div class="section-header">
-          <div>
-            <span class="section-eyebrow">Price history</span>
-            <h2 id="price-chart-title">Market chart</h2>
-            @if (chartFailed()) {
-              <p role="alert" data-testid="chart-stream-unavailable">
-                Le graphique ne se met plus à jour. Reconnexion automatique en cours…
-              </p>
-            }
-          </div>
-
-          <div class="timeframe-selector">
-            @if (selectedTimeframe$ | async; as selectedTimeframe) {
-              @for (timeframe of ohlcIntervals; track timeframe.minutes) {
-                <button
-                  type="button"
-                  [class.active]="selectedTimeframe.minutes === timeframe.minutes"
-                  (click)="selectOhlcInterval(timeframe)"
-                >
-                  {{ timeframe.label }}
-                </button>
-              }
-            }
-          </div>
-        </div>
-
-        @if (historyFailed()) {
-          <p role="alert" data-testid="chart-history-unavailable">
-            L’historique des prix n’a pas pu être lu.
-          </p>
-        }
-        <app-market-chart
-          [history]="(ohlcHistory$ | async) ?? []"
-          [liveCandle]="(ohlc$ | async) ?? null"
-          [resetKey]="(chartReset$ | async) ?? 0"
-        />
-      </section>
-
-      <app-market-reading [marketId]="market.marketId" />
-
-      <div class="market-secondary-grid">
-        <section class="market-section" aria-labelledby="order-book-title">
-          <div class="section-header">
-            <div>
-              <h2 id="order-book-title">Order book</h2>
+          @if (isKnown(ticker.last)) {
+            <div class="facts-block facts-value" data-testid="last-price">
+              <small>Dernier échange</small>
+              <strong>{{ formatMarketPrice(ticker.last, marketPricePrecision(market)) }}</strong>
             </div>
+          }
+          @if (isKnown(ticker.volume)) {
+            <div class="facts-block facts-value">
+              <small>Volume</small>
+              <strong>{{ numberText(ticker.volume) }}</strong>
+            </div>
+          }
+        </div>
+      } @else if (tickerFailed()) {
+        <p class="facts-warning" role="alert" data-testid="ticker-unavailable">
+          Les prix en direct sont interrompus. Reconnexion automatique en cours…
+        </p>
+      } @else {
+        <p class="facts-note">Prix en attente…</p>
+      }
+    </section>
 
-            @if (market.provider === 'KRAKEN') {
-              <div class="timeframe-selector" aria-label="Order-book depth">
-                @if (selectedOrderBookDepth$ | async; as selectedDepth) {
-                  @for (depth of orderBookDepths; track depth) {
-                    <button
-                      type="button"
-                      [class.active]="selectedDepth === depth"
-                      (click)="selectOrderBookDepth(depth)"
-                    >
-                      {{ depth }} levels
-                    </button>
-                  }
+    <section class="facts-panel" aria-labelledby="price-chart-title">
+      <div class="facts-header">
+        <h2 id="price-chart-title">Graphique</h2>
+        <div class="choices" role="group" aria-label="Durée d’une bougie">
+          @if (selectedTimeframe$ | async; as selectedTimeframe) {
+            @for (timeframe of ohlcIntervals; track timeframe.minutes) {
+              <button
+                type="button"
+                [class.active]="selectedTimeframe.minutes === timeframe.minutes"
+                [attr.aria-pressed]="selectedTimeframe.minutes === timeframe.minutes"
+                (click)="selectOhlcInterval(timeframe)"
+              >
+                {{ timeframe.label }}
+              </button>
+            }
+          }
+        </div>
+      </div>
+      @if (chartFailed()) {
+        <p class="facts-warning" role="alert" data-testid="chart-stream-unavailable">
+          Le graphique ne se met plus à jour. Reconnexion automatique en cours…
+        </p>
+      }
+      @if (historyFailed()) {
+        <p class="facts-warning" role="alert" data-testid="chart-history-unavailable">
+          L’historique des prix n’a pas pu être lu.
+        </p>
+      }
+      <app-market-chart
+        class="chart"
+        [history]="(ohlcHistory$ | async) ?? []"
+        [liveCandle]="(ohlc$ | async) ?? null"
+        [resetKey]="(chartReset$ | async) ?? 0"
+        [precision]="marketPricePrecision(market)"
+      />
+    </section>
+
+    <app-market-reading [marketId]="market.marketId" />
+
+    @if (supportsDepthAndTrades(market)) {
+      <div class="depth-and-trades">
+        <section class="facts-panel" aria-labelledby="order-book-title" data-testid="order-book">
+          <div class="facts-header">
+            <h2 id="order-book-title">Carnet d’ordres</h2>
+            <div class="choices" role="group" aria-label="Profondeur du carnet">
+              @if (selectedOrderBookDepth$ | async; as selectedDepth) {
+                @for (depth of orderBookDepths; track depth) {
+                  <button
+                    type="button"
+                    [class.active]="selectedDepth === depth"
+                    [attr.aria-pressed]="selectedDepth === depth"
+                    (click)="selectOrderBookDepth(depth)"
+                  >
+                    {{ depth }} niveaux
+                  </button>
                 }
-              </div>
-            }
-          </div>
-
-          @if (market.provider !== 'KRAKEN') {
-            <div class="section-placeholder section-placeholder--compact">
-              <p>Order-book data is not available for this provider.</p>
-            </div>
-          } @else if (orderBook$ | async; as orderBook) {
-            <app-order-book [snapshot]="orderBook" />
-          } @else {
-            <div class="section-placeholder section-placeholder--compact">
-              @if (orderBookFailed()) {
-                <p role="alert" data-testid="order-book-unavailable">
-                  Le carnet d’ordres est indisponible.
-                </p>
-              } @else {
-                <p>Waiting for the initial order-book snapshot...</p>
               }
             </div>
+          </div>
+          @if (orderBook$ | async; as orderBook) {
+            <app-order-book class="chart" [snapshot]="orderBook" />
+          } @else if (orderBookFailed()) {
+            <p class="facts-warning" role="alert" data-testid="order-book-unavailable">
+              Le carnet d’ordres est indisponible.
+            </p>
+          } @else {
+            <p class="facts-note">En attente du carnet d’ordres…</p>
           }
         </section>
 
-        <section class="market-section" aria-labelledby="recent-trades-title">
-          <div class="section-header">
-            <div>
-              <h2 id="recent-trades-title">Recent trades</h2>
-            </div>
-
-            @if (market.provider === 'KRAKEN') {
-              <span class="stream-badge">TRADES</span>
-            }
-          </div>
-
-          @if (market.provider !== 'KRAKEN') {
-            <div class="section-placeholder section-placeholder--compact">
-              <p>Recent-trades data is not available for this provider.</p>
-            </div>
-          } @else if (recentTrades$ | async; as recentTrades) {
-            <app-recent-trades [snapshot]="recentTrades" />
+        <section
+          class="facts-panel"
+          aria-labelledby="recent-trades-title"
+          data-testid="recent-trades"
+        >
+          <h2 id="recent-trades-title">Derniers échanges</h2>
+          @if (recentTrades$ | async; as recentTrades) {
+            <app-recent-trades class="chart" [snapshot]="recentTrades" />
+          } @else if (recentTradesFailed()) {
+            <p class="facts-warning" role="alert" data-testid="recent-trades-unavailable">
+              Les derniers échanges sont indisponibles.
+            </p>
           } @else {
-            <div class="section-placeholder section-placeholder--compact">
-              @if (recentTradesFailed()) {
-                <p role="alert" data-testid="recent-trades-unavailable">
-                  Les derniers échanges sont indisponibles.
-                </p>
-              } @else {
-                <p>Waiting for recent trades...</p>
-              }
-            </div>
+            <p class="facts-note">En attente des derniers échanges…</p>
           }
         </section>
       </div>
+    }
 
-      <section class="market-section" aria-labelledby="market-information-title">
-        <div class="section-header">
-          <div>
-            <h2 id="market-information-title">Market information</h2>
+    <section class="facts-panel" aria-labelledby="market-information-title">
+      <h2 id="market-information-title">Règles du marché</h2>
+      <div class="values">
+        @for (rule of marketRules(market); track rule.name) {
+          <div class="facts-block facts-value">
+            <small>{{ rule.name }}</small>
+            <strong>{{ numberText(rule.value) }}</strong>
           </div>
-        </div>
-
-        <div class="detail-grid">
-          <article class="detail-card">
-            <span class="card-label">Minimum order size</span>
-            <strong>
-              {{ market.marketConstraints.minimumOrderSize }}
-            </strong>
-          </article>
-
-          <article class="detail-card">
-            <span class="card-label">Minimum cost</span>
-            <strong>
-              {{ market.marketConstraints.minimumCost }}
-            </strong>
-          </article>
-
-          <article class="detail-card">
-            <span class="card-label">Tick size</span>
-            <strong>
-              {{ market.marketConstraints.tickSize }}
-            </strong>
-          </article>
-
-          <article class="detail-card">
-            <span class="card-label">Quantity precision</span>
-            <strong>
-              {{ market.marketConstraints.quantityPrecision }}
-            </strong>
-          </article>
-
-          <article class="detail-card">
-            <span class="card-label">Price precision</span>
-            <strong>
-              {{ market.marketConstraints.pricePrecision }}
-            </strong>
-          </article>
-
-          <article class="detail-card">
-            <span class="card-label">Last market-state update</span>
-            <strong>
-              {{ market.marketState.lastUpdated | date: 'short' }}
-            </strong>
-          </article>
-        </div>
-
-        @if (market.marketState.closureReason) {
-          <div class="market-notice">
-            <strong>Market status information</strong>
-            <p>{{ market.marketState.closureReason }}</p>
-          </div>
+        } @empty {
+          <p class="facts-note">Le fournisseur ne donne pas les règles de ce marché.</p>
         }
-      </section>
-    </main>
-  } @else {
-    <div class="page-loading">
-      @if (marketError(); as message) {
-        <p role="alert" data-testid="market-error">{{ message }}</p>
-      } @else {
-        <p>Loading market...</p>
+      </div>
+      @if (market.marketState.lastUpdated) {
+        <p class="facts-note">
+          État du marché connu depuis {{ dateTimeText(market.marketState.lastUpdated) }}
+        </p>
       }
-    </div>
+    </section>
+  } @else if (marketError()) {
+    <p class="facts-warning" role="alert" data-testid="market-error">{{ marketError() }}</p>
+  } @else {
+    <p class="facts-note">Lecture du marché…</p>
   }
-</section>
+</main>

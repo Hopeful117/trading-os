@@ -19,8 +19,8 @@ describe('OrderBookComponent', () => {
   it('renders the complete backend snapshot without rebuilding it', () => {
     const content = fixture.nativeElement.textContent as string;
 
-    expect(content).toContain('Asks');
-    expect(content).toContain('Bids');
+    expect(content).toContain('Vendeurs');
+    expect(content).toContain('Acheteurs');
     expect(content).toContain('100.5');
     expect(content).toContain('100');
     expect(content).toContain('0.5');

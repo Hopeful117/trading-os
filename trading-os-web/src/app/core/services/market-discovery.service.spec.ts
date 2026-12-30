@@ -53,19 +53,6 @@ describe('MarketDiscoveryService', () => {
     service = new MarketDiscoveryService();
   });
 
-  it('applies text, provider, base, quote, status, and tradability filters with AND semantics', () => {
-    const result = service.filterAndSort(markets, {
-      search: 'btc',
-      provider: 'BINANCE',
-      baseAsset: 'BTC',
-      quoteAsset: 'USD',
-      tradingStatus: 'OPEN',
-      tradable: true,
-    });
-
-    expect(result.map((market) => market.marketId)).toEqual(['m1']);
-  });
-
   it('matches optional nullable identity values safely', () => {
     expect(service.matchesSearch({ symbol: null, provider: 'KRAKEN' }, 'kraken')).toBe(true);
     expect(service.matchesSearch({ symbol: null, provider: null }, 'btc')).toBe(false);
@@ -85,7 +72,7 @@ describe('MarketDiscoveryService', () => {
   it('does not mutate the catalogue input', () => {
     const source = [...markets];
 
-    service.filterAndSort(source, { search: '' }, { field: 'SYMBOL', direction: 'DESC' });
+    service.sortMarkets(source, { field: 'SYMBOL', direction: 'DESC' });
 
     expect(source).toEqual(markets);
   });
@@ -101,9 +88,5 @@ describe('MarketDiscoveryService', () => {
       nullable[1],
     ]);
     expect(nullable[0].marketId).toBe('z');
-  });
-
-  it('returns an empty result when no catalogue market matches', () => {
-    expect(service.filterAndSort(markets, { search: 'missing' })).toEqual([]);
   });
 });

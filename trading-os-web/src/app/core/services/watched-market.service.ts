@@ -4,6 +4,7 @@ import { Observable, switchMap } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { MarketResponse } from '../models/market-response';
+import { MarketWatch } from '../models/market-watch.model';
 import {
   AccountMarket,
   ConfirmedProductType,
@@ -18,6 +19,13 @@ export class WatchedMarketService {
 
   list(): Observable<WatchedMarketList> {
     return this.http.get<WatchedMarketList>(this.watched);
+  }
+
+  /** What the watch kept. It asks nothing from cTrader. */
+  watch(since: Date): Observable<MarketWatch> {
+    return this.http.get<MarketWatch>(`${environment.gatewayUrl}v1/intelligence/market-watch`, {
+      params: { since: since.toISOString() },
+    });
   }
 
   add(marketId: string): Observable<WatchedMarketList> {

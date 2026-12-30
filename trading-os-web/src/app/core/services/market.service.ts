@@ -21,6 +21,12 @@ export class MarketService {
     return this.http.get<MarketResponse>(`${environment.gatewayUrl}v1/markets/${id}`);
   }
 
+  findByIds(ids: string[]): Observable<MarketResponse[]> {
+    return this.http.get<MarketResponse[]>(`${environment.gatewayUrl}v1/markets/by-ids`, {
+      params: { ids: ids.join(',') },
+    });
+  }
+
   subscribe(marketId: string, request: MarketStreamRequest): Observable<void> {
     return this.http.post<void>(
       `${environment.gatewayUrl}v1/markets/${marketId}/subscriptions`,

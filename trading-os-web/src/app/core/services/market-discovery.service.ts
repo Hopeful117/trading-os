@@ -1,11 +1,6 @@
 import { Injectable } from '@angular/core';
 
-import {
-  DEFAULT_MARKET_SORT,
-  MarketFilter,
-  MarketSort,
-  MarketSortField,
-} from '../models/market-filter.model';
+import { DEFAULT_MARKET_SORT, MarketSort, MarketSortField } from '../models/market-filter.model';
 import { MarketResponse } from '../models/market-response';
 
 export interface MarketDiscoveryIdentity {
@@ -20,16 +15,6 @@ export interface MarketDiscoveryIdentity {
   providedIn: 'root',
 })
 export class MarketDiscoveryService {
-  filterAndSort(
-    markets: readonly MarketResponse[],
-    filter: MarketFilter,
-    sort: MarketSort = DEFAULT_MARKET_SORT,
-  ): MarketResponse[] {
-    return [...markets]
-      .filter((market) => this.matchesFilter(market, filter))
-      .sort((left, right) => this.compareMarkets(left, right, sort));
-  }
-
   sortMarkets(
     markets: readonly MarketResponse[],
     sort: MarketSort = DEFAULT_MARKET_SORT,
@@ -50,22 +35,6 @@ export class MarketDiscoveryService {
       market.provider,
       market.productType,
     ].some((value) => value?.toLowerCase().includes(query));
-  }
-
-  private matchesFilter(market: MarketResponse, filter: MarketFilter): boolean {
-    return (
-      this.matchesSearch(market, filter.search) &&
-      this.matchesExact(market.provider, filter.provider) &&
-      this.matchesExact(market.baseAsset, filter.baseAsset) &&
-      this.matchesExact(market.quoteAsset, filter.quoteAsset) &&
-      this.matchesExact(market.productType, filter.productType) &&
-      this.matchesExact(market.marketState?.tradingStatus, filter.tradingStatus) &&
-      (filter.tradable === undefined || market.marketState?.tradable === filter.tradable)
-    );
-  }
-
-  private matchesExact(value: string | null | undefined, expected: string | undefined): boolean {
-    return expected === undefined || value === expected;
   }
 
   private compareMarkets(left: MarketResponse, right: MarketResponse, sort: MarketSort): number {

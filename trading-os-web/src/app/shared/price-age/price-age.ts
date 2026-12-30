@@ -4,8 +4,8 @@ import { map, timer } from 'rxjs';
 
 import { ageText, dateTimeText } from '../../core/utils/reading-text';
 
-const OLD_AFTER_SECONDS = 60;
-const CHECK_EVERY_MS = 5_000;
+export const OLD_AFTER_SECONDS = 60;
+export const CHECK_EVERY_MS = 5_000;
 
 /** Says when a live price was observed, and warns when it is old, even if nothing new arrives. */
 @Component({

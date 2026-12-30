@@ -28,6 +28,11 @@ export function shouldApplyLiveCandle(latestTimestamp: number | null, timestamp:
   return latestTimestamp === null || timestamp >= latestTimestamp;
 }
 
+/** The price axis shows the decimals of the market, not more. */
+export function chartPriceFormat(precision: number) {
+  return { type: 'price' as const, precision, minMove: 1 / 10 ** precision };
+}
+
 @Component({
   selector: 'app-market-chart',
   templateUrl: './market-chart-component.html',
@@ -41,6 +46,8 @@ export class MarketChartComponent implements AfterViewInit {
   readonly history = input<OhlcEvent[]>([]);
   readonly liveCandle = input<OhlcEvent | null>(null);
   readonly resetKey = input<number>(0);
+  /** The number of decimals of the price axis. */
+  readonly precision = input<number>(8);
 
   private readonly destroyRef = inject(DestroyRef);
   private readonly chartReady = signal(false);
@@ -54,6 +61,7 @@ export class MarketChartComponent implements AfterViewInit {
   private resizeObserver: ResizeObserver | null = null;
 
   constructor() {
+    this.registerPrecisionEffect();
     this.registerResetEffect();
     this.registerHistoryEffect();
     this.registerLiveCandleEffect();
@@ -75,6 +83,16 @@ export class MarketChartComponent implements AfterViewInit {
     this.createChart();
     this.observeContainerSize();
     this.chartReady.set(true);
+  }
+
+  private registerPrecisionEffect(): void {
+    effect(() => {
+      const precision = this.precision();
+      if (!this.chartReady()) return;
+      this.candlestickSeries?.applyOptions({
+        priceFormat: chartPriceFormat(precision),
+      });
+    });
   }
 
   private registerResetEffect(): void {
@@ -199,12 +217,6 @@ export class MarketChartComponent implements AfterViewInit {
       wickDownColor: '#ef4444',
 
       borderVisible: false,
-
-      priceFormat: {
-        type: 'price',
-        precision: 8,
-        minMove: 0.00000001,
-      },
     });
   }
 

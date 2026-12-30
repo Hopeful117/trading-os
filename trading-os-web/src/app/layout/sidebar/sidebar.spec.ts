@@ -42,8 +42,7 @@ describe('Sidebar', () => {
     expect(links.map((link) => link.textContent?.trim())).toEqual([
       'Dashboard',
       'Idées',
-      'Markets',
-      'Marchés suivis',
+      'Marchés',
       'Comparer les marchés',
       'Economic Context',
       'Financial News',
@@ -61,7 +60,6 @@ describe('Sidebar', () => {
       '/dashboard',
       '/ideas',
       '/markets',
-      '/watched-markets',
       '/market-comparison',
       '/economic-context',
       '/financial-news',

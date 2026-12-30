@@ -154,7 +154,7 @@ def read_market_watch(
     """Read what appeared on the watched markets while the trader was away. Trading OS makes the comparison of
     compare_markets at regular times and keeps the new situations. This tool starts no reading and changes nothing.
 
-    When on is false, no market is watched: the trader chooses them on the page "Marchés suivis" of the site.
+    When on is false, no market is watched: the trader chooses them on the page "Marchés" of the site.
     Otherwise tell the newSituations, then the notWatched periods of each market: in these periods a situation may have
     come and gone unseen, so never say that nothing happened. OLD_OR_MISSING_DATA is normal when the market is closed. Without a
     reason, Trading OS was not running. A situation with endedAt is over. alreadyPresent was there before the period.

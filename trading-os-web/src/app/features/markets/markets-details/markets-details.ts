@@ -1,4 +1,4 @@
-import { AsyncPipe, DatePipe } from '@angular/common';
+import { AsyncPipe } from '@angular/common';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
@@ -27,7 +27,11 @@ import { OhlcInterval } from '../../../core/models/ohlc-interval';
 import { MarketReadingPanel } from '../market-reading/market-reading';
 import { OrderBookComponent } from '../order-book-component/order-book-component';
 import { RecentTradesComponent } from '../recent-trades-component/recent-trades-component';
-import { marketProductTypeLabel, MarketResponse } from '../../../core/models/market-response';
+import {
+  canReceiveOrder,
+  marketOriginText,
+  MarketResponse,
+} from '../../../core/models/market-response';
 import { OhlcEvent } from '../../../core/models/ohlc-event.model';
 import { OrderBookSnapshot } from '../../../core/models/order-book-snapshot.model';
 import { RecentTradesSnapshot } from '../../../core/models/recent-trades-snapshot.model';
@@ -37,6 +41,7 @@ import {
   formatMarketPrice,
   marketPricePrecision,
 } from '../../../core/utils/market-price';
+import { dateTimeText, numberText } from '../../../core/utils/reading-text';
 import { errorMessage } from '../../../core/utils/service-refusal';
 import { keepLive } from '../../../core/utils/keep-live';
 import { PriceAge } from '../../../shared/price-age/price-age';
@@ -45,7 +50,6 @@ import { PriceAge } from '../../../shared/price-age/price-age';
   selector: 'app-market-details',
   imports: [
     AsyncPipe,
-    DatePipe,
     RouterLink,
     MarketChartComponent,
     MarketReadingPanel,
@@ -54,10 +58,17 @@ import { PriceAge } from '../../../shared/price-age/price-age';
     RecentTradesComponent,
   ],
   templateUrl: './markets-details.html',
-  styleUrl: './markets-details.scss',
+  styleUrls: ['../../../shared/market-facts/market-facts.scss', './markets-details.scss'],
 })
 export class MarketDetail {
-  readonly productTypeLabel = marketProductTypeLabel;
+  readonly canReceiveOrder = canReceiveOrder;
+  readonly dateTimeText = dateTimeText;
+  readonly marketOriginText = marketOriginText;
+  readonly marketRules = marketRules;
+  readonly marketStateText = marketStateText;
+  readonly isKnown = isKnown;
+  readonly numberText = numberText;
+  readonly supportsDepthAndTrades = supportsDepthAndTrades;
   readonly marketPricePrecision = marketPricePrecision;
   readonly formatMarketPrice = formatMarketPrice;
   readonly calculateMarketSpread = calculateMarketSpread;
@@ -381,6 +392,41 @@ export class MarketDetail {
   }
 }
 
+const STATUSES: Record<string, string> = {
+  OPEN: 'Marché ouvert',
+  CLOSED: 'Marché fermé',
+  HALTED: 'Marché suspendu',
+};
+
+const CLOSURE_REASONS: Record<string, string> = {
+  WEEKEND: 'week-end',
+  OUTSIDE_TRADING_HOURS: 'hors des heures d’ouverture',
+  PROVIDER_UNAVAILABLE: 'le fournisseur ne répond pas',
+};
+
+/** The reason only when it adds something to the state. */
+function marketStateText({ marketState }: MarketResponse): string {
+  const status = STATUSES[marketState.tradingStatus] ?? 'État du marché inconnu';
+  const reason = CLOSURE_REASONS[marketState.closureReason];
+  return reason === undefined ? status : `${status} : ${reason}`;
+}
+
+/** A provider can leave out some values, whatever the model says. */
+function isKnown(value: number | null | undefined): value is number {
+  return value !== null && value !== undefined;
+}
+
+/** Only the rules that the provider gives. */
+function marketRules({ marketConstraints: rules }: MarketResponse) {
+  return [
+    { name: 'Ordre minimum', value: rules?.minimumOrderSize },
+    { name: 'Coût minimum', value: rules?.minimumCost },
+    { name: 'Plus petit pas de prix', value: rules?.tickSize },
+    { name: 'Décimales de la quantité', value: rules?.quantityPrecision },
+    { name: 'Décimales du prix', value: rules?.pricePrecision },
+  ].filter((rule) => isKnown(rule.value));
+}
+
 function supportsDepthAndTrades(market: { provider: string }): boolean {
   return market.provider === 'KRAKEN';
 }
@@ -407,37 +453,37 @@ interface ActiveRecentTradesSubscription {
 
 const OHLC_TIMEFRAMES = [
   {
-    label: '1m',
+    label: '1 min',
     minutes: 1,
     interval: OhlcInterval.ONE_MINUTE,
   },
   {
-    label: '5m',
+    label: '5 min',
     minutes: 5,
     interval: OhlcInterval.FIVE_MINUTES,
   },
   {
-    label: '15m',
+    label: '15 min',
     minutes: 15,
     interval: OhlcInterval.FIFTEEN_MINUTES,
   },
   {
-    label: '30m',
+    label: '30 min',
     minutes: 30,
     interval: OhlcInterval.THIRTY_MINUTES,
   },
   {
-    label: '1h',
+    label: '1 h',
     minutes: 60,
     interval: OhlcInterval.ONE_HOUR,
   },
   {
-    label: '4h',
+    label: '4 h',
     minutes: 240,
     interval: OhlcInterval.FOUR_HOURS,
   },
   {
-    label: '1d',
+    label: '1 j',
     minutes: 1440,
     interval: OhlcInterval.ONE_DAY,
   },
