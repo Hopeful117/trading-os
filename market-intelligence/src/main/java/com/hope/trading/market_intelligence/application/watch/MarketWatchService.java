@@ -97,7 +97,7 @@ public class MarketWatchService {
             notRead(symbol, null, Problem.CATALOGUE_UNAVAILABLE);
             return;
         }
-        List<MarketResponse> found = named(symbol, catalogue);
+        List<MarketResponse> found = named(properties.provider(), symbol, catalogue);
         if (found.size() != 1) {
             notRead(symbol, null, found.isEmpty() ? Problem.UNKNOWN_MARKET : Problem.AMBIGUOUS_MARKET);
             return;
@@ -118,8 +118,8 @@ public class MarketWatchService {
     }
 
     /** When the provider has the symbol as several products, the CFD is the one a plan can use. */
-    private List<MarketResponse> named(String symbol, List<MarketResponse> catalogue) {
-        List<MarketResponse> found = catalogue.stream().filter(market -> properties.provider().equals(market.provider())
+    public static List<MarketResponse> named(String provider, String symbol, List<MarketResponse> catalogue) {
+        List<MarketResponse> found = catalogue.stream().filter(market -> provider.equals(market.provider())
                 && symbol.equals(market.symbol())).toList();
         List<MarketResponse> cfds = found.stream().filter(market -> CFD.equals(market.productType())).toList();
         return cfds.size() == 1 ? cfds : found;

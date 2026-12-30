@@ -35,6 +35,8 @@ public class CTraderMarketData implements MarketDataProvider {
     // Calendar lookback must account for provider-closed periods while the row count remains bounded.
     private static final int INITIAL_LOOKBACK_MARGIN = 3;
     private static final int MAX_LOOKBACK_ATTEMPTS = 4;
+    /** With the weekends, the most rows of one hour cover about 45 days: twice the rows is enough. */
+    private static final int LOOKBACK_SLOTS_PER_ROW = 2;
 
     private final CTraderOpenApiClient client;
     private final CTraderMarketDataProperties properties;
@@ -111,7 +113,8 @@ public class CTraderMarketData implements MarketDataProvider {
                 0,
                 0
         );
-        int lookbackSlots = Math.min(properties.maxTrendbarRows(), limit + INITIAL_LOOKBACK_MARGIN);
+        int maxLookbackSlots = LOOKBACK_SLOTS_PER_ROW * properties.maxTrendbarRows();
+        int lookbackSlots = Math.min(maxLookbackSlots, limit + INITIAL_LOOKBACK_MARGIN);
         List<OhlcEvent> events = List.of();
         for (int attempt = 0; attempt < MAX_LOOKBACK_ATTEMPTS; attempt++) {
             Instant from = to.minus(interval.getDuration().multipliedBy(lookbackSlots));
@@ -120,10 +123,10 @@ public class CTraderMarketData implements MarketDataProvider {
                     .sorted(Comparator.comparing(OhlcEvent::openTime))
                     .toList();
             if (events.stream().filter(OhlcEvent::closed).count() >= limit
-                    || lookbackSlots >= properties.maxTrendbarRows()) {
+                    || lookbackSlots >= maxLookbackSlots) {
                 break;
             }
-            lookbackSlots = Math.min(properties.maxTrendbarRows(), lookbackSlots * 2);
+            lookbackSlots = Math.min(maxLookbackSlots, lookbackSlots * 2);
         }
         return new MarketHistorySnapshot(events, events.stream().filter(OhlcEvent::closed).toList(),
                 MarketActivityCalculationBasis.CLOSE_PRICE_FALLBACK);

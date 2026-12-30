@@ -178,6 +178,25 @@ def read_market(
 
 
 @mcp.tool()
+def forecast_range(
+    market_id: Annotated[UUID, Field(description="Trading OS market UUID, from list_markets.")],
+) -> str:
+    """Forecast how far one market can move in the next four hours: the distance between its high and its low. Use it
+    when the trader asks how much a market can still move, or if a target is realistic within a few hours.
+
+    It never says if the price will rise or fall. levels gives the distance not exceeded 10, 50, 80 and 90 times out of
+    100, beside usualRange, the same for this hour of the day over the last weeks. medianAgainstUsualPercent under 100
+    means calmer than usual, over 100 more active. A move in one direction is at most this distance: a target further
+    than the value for 90 needs a rare move, but a nearer target is not likely for that reason. Never give the chance
+    of a target or of a stop, and never present it as a signal or a reason to trade. Always tell the trackRecord: with
+    NOT_VERIFIED_YET, say that nothing is proven on this market yet; with NOT_BETTER_THAN_USUAL_RANGE, say that the
+    usual range is as good. seen near the stated number means that the chances were right. Say that announcements are
+    not included, and read them with read_economic_calendar. Give the start and the end in the trader's time zone.
+    With a refusal, give its reason and no forecast of your own."""
+    return _safe_get(f"/api/v1/intelligence/range-forecasts/{market_id}", timeout_seconds=MARKET_READING_TIMEOUT)
+
+
+@mcp.tool()
 def check_trade_idea(
     market_id: Annotated[UUID, Field(description="Trading OS market UUID, from list_markets.")],
     direction: Annotated[Literal["LONG", "SHORT"], Field(description="Direction of the idea.")],

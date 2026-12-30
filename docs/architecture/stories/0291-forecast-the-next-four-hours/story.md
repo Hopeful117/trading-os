@@ -1,6 +1,6 @@
 # Story 0291: Forecast How Far the Price Can Move in the Next Four Hours
 
-**Status:** Proposed on 2026-12-30, waiting for the approval of the human engineer
+**Status:** Approved on 2026-12-30, developed, waiting for the final check, the review and the real trial
 **Primary modules:** `market-intelligence`, `mcp-adapter`
 **Baseline:** `main` at `a2008e3e`
 
@@ -56,21 +56,21 @@ The size of the move comes first because it is the only one with a measured resu
 - **Trading OS now gives a forecast.** The accepted tools exclude probabilities. ADR-113, written with the code, will set the
   rule: a forecast is shown only with its verified results, and never enters a risk decision.
 - **Java calculates, not Python.** The method is small and deterministic. The same candles give the same forecast.
-- **720 candles.** This is the present limit of the cTrader reading, so nothing changes there. In the study, 90 days did slightly
+- **720 candles.** This is the present limit of the cTrader reading, so the number does not change. In the study, 90 days did slightly
   better than 42, and more than 90 days added nothing clear.
 - **One new read for agents,** under the same conditions as `compare_markets`: public market data only.
 
 ## Acceptance Criteria
 
-- [ ] The same candles always give the same forecast, and no candle after the start of the forecast is used.
+- [x] The same candles always give the same forecast, and no candle after the start of the forecast is used.
 - [ ] **Final check, once, on prices never used in the study: October to December 2026, EUR/USD and GBP/USD.** With the code of
       this Story, the forecast beats the usual range of the hour on both markets, and the value given for 8 times out of 10 is
       respected between 75 % and 85 % of the time. If not, the tool is not delivered, and the result is written.
-- [ ] Each forecast is recorded before its result is known, and never changed. Only the real range is added.
-- [ ] A forecast whose four hours have a missing candle is marked "not verifiable", and is not counted.
-- [ ] Each refusal has a test. A forecast never covers a weekend.
-- [ ] The answer says that it gives no direction, and that announcements are not included.
-- [ ] No plan, order, risk rule or V1 tool changes.
+- [x] Each forecast is recorded before its result is known, and never changed. Only the real range is added.
+- [x] A forecast whose four hours have a missing candle is marked "not verifiable", and is not counted.
+- [x] Each refusal has a test. A forecast never covers a weekend.
+- [x] The answer says that it gives no direction, and that announcements are not included.
+- [x] No plan, order, risk rule or V1 tool changes.
 - [ ] After two weeks on the real markets, the trader reads the verified results of each watched market.
 
 ## Constraints
@@ -99,6 +99,23 @@ The size of the move comes first because it is the only one with a measured resu
 
 - Tests of Market Intelligence and of the MCP adapter, including the agent allow-list and the migration.
 - The final check needs the 1-minute prices of October to December 2026, from the existing Dukascopy download tool.
+
+## Implementation Notes
+
+- **Read.** `GET /api/v1/intelligence/range-forecasts/{marketId}`, for the trader and for an authenticated agent.
+- **Reading of the candles.** With the weekends, 720 hours of calendar gave about 500 candles. Market Data now looks up to twice as
+  far when a request does not receive its number of candles. The most candles in one answer stays 720.
+- **Closing time.** A forecast is refused from four hours before Friday 17:00 in New York, and when the market was closed at the same
+  time in both previous weeks, for example during a daily pause. A holiday is not known in advance: the forecast is given, then marked
+  "not verifiable".
+- **Record.** Three minutes after each hour, for the markets of `MARKET_WATCH_MARKETS`. A missed hour is not made up for. A market that
+  is not watched has a forecast without results.
+- **Other markets.** The method was measured on EUR/USD and GBP/USD only. On the others, only the verified results can say if it works.
+- **The code on the prices of the study.** January to July 2026, with 720 candles: gain of 10.7 % [5.0 ; 17.1] on EUR/USD and 7.6 %
+  [3.6 ; 11.8] on GBP/USD, and "8 times out of 10" respected 79 % and 80 % of the time. These prices were already known, so this only
+  shows that the code does what the study did.
+- **Final check.** `RangeForecastFinalCheckTest` runs it on request. The prices of August and September 2026 only feed the first
+  forecasts of October. No result is calculated on them.
 
 ## Next Increments
 

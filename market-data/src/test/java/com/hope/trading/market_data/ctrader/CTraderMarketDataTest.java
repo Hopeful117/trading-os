@@ -152,6 +152,30 @@ class CTraderMarketDataTest {
     }
 
     @Test
+    void looksFurtherThanTheWeekendsForTheMostHourlyRows() {
+        // Five open days out of seven: 720 finished hours need more than 720 hours of calendar.
+        CTraderMarketData provider = new CTraderMarketData(new FakeClient() {
+            @Override public List<CTraderTrendbar> trendbars(
+                    long symbolId, String period, Instant from, Instant to, int count) {
+                List<CTraderTrendbar> bars = new java.util.ArrayList<>();
+                Instant open = NOW.truncatedTo(java.time.temporal.ChronoUnit.HOURS).minusSeconds(3600);
+                for (; !open.isBefore(from) && bars.size() < count; open = open.minusSeconds(3600)) {
+                    var day = open.atZone(ZoneOffset.UTC).getDayOfWeek();
+                    if (day != java.time.DayOfWeek.SATURDAY && day != java.time.DayOfWeek.SUNDAY) {
+                        bars.add(new CTraderTrendbar(open.getEpochSecond(), 10, 30, 123450, 20, 100));
+                    }
+                }
+                return bars;
+            }
+        }, properties(), new MarketStateBuilder(), Clock.fixed(NOW, ZoneOffset.UTC));
+        var market = provider.getMarkets().getFirst();
+        market.setMarketId(UUID.randomUUID());
+
+        assertThat(provider.findOhlcHistorySnapshot(market, OhlcInterval.ONE_HOUR, 720).normalizedEvents())
+                .hasSize(720);
+    }
+
+    @Test
     void remainsFailClosedWhenBoundedLookbackCannotSupplyRequiredHistory() {
         CTraderMarketData provider = new CTraderMarketData(new FakeClient() {
             @Override public List<CTraderTrendbar> trendbars(

@@ -53,6 +53,7 @@ async def test_server_exposes_bounded_tools(fake_client):
         "compare_markets",
         "read_market_watch",
         "read_market_links",
+        "forecast_range",
         "read_market",
         "check_trade_idea",
         "read_economic_calendar",
@@ -376,6 +377,23 @@ async def test_read_market_links_only_reads_the_requested_markets(fake_client):
 
 
 @pytest.mark.asyncio
+async def test_forecast_range_names_its_limits(fake_client):
+    market = "00000000-0000-0000-0000-000000000001"
+    async with Client(server.mcp, raise_exceptions=True) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        result = await client.call_tool("forecast_range", {"market_id": market})
+        assert (await client.call_tool("forecast_range", {"market_id": "EUR/USD"})).is_error is True
+
+    description = " ".join(tools["forecast_range"].description.split())
+    assert "never says if the price will rise or fall" in description
+    assert "never present it as a signal" in description
+    assert "nothing is proven on this market yet" in description
+    assert result.content[0].text == fake_client.response
+    assert fake_client.calls == [(f"/api/v1/intelligence/range-forecasts/{market}", None)]
+    assert fake_client.post_calls == []
+
+
+@pytest.mark.asyncio
 async def test_read_market_watch_only_reads_the_requested_period(fake_client):
     async with Client(server.mcp, raise_exceptions=True) as client:
         tools = {tool.name: tool for tool in (await client.list_tools()).tools}
@@ -629,6 +647,7 @@ async def test_server_starts_over_stdio():
             "compare_markets",
             "read_market_watch",
         "read_market_links",
+        "forecast_range",
             "read_market",
             "check_trade_idea",
         "read_economic_calendar",

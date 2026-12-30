@@ -16,6 +16,7 @@ Direct application tools:
 - `compare_markets`
 - `read_market_watch`
 - `read_market_links`
+- `forecast_range`
 - `check_idea_overlap`
 - `compare_plan_sizes`
 - `follow_positions`
@@ -81,6 +82,11 @@ name exists as a CFD and as a spot market, the CFD is watched. The answer also n
 5 days and 20 days, and says which of two to ten markets moved together over the last 60 days
 (Story 0281). The ranking uses the pairs with the dollar and needs three currencies. It stores
 nothing and does not read the positions of the account.
+
+`forecast_range` says how far one market can move in the next four hours, from high to low, with
+its chances (Story 0291, ADR-113). It gives no direction. Each hour, Market Intelligence keeps one
+forecast for each market of `MARKET_WATCH_MARKETS`, then compares it with what happened; the answer
+shows these results. A market that is not watched has a forecast without results.
 
 `check_idea_overlap` compares an idea, a market and a direction, with the open positions of one
 account (Story 0282). It says which positions are on the same market or gain on the same move, and
