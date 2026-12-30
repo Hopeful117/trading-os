@@ -426,7 +426,9 @@ async def test_check_trade_idea_sends_the_prices_and_creates_nothing(fake_client
 
     path = "/api/v1/intelligence/market-readings/00000000-0000-0000-0000-000000000001/trade-idea"
     market = {"direction": "LONG", "entryType": "MARKET", "stopLoss": "1.0960", "targets": ["1.1060", "1.1120"]}
-    assert "no verdict and no probability" in " ".join(tools["check_trade_idea"].description.split())
+    description = " ".join(tools["check_trade_idea"].description.split())
+    assert "no verdict and no probability" in description
+    assert "When its warning is true, always tell the trader" in description
     assert result.content[0].text == fake_client.response
     assert fake_client.calls == [(path, market), (path, {**market, "entryType": "LIMIT", "entryPrice": "1.0990"})]
     assert fake_client.post_calls == []

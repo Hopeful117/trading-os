@@ -158,6 +158,15 @@ PYTHONPATH=src python3 -m plan_bench judge --rule <identifier> \
 The folder holds `eurusd*.csv` or `eurusd/*.csv`, and the same for each market of the rules file. Candles of one minute
 to one hour work.
 
+With `--spreads <folder>`, the usual spread of each hour replaces the fixed cost, and `otherCostPips` covers the rest
+(Story 0295). The folder holds one answer of Market Data for each market:
+
+```text
+curl -fsS http://127.0.0.1:17083/api/v1/markets/<uuid>/usual-spreads -o <folder>/eurusd.json
+```
+
+The spreads are those of today, also for older prices, because candles do not contain them.
+
 - **Rules first.** The rules file is written before the results are known. An idea that changes gets a new name.
 - **Final part.** `run` removes every price from `finalFrom` on. Only `judge` reads them, once for each rule, and only for
   a rule that passed `run`.
