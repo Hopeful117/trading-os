@@ -92,7 +92,13 @@ public class MarketReadingService {
         return new MarketReading(marketId, input.provider(), input.symbol(), now, price, assessment.alignment(),
                 assessment.contradictions().stream()
                         .map(value -> new Contradiction(value.code(), value.message())).toList(),
-                timeframes, DayAndWeekCalculator.calculate(read.daily(), price, now, decimals));
+                timeframes, DayAndWeekCalculator.calculate(
+                read.daily(), intraday(read), price, now, decimals));
+    }
+
+    /** None when a timeframe failed: the high or the low of the day could be missing. */
+    private static List<OhlcResponse> intraday(MarketReadingCandles.Candles read) {
+        return read.failed().isEmpty() ? read.byRole().values().stream().flatMap(List::stream).toList() : List.of();
     }
 
     private TrendContextAssessmentInput input(UUID marketId, MarketReadingCandles.Candles read, Instant now) {

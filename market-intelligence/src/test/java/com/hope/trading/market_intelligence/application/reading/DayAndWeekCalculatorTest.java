@@ -99,7 +99,7 @@ class DayAndWeekCalculatorTest {
 
     @Test
     void ignoresAPriceOlderThanTheDay() {
-        DayAndWeek value = DayAndWeekCalculator.calculate(Optional.of(forex("2026-12-28T22:00:00Z", 20)),
+        DayAndWeek value = DayAndWeekCalculator.calculate(Optional.of(forex("2026-12-28T22:00:00Z", 20)), List.of(),
                 price("1.2000", "2026-12-28T21:59:00Z"), Instant.parse("2026-12-28T22:01:00Z"), 5);
 
         assertThat(value.currentDay().high()).isEqualByComparingTo("1.1050");
@@ -125,9 +125,9 @@ class DayAndWeekCalculatorTest {
     void namesWhatIsMissingOldOrInconsistent() {
         Instant now = Instant.parse("2026-12-29T14:05:00Z");
         ReferencePrice price = price("1.1000", now.toString());
-        assertThat(DayAndWeekCalculator.calculate(Optional.empty(), price, now, 5).status())
+        assertThat(DayAndWeekCalculator.calculate(Optional.empty(), List.of(), price, now, 5).status())
                 .isEqualTo(TimeframeStatus.UNAVAILABLE);
-        assertThat(DayAndWeekCalculator.calculate(Optional.of(List.of()), price, now, 5).status())
+        assertThat(DayAndWeekCalculator.calculate(Optional.of(List.of()), List.of(), price, now, 5).status())
                 .isEqualTo(TimeframeStatus.MISSING);
         assertThat(calculate(List.of(day("2026-12-28T22:00:00Z", "1.0900", "1.1000")), "1.1000", now.toString())
                 .status()).isEqualTo(TimeframeStatus.UNAVAILABLE);
@@ -146,8 +146,69 @@ class DayAndWeekCalculatorTest {
                         value.previousWeek().start(), value.previousWeek().start());
     }
 
+    /** What cTrader returned on 30 December 2026: only finished days. */
+    @Test
+    void calculatesTheCurrentDayThatTheProviderDoesNotReturn() {
+        List<OhlcResponse> days = forex("2026-12-28T22:00:00Z", 20);
+        List<OhlcResponse> hours = List.of(
+                hour("2026-12-29T21:00:00Z", "1.2000", "1.0000"),
+                hour("2026-12-29T22:00:00Z", "1.1020", "1.0990"),
+                hour("2026-12-30T07:00:00Z", "1.1040", "1.1000"));
+        DayAndWeek value = calculate(days, hours, "1.1010", "2026-12-30T08:28:00Z");
+
+        assertThat(value.status()).isEqualTo(TimeframeStatus.AVAILABLE);
+        assertThat(value.currentDay().start()).isEqualTo("2026-12-29T22:00:00Z");
+        assertThat(value.currentDay().high()).isEqualByComparingTo("1.1040");
+        assertThat(value.currentDay().low()).isEqualByComparingTo("1.0990");
+        assertThat(value.currentDay().close()).isNull();
+        assertThat(value.usualRangeUsedPercent()).isEqualByComparingTo("50");
+        assertThat(value.previousDay().start()).isEqualTo("2026-12-28T22:00:00Z");
+        assertThat(value.currentWeek().start()).isEqualTo("2026-12-27T22:00:00Z");
+    }
+
+    @Test
+    void startsTheCurrentDayOnSundayEveningAfterAWeekend() {
+        DayAndWeek value = calculate(forex("2026-12-24T22:00:00Z", 20), List.of(
+                hour("2026-12-25T21:00:00Z", "1.1020", "1.0990"),
+                hour("2026-12-27T22:00:00Z", "1.1030", "1.1000")), "1.1010", "2026-12-28T00:10:00Z");
+
+        assertThat(value.currentDay().start()).isEqualTo("2026-12-27T22:00:00Z");
+        assertThat(value.previousDay().start()).isEqualTo("2026-12-24T22:00:00Z");
+        assertThat(value.currentWeek().start()).isEqualTo("2026-12-27T22:00:00Z");
+    }
+
+    @Test
+    void neverEstimatesACurrentDay() {
+        List<OhlcResponse> days = forex("2026-12-28T22:00:00Z", 20);
+        OhlcResponse before = hour("2026-12-29T21:00:00Z", "1.1020", "1.0990");
+        OhlcResponse during = hour("2026-12-29T23:00:00Z", "1.1020", "1.0990");
+        // Closed market, unproved start, then a finished day whose daily candle is missing.
+        assertThat(calculate(days, List.of(before), "1.1", "2026-12-30T08:28:00Z").currentDay()).isNull();
+        assertThat(calculate(days, List.of(during), "1.1", "2026-12-30T08:28:00Z").currentDay()).isNull();
+        assertThat(calculate(days, List.of(before, during), "1.1", "2026-12-31T08:28:00Z").currentDay()).isNull();
+    }
+
+    @Test
+    void keepsTheCurrentDayOfTheProvider() {
+        DayAndWeek value = calculate(forex("2026-12-28T22:00:00Z", 20), List.of(
+                hour("2026-12-28T21:00:00Z", "1.1020", "1.0990"),
+                hour("2026-12-28T22:00:00Z", "1.3000", "1.0990")), "1.1010", "2026-12-29T14:05:00Z");
+        assertThat(value.currentDay().high()).isEqualByComparingTo("1.1050");
+    }
+
+    private static DayAndWeek calculate(List<OhlcResponse> days, List<OhlcResponse> intraday, String price, String now) {
+        return DayAndWeekCalculator.calculate(Optional.of(days), intraday, price(price, now), Instant.parse(now), 5);
+    }
+
+    private static OhlcResponse hour(String open, String high, String low) {
+        Instant start = Instant.parse(open);
+        return new OhlcResponse(MARKET, "CTRADER", "EUR/USD", "ONE_HOUR", start, start.plus(Duration.ofHours(1)),
+                new BigDecimal("1.1000"), new BigDecimal(high), new BigDecimal(low), new BigDecimal("1.1000"),
+                null, null, null, true, start);
+    }
+
     private static DayAndWeek calculate(List<OhlcResponse> days, String price, String now) {
-        return DayAndWeekCalculator.calculate(Optional.of(days), price(price, now), Instant.parse(now), 5);
+        return DayAndWeekCalculator.calculate(Optional.of(days), List.of(), price(price, now), Instant.parse(now), 5);
     }
 
     private static ReferencePrice price(String price, String at) {
