@@ -1,4 +1,4 @@
-# Story 0298: Market Intelligence Proposes Its Own Trade Ideas
+# Story 0302: Market Intelligence Proposes Its Own Trade Ideas
 
 **Status:** Approved on 2026-12-30, developed, waiting for the review and for the installation
 **Modules:** `market-intelligence`, `mcp-adapter`
@@ -82,3 +82,4 @@ About 4 to 5 ideas a week cannot prove an advantage of this size quickly. The re
 - **Check in Claude.** `check_trade_idea` accepts an idea of the service without keeping it a second time.
 - **No past idea is invented.** After a restart, `lastLooks` is empty until the next hour.
 - **Migration.** V38. The ideas of the service are in the table of Story 0297, without an owner.
+- **Number.** Approved as Story 0298. Renumbered because another story took this number first.

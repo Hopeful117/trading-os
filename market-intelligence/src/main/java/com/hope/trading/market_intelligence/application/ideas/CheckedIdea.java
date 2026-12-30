@@ -11,7 +11,7 @@ import java.util.UUID;
 
 /**
  * One idea as it was checked (Story 0297). It never changes. Its result is written once, after it ends. Without a
- * spread, there was no live price at the check. An idea of Market Intelligence has a proposal and no owner (Story 0298).
+ * spread, there was no live price at the check. An idea of Market Intelligence has a proposal and no owner (Story 0302).
  */
 public record CheckedIdea(UUID ideaId, UUID ownerId, Origin origin, UUID marketId, String provider, String symbol,
                           Instant checkedAt, Instant endsAt, TradeDirection direction, EntryType entryType,

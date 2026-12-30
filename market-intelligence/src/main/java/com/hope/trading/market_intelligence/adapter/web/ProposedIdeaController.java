@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The ideas of Market Intelligence, for the trader and for an authenticated agent (Story 0298). Public prices only. */
+/** The ideas of Market Intelligence, for the trader and for an authenticated agent (Story 0302). Public prices only. */
 @RestController
 @RequestMapping("/api/v1/intelligence")
 public class ProposedIdeaController {

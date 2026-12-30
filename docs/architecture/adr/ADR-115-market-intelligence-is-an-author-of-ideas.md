@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed - accepted by the human engineer with the merge of Story 0298
+Proposed - accepted by the human engineer with the merge of Story 0302
 
 ## Date
 

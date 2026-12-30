@@ -39,7 +39,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Each hour, asks the rules for an idea on the watched markets, and keeps it with its later result (Story 0298,
+ * Each hour, asks the rules for an idea on the watched markets, and keeps it with its later result (Story 0302,
  * ADR-115). It creates no plan, no approval and no order. A missed hour is not made up for.
  */
 @Service

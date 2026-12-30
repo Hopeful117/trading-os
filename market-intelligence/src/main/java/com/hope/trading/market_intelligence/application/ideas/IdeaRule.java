@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Gives a trade idea from finished candles of one hour (Story 0298). It is the same as in the test bench of
+ * Gives a trade idea from finished candles of one hour (Story 0302). It is the same as in the test bench of
  * research/ml. A change needs a new name, so that the results of the old one stay true.
  */
 public interface IdeaRule {

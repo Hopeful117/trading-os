@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** The ideas of Market Intelligence, the newest first, with what happened next (Story 0298). */
+/** The ideas of Market Intelligence, the newest first, with what happened next (Story 0302). */
 public record ProposedIdeas(Instant readAt, List<Rule> rules, CheckedIdeas.Rules measuredWith) {
     /** Only the human engineer can change this, never a result. */
     public enum Proof { NOT_PROVEN }

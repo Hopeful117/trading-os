@@ -1,4 +1,4 @@
--- Story 0298, ADR-115: the ideas of Market Intelligence are kept beside the others. They belong to no trader.
+-- Story 0302, ADR-115: the ideas of Market Intelligence are kept beside the others. They belong to no trader.
 ALTER TABLE checked_trade_ideas ALTER COLUMN owner_user_id DROP NOT NULL;
 ALTER TABLE checked_trade_ideas ADD COLUMN rule_name VARCHAR(80);
 ALTER TABLE checked_trade_ideas ADD COLUMN decided_at TIMESTAMP WITH TIME ZONE;
