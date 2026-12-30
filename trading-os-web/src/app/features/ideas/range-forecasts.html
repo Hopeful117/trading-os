@@ -1,0 +1,80 @@
+@if (viewModel$ | async; as vm) {
+  <section class="facts-panel" aria-labelledby="forecasts-title">
+    <div class="facts-header">
+      <div>
+        <h2 id="forecasts-title">Les quatre prochaines heures</h2>
+        <p class="facts-note">
+          La distance possible entre le plus haut et le plus bas. Elle ne dit pas si le prix va
+          monter ou baisser, et ne tient pas compte des annonces.
+        </p>
+      </div>
+      <button type="button" [disabled]="vm.list.loading" (click)="requests$.next()">
+        Relire les prévisions
+      </button>
+    </div>
+    @if (vm.list.error; as message) {
+      <p class="facts-warning" role="alert" data-testid="forecasts-error">{{ message }}</p>
+    }
+    @if (vm.list.value; as list) {
+      <div class="facts-grid">
+        @for (market of list.markets; track market.symbol) {
+          <article class="facts-block" data-testid="forecast">
+            <h3>{{ market.symbol }}</h3>
+            @if (market.marketId === null) {
+              <p class="facts-note">Marché pas encore lu.</p>
+            } @else if (vm.forecasts[market.symbol]; as state) {
+              @if (state.error) {
+                <p class="facts-warning">{{ state.error }}</p>
+              }
+              @if (state.loading) {
+                <p class="facts-note">Lecture…</p>
+              }
+              @if (state.value; as forecast) {
+                <p class="facts-note">
+                  De {{ dateTimeText(forecast.startsAt) }} à {{ dateTimeText(forecast.endsAt) }}
+                </p>
+                <ul class="facts-list">
+                  @for (level of forecast.levels; track level.timesOutOf100) {
+                    <li>
+                      <span>{{ timesText(level.timesOutOf100) }}</span>
+                      <span class="facts-end">
+                        <strong>au plus {{ numberText(level.range) }}</strong>
+                        <small>d’habitude {{ numberText(level.usualRange) }}</small>
+                      </span>
+                    </li>
+                  }
+                </ul>
+                <p class="facts-note" data-testid="track">
+                  {{ statusText(forecast.trackRecord.status) }}
+                  {{ forecast.trackRecord.verified }} prévisions vérifiées, il en faut
+                  {{ forecast.trackRecord.neededToConclude }} pour conclure.
+                </p>
+                @if (forecast.trackRecord.seen.length > 0) {
+                  <details>
+                    <summary>Annoncé et vu</summary>
+                    <ul class="facts-list">
+                      @for (seen of forecast.trackRecord.seen; track seen.timesOutOf100) {
+                        <li>
+                          <span>Annoncé {{ seen.timesOutOf100 }} sur 100</span>
+                          <span>vu {{ numberText(seen.seenOutOf100) }} sur 100</span>
+                        </li>
+                      }
+                    </ul>
+                  </details>
+                }
+              }
+            } @else {
+              <p class="facts-note">Lecture…</p>
+            }
+          </article>
+        } @empty {
+          <p class="facts-note">
+            Aucun marché suivi. <a routerLink="/watched-markets">Choisir des marchés</a>
+          </p>
+        }
+      </div>
+    } @else if (vm.list.loading) {
+      <p class="facts-note">Lecture des marchés suivis…</p>
+    }
+  </section>
+}

@@ -33,6 +33,7 @@ export class Sidebar {
       id: 'market-intelligence',
       label: 'Market Intelligence',
       items: [
+        { label: 'Idées', route: '/ideas', exact: false },
         { label: 'Markets', route: '/markets', exact: false },
         { label: 'Marchés suivis', route: '/watched-markets', exact: false },
         { label: 'Comparer les marchés', route: '/market-comparison', exact: false },
