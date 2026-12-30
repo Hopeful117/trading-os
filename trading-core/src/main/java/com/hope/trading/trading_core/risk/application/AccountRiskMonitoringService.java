@@ -51,7 +51,8 @@ public class AccountRiskMonitoringService {
     /** Account margins, position values and stops are not needed to follow the loss of an account. */
     private static final RiskFactRequirements LIVE_FACTS = new RiskFactRequirements(true, true, false, true,
             false, false, false, Set.of(RiskFactRequirements.EquityProvenance.BROKER_REPORTED,
-            RiskFactRequirements.EquityProvenance.BROKER_DERIVED), true);
+            RiskFactRequirements.EquityProvenance.BROKER_DERIVED,
+            RiskFactRequirements.EquityProvenance.BROKER_ESTIMATED), true);
 
     /** Without a change, a PAPER challenge keeps one evaluation per hour as evidence (ADR-112). */
     static final Duration RECORD_AT_LEAST_EVERY = Duration.ofHours(1);
@@ -174,7 +175,8 @@ public class AccountRiskMonitoringService {
                 .orElse(true);
         if (record) return record(check, signature);
         saveLatest(check, calculation.result(), signature, false);
-        return new Evaluation(evaluationId, calculation.result(), baseline.amount(), 0, check);
+        return new Evaluation(evaluationId, calculation.result(), baseline.amount(), 0, check,
+                check.estimatedEquity() != null);
     }
 
     /** Keeps the evaluation that changed a challenge, when the check itself gave no reason to record it. */
@@ -209,12 +211,13 @@ public class AccountRiskMonitoringService {
                 result.decision().map(Enum::name).orElse(null), contextVersion, result, check.baseline().amount(),
                 headroom(check, result));
         saveLatest(check, result, signature, true);
-        return new Evaluation(evaluationId, result, check.baseline().amount(), contextVersion);
+        return new Evaluation(evaluationId, result, check.baseline().amount(), contextVersion, null,
+                check.estimatedEquity() != null);
     }
 
     private void saveLatest(Check check, RiskValidationResult result, String signature, boolean recorded) {
         persistence.saveMonitoringState(check.challengeId(), check.evaluationId(), check.requestedAt(), result,
-                check.baseline().amount(), headroom(check, result), signature, recorded);
+                check.baseline().amount(), headroom(check, result), check.estimatedEquity(), signature, recorded);
     }
 
     private Calculation calculate(Check check, Versions versions) {
@@ -286,12 +289,16 @@ public class AccountRiskMonitoringService {
         return value == null || value.signum() < 0 ? BigDecimal.ZERO : value;
     }
 
-    /** {@code unrecorded} is set when the check was not recorded; its context version is then 0. */
+    /**
+     * {@code unrecorded} is set when the check was not recorded; its context version is then 0.
+     * {@code equityEstimated} means that the result informs the trader and decides nothing (ADR-117).
+     */
     public record Evaluation(UUID evaluationId, RiskValidationResult result,
-                             BigDecimal dailyReferenceBalance, long contextVersion, Check unrecorded) {
+                             BigDecimal dailyReferenceBalance, long contextVersion, Check unrecorded,
+                             boolean equityEstimated) {
         public Evaluation(UUID evaluationId, RiskValidationResult result,
                           BigDecimal dailyReferenceBalance, long contextVersion) {
-            this(evaluationId, result, dailyReferenceBalance, contextVersion, null);
+            this(evaluationId, result, dailyReferenceBalance, contextVersion, null, false);
         }
     }
 
@@ -301,7 +308,14 @@ public class AccountRiskMonitoringService {
                  RiskPersistence.Profile profile, EffectiveRiskRuleSet rules, RiskDay day, boolean live,
                  RiskFactsProvider.Snapshot facts, List<PositionSnapshot> positions,
                  Optional<BigDecimal> dailyClosedPnl, DayStart baseline, BigDecimal limitBasis,
-                 BigDecimal starting) { }
+                 BigDecimal starting) {
+        /** The equity behind this check when it is an estimate, otherwise null. */
+        BigDecimal estimatedEquity() {
+            var fact = facts.account().equityFact();
+            return fact != null && fact.provenance() == RiskFactRequirements.EquityProvenance.BROKER_ESTIMATED
+                    ? facts.account().equity() : null;
+        }
+    }
 
     private record Calculation(RiskValidationResult result, Map<String, Object> context) { }
 

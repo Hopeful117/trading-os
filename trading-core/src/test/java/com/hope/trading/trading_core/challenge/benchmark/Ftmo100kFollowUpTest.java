@@ -244,6 +244,40 @@ class Ftmo100kFollowUpTest {
         assertThat(nextDay.followUp().totalEquityFloor()).isEqualByComparingTo("90000");
     }
 
+    @Test
+    void showsTheMarginsWithAnOpenPositionAndSaysThatTheEquityIsEstimated() {
+        ChallengeInstance challenge = start(NOW.minusSeconds(37 * 60), LocalDate.of(2026, 12, 29));
+        var account = accounts.findById(accountId).orElseThrow();
+        // The reading of 36 minutes ago, evaluated just after it.
+        Instant evaluatedAt = NOW.minusSeconds(36 * 60 - 5);
+        BigDecimal estimate = new BigDecimal("99550.25");
+        RiskFactsProvider facts = mock(RiskFactsProvider.class);
+        when(facts.load(any(), any(), any(), any(), any(), any())).thenReturn(new RiskFactsProvider.Snapshot(
+                account.getBrokerAccountId(), 1, evaluatedAt, true, List.of(), Map.of("USD", new BigDecimal("100000")),
+                new RiskFactsProvider.Account("USD", new BigDecimal("100000"), estimate, null, null,
+                        new RiskFactsProvider.EquityFact(estimate, "USD", com.hope.trading.trading_core.risk.application
+                                .port.RiskFactRequirements.EquityProvenance.BROKER_ESTIMATED, "AVAILABLE", evaluatedAt,
+                                evaluatedAt, true, true, true, "test", "test", List.of())),
+                List.of(), List.of(), List.of(), "facts", RiskFactsProvider.DealAvailability.AVAILABLE_EMPTY));
+        var evaluation = new AccountRiskMonitoringService(accounts, brokers, facts, risk, new RiskProfileValidator(),
+                Clock.fixed(evaluatedAt, ZoneOffset.UTC)).evaluate(challenge, account, evaluatedAt);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(evaluation.equityEstimated()).isTrue();
+        var progress = progress(NOW);
+        assertThat(progress.dailyLossRemaining()).isEqualByComparingTo("4550.25");
+        assertThat(progress.followUp().estimatedEquity()).isEqualByComparingTo("99550.25");
+        assertThat(progress.followUp().marginsOutdated()).isFalse();
+
+        // The account is read again, but no new evaluation follows.
+        BrokerAccount broker = brokers.findById(account.getBrokerAccountId()).orElseThrow();
+        broker.markSynchronized(NOW);
+        brokers.saveAndFlush(broker);
+        assertThat(progress(NOW.plusSeconds(60)).followUp().marginsOutdated()).isFalse();
+        assertThat(progress(NOW.plusSeconds(180)).followUp().marginsOutdated()).isTrue();
+    }
+
     private ChallengeProgress progress(Instant now) {
         return new ChallengeProgressService(accounts, instances, definitions, risk,
                 Clock.fixed(now, ZoneOffset.UTC), brokers, evidence).get(accountId, ownerId);

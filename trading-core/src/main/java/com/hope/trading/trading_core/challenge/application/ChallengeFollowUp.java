@@ -19,5 +19,9 @@ public record ChallengeFollowUp(
         /* The account is read from the broker, so the provider's own figures are the reference. */
         boolean brokerAccount,
         Instant accountReadAt,
-        boolean accountReadingOld
+        boolean accountReadingOld,
+        /* Equity behind the margins when Trading OS had to estimate it, because a position is open. */
+        BigDecimal estimatedEquity,
+        /* The account was read again since, but the margins could not be calculated. */
+        boolean marginsOutdated
 ) { }
