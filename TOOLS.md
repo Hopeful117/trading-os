@@ -45,6 +45,10 @@ Demarrer la stack complete :
 docker compose up --build
 ```
 
+Chaque service Java garde ses dependances Maven entre deux constructions, dans
+le cache de construction de Docker. `docker builder prune` peut le vider sans
+risque : la construction suivante les telecharge a nouveau.
+
 Arreter la stack :
 
 ```bash
