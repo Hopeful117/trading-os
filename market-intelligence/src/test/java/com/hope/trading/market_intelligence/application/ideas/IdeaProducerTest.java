@@ -50,6 +50,7 @@ class IdeaProducerTest {
     private final MarketDataClient marketData = mock(MarketDataClient.class);
     private final MarketReadingService readings = mock(MarketReadingService.class);
     private final RangeForecastService candles = mock(RangeForecastService.class);
+    private final IdeaContext context = mock(IdeaContext.class);
     private final IdeaRule rule = spy(new BreakoutAfterAQuietDay());
 
     @BeforeEach
@@ -78,6 +79,21 @@ class IdeaProducerTest {
             assertThat(idea.facts()).containsEntry("atr", new BigDecimal("0.00100"));
         });
         assertThat(producer(HOUR.plus(Duration.ofHours(24))).read().rules().getFirst().open()).isEmpty();
+    }
+
+    @Test
+    void keepsTheContextApartFromTheFactsOfTheRule() {
+        when(context.read(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(Map.of("trendOneHour", BigDecimal.ONE.negate()));
+        assertThat(look(HOUR)).isEqualTo(Answer.IDEA);
+
+        verify(context).read(eq(market), eq(TradeDirection.LONG), eq(HOUR.plus(AFTER)),
+                eq(HOUR.plus(Duration.ofHours(24))), any(), eq(new BigDecimal("0.00140")),
+                eq(new BigDecimal("0.00460")));
+        assertThat(producer(HOUR.plus(AFTER)).read().rules().getFirst().open()).singleElement().satisfies(idea -> {
+            assertThat(idea.context()).containsOnlyKeys("trendOneHour");
+            assertThat(idea.facts()).containsOnlyKeys("atr");
+        });
     }
 
     @Test
@@ -165,7 +181,7 @@ class IdeaProducerTest {
             when(readings.prices(any(), any())).thenAnswer(call -> Map.of(market, price(latest)));
         }
         latest = now;
-        return new IdeaProducer(List.of(rule), candles, readings, marketData,
+        return new IdeaProducer(List.of(rule), candles, readings, marketData, context,
                 new CheckedIdeaService(store, marketData, clock), store,
                 new MarketWatchProperties(null, List.of("EUR/USD", "XAU/USD"), null), clock);
     }

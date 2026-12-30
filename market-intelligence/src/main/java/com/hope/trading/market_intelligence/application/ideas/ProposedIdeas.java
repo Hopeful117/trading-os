@@ -30,5 +30,5 @@ public record ProposedIdeas(Instant readAt, List<Rule> rules, CheckedIdeas.Rules
     /** Market order at the price of proposedAt. Prices have moved since then. */
     public record Idea(UUID ideaId, UUID marketId, String symbol, Instant proposedAt, Instant endsAt,
                        TradeDirection direction, BigDecimal entryPrice, BigDecimal stopLoss, BigDecimal target,
-                       BigDecimal spread, Map<String, BigDecimal> facts, Result result) { }
+                       BigDecimal spread, Map<String, BigDecimal> facts, Map<String, BigDecimal> context, Result result) { }
 }
