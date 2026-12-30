@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import { MarketResponse } from '../../../core/models/market-response';
 import { ManualTradePlanRequest } from '../../../core/models/trade-plan.model';
 import { TradePlanService } from '../../../core/services/trade-plan.service';
+import { newIdempotencyKey } from '../../../core/utils/idempotency-key';
 import { errorMessage } from '../../../core/utils/service-refusal';
 
 export interface ManualTradeAccountContext {
@@ -140,7 +141,7 @@ export class ManualTradeTicket implements OnChanges {
     }
 
     this.state.set('submitting');
-    this.tradePlanService.createManual(request, crypto.randomUUID()).subscribe({
+    this.tradePlanService.createManual(request, newIdempotencyKey()).subscribe({
       next: (created) => {
         void this.router
           .navigate([

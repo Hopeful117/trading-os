@@ -32,13 +32,13 @@ import { MarketResponse } from '../../../core/models/market-response';
 import { marketProductTypeLabel } from '../../../core/models/market-response';
 import { OpportunityResponse } from '../../../core/models/opportunity.model';
 import { ChallengeReadiness } from '../../../core/models/decision-context.model';
+import { newIdempotencyKey } from '../../../core/utils/idempotency-key';
 import { serviceRefusal } from '../../../core/utils/service-refusal';
 import { TradePreparationFailure } from '../../../core/utils/trade-flow-error';
 import { AccountService } from '../../../core/services/account.service';
 import { ActiveScanService } from '../../../core/services/active-scan.service';
 import { MarketService } from '../../../core/services/market.service';
 import { MarketDiscoveryService } from '../../../core/services/market-discovery.service';
-import { v4 as uuidv4 } from 'uuid';
 import { SCAN_POLL_INTERVAL_MS } from './scan-poll-interval';
 
 export type ScanSessionError = 'CONFLICT' | 'UNAUTHORIZED' | 'UNAVAILABLE' | 'INELIGIBLE';
@@ -336,16 +336,12 @@ export class ScanPanel {
     return market.marketState.tradable || market.provider.toUpperCase() === 'CTRADER';
   }
 
-  private idempotencyKey(): string {
-    return globalThis.crypto?.randomUUID?.() ?? uuidv4();
-  }
-
   private runSession(
     command: CreateActiveScanRequest,
     pollIntervalMs: number,
   ): Observable<ScanPanelView> {
     return this.preflight(command).pipe(
-      switchMap(() => this.activeScanService.createScan(command, this.idempotencyKey())),
+      switchMap(() => this.activeScanService.createScan(command, newIdempotencyKey())),
       switchMap((created) => {
         const scans$ = isActiveScanTerminal(created.status)
           ? of(created)
