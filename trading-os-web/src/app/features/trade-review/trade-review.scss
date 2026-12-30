@@ -1,0 +1,128 @@
+.review-page {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 2rem;
+  color: #e7edf7;
+}
+
+h1 {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 600;
+}
+
+header {
+  margin-bottom: 1.25rem;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: end;
+  justify-content: space-between;
+}
+
+label {
+  display: grid;
+  gap: 0.3rem;
+}
+
+select {
+  max-width: 100%;
+  padding: 0.5rem 0.7rem;
+  color: #e7edf7;
+  font: inherit;
+  background: #111a2a;
+  border: 1px solid #38506b;
+  border-radius: 0.45rem;
+}
+
+.periods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+button[aria-pressed='true'] {
+  color: #f2f7fc;
+  background: #1d4f86;
+}
+
+.facts-panel > .facts-block {
+  margin-top: 1rem;
+}
+
+.facts-block h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.result {
+  display: grid;
+  gap: 0.15rem;
+  text-align: right;
+}
+
+.result strong {
+  font-size: 1.1rem;
+}
+
+.gain {
+  color: #7fd6a8;
+}
+
+.loss {
+  color: #f29a9a;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.75rem 1rem;
+  margin: 0.9rem 0 0.6rem;
+}
+
+dt {
+  color: #9fb0c8;
+  font-size: 0.8rem;
+}
+
+dd {
+  margin: 0.15rem 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.idea {
+  margin: 0.8rem 0;
+  padding: 0.8rem;
+  font-size: 0.92rem;
+  background: #172235;
+  border-radius: 0.5rem;
+}
+
+.idea .facts-list {
+  margin-top: 0.5rem;
+}
+
+.idea li > :last-child {
+  white-space: nowrap;
+}
+
+.facts-list a {
+  color: #8bb9f2;
+}
+
+.facts-end .outcome {
+  white-space: normal;
+}
+
+@media (max-width: 760px) {
+  .review-page {
+    padding: 1rem;
+  }
+
+  .result {
+    text-align: left;
+  }
+}

@@ -141,6 +141,26 @@ class CheckedIdeaServiceTest {
         });
     }
 
+    @Test
+    void givesTheIdeasOfThisTraderForTheReviewOfTheTrades() {
+        UUID replaced = at(T0).keep(trader, Origin.TRADER, idea(TradeDirection.LONG), check(T0, TradeDirection.LONG, 3));
+        Instant later = T0.plus(Duration.ofMinutes(30));
+        UUID last = at(later).keep(trader, Origin.CLAUDE, idea(TradeDirection.LONG),
+                check(later, TradeDirection.LONG, 3));
+        CheckedIdeaService service = at(later);
+
+        assertThat(service.between(trader, T0, later)).singleElement().satisfies(idea -> {
+            assertThat(idea.ideaId()).isEqualTo(replaced);
+            assertThat(idea.revised()).as("replaced after the end of the period").isTrue();
+            assertThat(idea.firstTarget()).isEqualByComparingTo("1.1041");
+            assertThat(idea.outcome()).isNull();
+        });
+        assertThat(service.find(trader, List.of(replaced, last, UUID.randomUUID())))
+                .extracting(IdeaRecord::ideaId).containsExactly(replaced, last);
+        assertThat(service.find(UUID.randomUUID(), List.of(last))).as("another trader").isEmpty();
+        assertThat(service.find(trader, List.of())).isEmpty();
+    }
+
     private void keep(Instant at, Origin origin, TradeDirection direction, long priceAge) {
         at(at).keep(trader, origin, idea(direction), check(at, direction, priceAge));
     }

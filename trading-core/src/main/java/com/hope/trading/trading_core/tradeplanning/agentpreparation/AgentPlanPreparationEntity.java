@@ -46,6 +46,9 @@ public class AgentPlanPreparationEntity {
     /** Empty for a preparation older than ADR-106: its quantity is the one of the request. */
     @Column(updatable = false, precision = 38, scale = 18)
     private BigDecimal quantity;
+    /** The kept idea behind the plan, when the request gave one (ADR-119). */
+    @Column(updatable = false)
+    private UUID ideaId;
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private Status status;
@@ -61,7 +64,7 @@ public class AgentPlanPreparationEntity {
     AgentPlanPreparationEntity(UUID id, UUID expectedPlanId, UUID agentId, UUID credentialId, UUID grantId, UUID ownerUserId,
                                UUID brokerAccountId, UUID tradingAccountId, String idempotencyKey, String requestDigest,
                                BigDecimal referencePrice, BigDecimal monetaryRisk, BigDecimal riskAmount,
-                               BigDecimal quantity, Instant createdAt) {
+                               BigDecimal quantity, UUID ideaId, Instant createdAt) {
         this.id = id;
         this.tradePlanId = expectedPlanId;
         this.agentId = agentId;
@@ -76,6 +79,7 @@ public class AgentPlanPreparationEntity {
         this.monetaryRisk = monetaryRisk;
         this.riskAmount = riskAmount;
         this.quantity = quantity;
+        this.ideaId = ideaId;
         this.createdAt = createdAt;
         this.status = Status.CREATING;
     }
@@ -99,6 +103,7 @@ public class AgentPlanPreparationEntity {
     public BigDecimal monetaryRisk() { return monetaryRisk; }
     public BigDecimal riskAmount() { return riskAmount; }
     public BigDecimal quantity() { return quantity; }
+    public UUID ideaId() { return ideaId; }
     public Status status() { return status; }
     public UUID tradePlanId() { return tradePlanId; }
     public Long tradePlanVersion() { return tradePlanVersion; }

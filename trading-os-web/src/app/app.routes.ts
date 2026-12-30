@@ -16,6 +16,7 @@ import { OpportunityDetail } from './features/opportunities/opportunity-details/
 import { PlanPage } from './features/trade-planning/plan-page/plan-page';
 import { Positions } from './features/positions/pages/positions/positions';
 import { PositionIntelligence } from './features/positions/pages/position-intelligence/position-intelligence';
+import { TradeReviewPage } from './features/trade-review/trade-review';
 import { ExecutionHistory } from './features/executions/pages/execution-history/execution-history';
 import { DecisionWorkspace } from './features/decision-workspace/decision-workspace';
 import { ManualTradePage } from './features/trade-planning/manual-trade-page/manual-trade-page';
@@ -132,6 +133,11 @@ export const routes: Routes = [
   {
     path: 'positions/intelligence',
     component: PositionIntelligence,
+    canActivate: [authGuard],
+  },
+  {
+    path: 'trade-review',
+    component: TradeReviewPage,
     canActivate: [authGuard],
   },
   {

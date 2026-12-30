@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -56,18 +57,23 @@ public class CheckedIdeaService {
         this.clock = clock;
     }
 
-    /** The check is more important than its record: a failure is only logged. */
-    public void keep(UUID ownerId, Origin origin, TradeIdea idea, TradeIdeaCheck check) {
+    /**
+     * The check is more important than its record: a failure is only logged, and gives no identifier.
+     */
+    public UUID keep(UUID ownerId, Origin origin, TradeIdea idea, TradeIdeaCheck check) {
         try {
             Instant checkedAt = check.checkedAt().truncatedTo(ChronoUnit.MILLIS);
             boolean live = check.spread() != null && check.currentPrice().ageSeconds() <= OLDEST_LIVE_PRICE_SECONDS;
-            store.add(new CheckedIdea(UUID.randomUUID(), ownerId, origin, idea.marketId(), check.provider(),
+            UUID ideaId = UUID.randomUUID();
+            store.add(new CheckedIdea(ideaId, ownerId, origin, idea.marketId(), check.provider(),
                     check.symbol(), checkedAt, IdeaResultCalculator.endOf(checkedAt), idea.direction(),
                     idea.entryType(), check.entryPrice(), idea.stopLoss(), idea.targets(),
                     live ? check.spread().value() : null,
                     check.spreadAhead() == null ? null : check.spreadAhead().usualMaximum(), null, null));
+            return ideaId;
         } catch (RuntimeException exception) {
             log.warn("Checked idea not kept market={}", idea.marketId(), exception);
+            return null;
         }
     }
 
@@ -143,6 +149,20 @@ public class CheckedIdeaService {
                 Stream.of(Origin.TRADER, Origin.CLAUDE).map(origin -> summary(origin, ideas, revised)).toList(),
                 listed.stream().map(idea -> listed(idea, revised.contains(idea.ideaId()))).toList(),
                 ideas.size() - listed.size());
+    }
+
+    /** The ideas with these identifiers that this trader can read (Story 0313). */
+    public List<IdeaRecord> find(UUID ownerId, Collection<UUID> ideaIds) {
+        return store.find(ownerId, ideaIds).stream().map(idea -> IdeaRecord.of(idea, false)).toList();
+    }
+
+    /** The ideas checked by this trader from a date until another one, excluded (Story 0313). */
+    public List<IdeaRecord> between(UUID ownerId, Instant from, Instant until) {
+        // The later ideas are read too, because one of them can revise the last idea of the period.
+        List<CheckedIdea> ideas = store.of(ownerId, from);
+        Set<UUID> revised = revised(ideas);
+        return ideas.stream().filter(idea -> idea.checkedAt().isBefore(until))
+                .map(idea -> IdeaRecord.of(idea, revised.contains(idea.ideaId()))).toList();
     }
 
     /** Followed within one hour by another idea on the same market in the same direction. */

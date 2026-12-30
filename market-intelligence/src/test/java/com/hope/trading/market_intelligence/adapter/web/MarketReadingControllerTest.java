@@ -98,9 +98,12 @@ class MarketReadingControllerTest {
                         .param("stopLoss", "1.09").param("targets", "1.13").param("origin", "MARKET_INTELLIGENCE")
                         .principal(agent)).andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("IDEA_ORIGIN_RESERVED"));
-        mvc.perform(request).andExpect(status().isOk());
+        mvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$.ideaId").doesNotExist());
         verifyNoInteractions(checkedIdeas);
-        mvc.perform(request.param("origin", "CLAUDE")).andExpect(status().isOk());
+        UUID ideaId = UUID.randomUUID();
+        when(checkedIdeas.keep(owner, CheckedIdea.Origin.CLAUDE, idea, null)).thenReturn(ideaId);
+        mvc.perform(request.param("origin", "CLAUDE")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.ideaId").value(ideaId.toString()));
         verify(checkedIdeas).keep(owner, CheckedIdea.Origin.CLAUDE, idea, null);
 
         when(checkedIdeas.read(owner, null)).thenReturn(new CheckedIdeas(Instant.EPOCH,

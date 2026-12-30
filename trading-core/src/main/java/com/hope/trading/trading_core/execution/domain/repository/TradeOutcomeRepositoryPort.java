@@ -9,6 +9,8 @@ public interface TradeOutcomeRepositoryPort {
     TradeOutcome save(TradeOutcome outcome);
     Optional<TradeOutcome> findByExecutionIntentId(UUID executionIntentId);
     Optional<TradeOutcome> findByTradeId(UUID tradeId);
+    /** The orders of this broker account that no trade is attached to. */
+    List<TradeOutcome> findWithoutTrade(UUID brokerAccountId);
     List<TradeOutcome> findByAccountId(UUID accountId);
     Optional<TradeOutcome> findById(UUID id);
 }

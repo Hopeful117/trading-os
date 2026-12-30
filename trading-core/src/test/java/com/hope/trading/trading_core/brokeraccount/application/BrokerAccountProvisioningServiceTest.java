@@ -190,7 +190,8 @@ class BrokerAccountProvisioningServiceTest {
                     brokerAccounts, mock(InstrumentFinancialContractResolver.class),
                     mock(LiveCfdReconciliationService.class), transactions, planningProfiles,
                     mock(com.hope.trading.trading_core.execution.application.service.LiveOrderFillService.class),
-                    mock(com.hope.trading.trading_core.positionclose.application.service.PositionCloseService.class));
+                    mock(com.hope.trading.trading_core.positionclose.application.service.PositionCloseService.class),
+                    mock(com.hope.trading.trading_core.tradereview.BrokerDealService.class));
             service = new BrokerAccountProvisioningService(brokerAccounts, accounts, users, snapshots,
                     synchronization, mock(AccountMapper.class), Clock.fixed(NOW, ZoneOffset.UTC), risk);
         }

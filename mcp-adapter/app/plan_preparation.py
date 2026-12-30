@@ -56,6 +56,9 @@ def prepare_trade_plan(
         description="Last price the trader accepts for a MARKET entry: the lowest one for SHORT, the highest one "
                     "for LONG. Trading OS refuses to send the order beyond it, and this plan is then finished. "
                     "Only a price the trader stated: you may ask for it, never choose it.")] = None,
+    idea_id: Annotated[UUID | None, Field(
+        description="ideaId of the idea behind this plan, from check_trade_idea or get_trade_ideas. Without one, leave "
+                    "it out.")] = None,
     management_rules: Annotated[list[Condition] | None, Field(max_length=10,
                                                               description="Optional management rules.")] = None,
 ) -> str:
@@ -65,7 +68,11 @@ def prepare_trade_plan(
     quantity or the amount the trader accepts to lose. Trading OS rounds the calculated quantity down and
     refuses an amount it cannot respect: tell the trader why and let them choose another one. The plan is
     marked as prepared by the agent, accepts nothing and places no order. Show the returned values to the
-    trader before calling decide_trade_plan. After a timeout, retry with the same idempotency_key.
+    trader before calling decide_trade_plan.
+
+    When the plan comes from a checked idea, give its idea_id: the trader can later compare the idea with the real
+    result. It must be the idea of this trade, with the same market and direction, and still open. After IDEA_ENDED, check
+    the idea again if the trader still wants it. Never look for an idea only to fill this field. After a timeout, retry with the same idempotency_key.
     """
     payload = {
         "brokerAccountId": str(broker_account_id),
@@ -85,6 +92,7 @@ def prepare_trade_plan(
         "confirmationConditions": confirmation_conditions,
         "invalidationConditions": invalidation_conditions,
         "managementRules": management_rules or [],
+        "ideaId": None if idea_id is None else str(idea_id),
     }
     try:
         plan = json.loads(client_from_environment().post(

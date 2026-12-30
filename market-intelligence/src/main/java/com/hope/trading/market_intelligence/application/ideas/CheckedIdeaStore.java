@@ -1,6 +1,7 @@
 package com.hope.trading.market_intelligence.application.ideas;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -24,4 +25,7 @@ public interface CheckedIdeaStore {
 
     /** From the oldest to the newest. */
     List<CheckedIdea> of(UUID ownerId, Instant since);
+
+    /** Only the ideas of this trader and those of Market Intelligence. */
+    List<CheckedIdea> find(UUID ownerId, Collection<UUID> ideaIds);
 }
