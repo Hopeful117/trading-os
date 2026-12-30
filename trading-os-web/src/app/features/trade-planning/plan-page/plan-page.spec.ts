@@ -8,6 +8,8 @@ import { RiskDecisionResponse, TradePlanResponse } from '../../../core/models/tr
 import { ExecutionDto } from '../../../core/models/execution.model';
 import { TradePlanService } from '../../../core/services/trade-plan.service';
 import { AccountService } from '../../../core/services/account.service';
+import { BrokerAccountService } from '../../../core/services/broker-account.service';
+import { CTRADER_PROVIDER_REGISTRATION_REFERENCE } from '../../../core/models/broker-account.model';
 import { ExecutionService } from '../../../core/services/execution.service';
 import { MarketService } from '../../../core/services/market.service';
 import { MarketDataStreamService } from '../../../core/services/market-data-stream.service';
@@ -79,6 +81,10 @@ const opportunityServiceMock = {
 const accountServiceMock = {
   getAccount: vi.fn((id: string): Observable<unknown> => of({ accountId: id, name: '' })),
   refreshOldFacts: vi.fn((): Observable<unknown> => of({ result: 'RECENT' })),
+};
+
+const brokerAccountServiceMock = {
+  list: vi.fn((): Observable<unknown> => of([])),
 };
 
 const marketServiceMock = {
@@ -164,6 +170,7 @@ describe('PlanPage', () => {
       providers: [
         { provide: OpportunityService, useValue: opportunityServiceMock },
         { provide: AccountService, useValue: accountServiceMock },
+        { provide: BrokerAccountService, useValue: brokerAccountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute(params) },
         { provide: Router, useValue: routerMock },
         { provide: TradePlanService, useValue: tradePlanService },
@@ -589,6 +596,59 @@ describe('PlanPage', () => {
     fixture.destroy();
   });
 
+  // The market is at 99.90 / 100.10 and the plan was measured at 100.
+  describe('levels expected at the live price', () => {
+    const open = (
+      plan: Partial<TradePlanResponse>,
+      executionMode = 'LIVE',
+      provider = CTRADER_PROVIDER_REGISTRATION_REFERENCE,
+    ) => {
+      configureMocks(
+        of({ ...eurUsdPlan('ACCEPTED', 2), referencePrice: 100, ...plan } as TradePlanResponse),
+      );
+      useEurUsdCfdMarket();
+      accountServiceMock.getAccount.mockReturnValue(of({ name: 'FTMO', brokerAccountId: 'b' }));
+      brokerAccountServiceMock.list.mockReturnValue(of([{ id: 'b', executionMode, provider }]));
+      vi.spyOn(TestBed.inject(TradePlanService), 'getLatestRiskEvaluation').mockReturnValue(
+        of(fakeRiskDecision('APPROVED')),
+      );
+      fixture = TestBed.createComponent(PlanPage);
+      fixture.detectChanges();
+      return fixture.nativeElement.querySelector('[data-testid="plan-expected-levels"]')
+        ?.textContent;
+    };
+    const short = { direction: 'SHORT', stopLoss: 102, takeProfits: [97] };
+
+    afterEach(() => {
+      accountServiceMock.getAccount.mockImplementation((id: string) =>
+        of({ accountId: id, name: '' }),
+      );
+      brokerAccountServiceMock.list.mockReturnValue(of([]));
+      fixture.destroy();
+    });
+
+    it('moves the stop and the target of a sale with the bid', () => {
+      expect(open(short)).toContain(
+        'stop attendu : 101.90 (plan : 102.00), objectif attendu : 96.90 (plan : 97.00).',
+      );
+    });
+
+    it('moves the stop and the target of a purchase with the ask', () => {
+      expect(open({ direction: 'LONG', stopLoss: 98, takeProfits: [103] })).toContain(
+        'stop attendu : 98.10 (plan : 98.00), objectif attendu : 103.10 (plan : 103.00).',
+      );
+    });
+
+    it.each([
+      ['a simulated account', {}, 'PAPER', undefined],
+      ['another broker', {}, 'LIVE', 'another-broker'],
+      ['a limit entry', { entryType: 'LIMIT', entryPrice: 100 }, 'LIVE', undefined],
+      ['a missing reference price', { referencePrice: null }, 'LIVE', undefined],
+    ])('shows nothing for %s', (_case, plan, mode, provider) => {
+      expect(open({ ...short, ...plan }, mode, provider)).toBeUndefined();
+    });
+  });
+
   // The market is at 99.90 / 100.10.
   it.each([
     ['SHORT', 99.9, false, 'Prix limite d’entrée : 99.90. Reste 0.00 avant la limite.'],
@@ -804,6 +864,7 @@ describe('PlanPage', () => {
       providers: [
         { provide: OpportunityService, useValue: opportunityServiceMock },
         { provide: AccountService, useValue: accountServiceMock },
+        { provide: BrokerAccountService, useValue: brokerAccountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         {
           provide: TradePlanService,
@@ -855,6 +916,7 @@ describe('PlanPage', () => {
       providers: [
         { provide: OpportunityService, useValue: opportunityServiceMock },
         { provide: AccountService, useValue: accountServiceMock },
+        { provide: BrokerAccountService, useValue: brokerAccountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         {
           provide: TradePlanService,
@@ -953,6 +1015,7 @@ describe('PlanPage', () => {
       providers: [
         { provide: OpportunityService, useValue: opportunityServiceMock },
         { provide: AccountService, useValue: accountServiceMock },
+        { provide: BrokerAccountService, useValue: brokerAccountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         {
           provide: TradePlanService,
@@ -1040,6 +1103,7 @@ describe('PlanPage', () => {
       providers: [
         { provide: OpportunityService, useValue: opportunityServiceMock },
         { provide: AccountService, useValue: accountServiceMock },
+        { provide: BrokerAccountService, useValue: brokerAccountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '4' }) },
         { provide: TradePlanService, useValue: tradePlanService },
         {
@@ -1073,6 +1137,7 @@ describe('PlanPage', () => {
       providers: [
         { provide: OpportunityService, useValue: opportunityServiceMock },
         { provide: AccountService, useValue: accountServiceMock },
+        { provide: BrokerAccountService, useValue: brokerAccountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '4' }) },
         {
           provide: TradePlanService,
@@ -1110,6 +1175,7 @@ describe('PlanPage', () => {
       providers: [
         { provide: OpportunityService, useValue: opportunityServiceMock },
         { provide: AccountService, useValue: accountServiceMock },
+        { provide: BrokerAccountService, useValue: brokerAccountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         {
           provide: TradePlanService,
@@ -1304,6 +1370,7 @@ describe('PlanPage', () => {
       providers: [
         { provide: OpportunityService, useValue: opportunityServiceMock },
         { provide: AccountService, useValue: accountServiceMock },
+        { provide: BrokerAccountService, useValue: brokerAccountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         {
           provide: TradePlanService,
@@ -1341,6 +1408,7 @@ describe('PlanPage', () => {
       providers: [
         { provide: OpportunityService, useValue: opportunityServiceMock },
         { provide: AccountService, useValue: accountServiceMock },
+        { provide: BrokerAccountService, useValue: brokerAccountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         {
           provide: TradePlanService,
@@ -1413,6 +1481,7 @@ describe('PlanPage', () => {
       providers: [
         { provide: OpportunityService, useValue: opportunityServiceMock },
         { provide: AccountService, useValue: accountServiceMock },
+        { provide: BrokerAccountService, useValue: brokerAccountServiceMock },
         { provide: ActivatedRoute, useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }) },
         { provide: TradePlanService, useValue: tradePlanService },
         {
@@ -1608,6 +1677,7 @@ describe('PlanPage', () => {
         providers: [
           { provide: OpportunityService, useValue: opportunityServiceMock },
           { provide: AccountService, useValue: accountServiceMock },
+          { provide: BrokerAccountService, useValue: brokerAccountServiceMock },
           {
             provide: ActivatedRoute,
             useValue: mockActivatedRoute({ planId: 'tp-1', version: '1' }),

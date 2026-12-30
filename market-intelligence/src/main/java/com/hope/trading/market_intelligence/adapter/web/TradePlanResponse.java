@@ -21,7 +21,8 @@ public record TradePlanResponse(
           Set<com.hope.trading.market_intelligence.domain.opportunity.MarketThesisReference> marketTheses,
           Instant createdAt, java.util.UUID tradingAccountId,
          java.util.UUID decisionActorId, Instant decisionAt,
-         TradePlanOriginContextResponse originContext, BigDecimal entryPriceLimit
+         TradePlanOriginContextResponse originContext, BigDecimal entryPriceLimit,
+         BigDecimal referencePrice
 ) {
     static TradePlanResponse from(TradePlan plan, TradePlanningContext context) {
         return from(plan, context, null);
@@ -57,6 +58,6 @@ public record TradePlanResponse(
                   execution.managementRules(), rationale.marketTheses(), plan.createdAt(),
                   context.tradingAccountId(), plan.decisionActorId().orElse(null),
                    plan.decisionAt().orElse(null), TradePlanOriginContextResponse.from(originContext),
-                   execution.entryPriceLimit());
+                   execution.entryPriceLimit(), execution.referencePrice());
     }
 }

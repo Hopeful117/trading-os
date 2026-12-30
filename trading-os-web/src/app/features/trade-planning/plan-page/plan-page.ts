@@ -35,8 +35,11 @@ import {
   shouldPoll,
 } from '../../../core/models/execution.model';
 import { TradePlanService } from '../../../core/services/trade-plan.service';
+import { Account } from '../../../core/models/account.model';
 import { ExecutionService } from '../../../core/services/execution.service';
 import { AccountService } from '../../../core/services/account.service';
+import { BrokerAccountService } from '../../../core/services/broker-account.service';
+import { CTRADER_PROVIDER_REGISTRATION_REFERENCE } from '../../../core/models/broker-account.model';
 import { MarketService } from '../../../core/services/market.service';
 import { MarketResponse, marketProductTypeLabel } from '../../../core/models/market-response';
 import { OhlcEvent } from '../../../core/models/ohlc-event.model';
@@ -166,6 +169,7 @@ export class PlanPage implements OnDestroy {
   private readonly tradePlanService = inject(TradePlanService);
   private readonly executionService = inject(ExecutionService);
   private readonly accountService = inject(AccountService);
+  private readonly brokerAccountService = inject(BrokerAccountService);
   private readonly marketService = inject(MarketService);
   private readonly marketDataStreamService = inject(MarketDataStreamService);
 
@@ -247,6 +251,8 @@ export class PlanPage implements OnDestroy {
   );
 
   private readonly livePrices = new Map<string, Observable<LivePrice>>();
+  private readonly accounts = new Map<string, Observable<Account>>();
+  private readonly distanceKeepers = new Map<string, Observable<boolean>>();
   private readonly accountNames = new Map<string, Observable<string>>();
   private destroyed = false;
   private commandInFlight = false;
@@ -720,12 +726,45 @@ export class PlanPage implements OnDestroy {
     return price$;
   }
 
+  private account(id: string): Observable<Account> {
+    const known = this.accounts.get(id);
+    if (known) return known;
+    const account$ = this.accountService
+      .getAccount(id)
+      .pipe(shareReplay({ bufferSize: 1, refCount: false }));
+    this.accounts.set(id, account$);
+    return account$;
+  }
+
+  /**
+   * cTrader takes the stop and the target of an order at market as distances. A simulated account keeps
+   * the levels. False when the account cannot be read: the page then shows the plan's levels only.
+   */
+  keepsDistances(plan: TradePlanResponse): Observable<boolean> {
+    const id = plan.tradingAccountId;
+    const known = this.distanceKeepers.get(id);
+    if (known) return known;
+    const keeps$ = forkJoin([this.account(id), this.brokerAccountService.list()]).pipe(
+      map(([account, brokers]) => {
+        const broker = brokers.find((candidate) => candidate.id === account.brokerAccountId);
+        return (
+          broker?.executionMode === 'LIVE' &&
+          broker.provider === CTRADER_PROVIDER_REGISTRATION_REFERENCE
+        );
+      }),
+      catchError(() => of(false)),
+      shareReplay({ bufferSize: 1, refCount: false }),
+    );
+    this.distanceKeepers.set(id, keeps$);
+    return keeps$;
+  }
+
   /** The identifier of the account stays when its name cannot be read. */
   accountName(plan: TradePlanResponse): Observable<string> {
     const id = plan.tradingAccountId;
     const known = this.accountNames.get(id);
     if (known) return known;
-    const name$ = this.accountService.getAccount(id).pipe(
+    const name$ = this.account(id).pipe(
       map((account) => account.name || id),
       catchError(() => of(id)),
       startWith(id),
