@@ -4,15 +4,18 @@ FROM maven:3.9-eclipse-temurin-21 AS build
 COPY risk-domain/pom.xml /risk-domain/pom.xml
 COPY risk-domain/src /risk-domain/src
 
-# Build and install risk-domain into local Maven repository
-RUN mvn -f /risk-domain/pom.xml install -DskipTests
-
 # Copy trading-core source
 COPY trading-core/pom.xml /trading-core/pom.xml
 COPY trading-core/src /trading-core/src
 
-# Build trading-core with reactor (includes risk-domain from local repo)
-RUN mvn -f /trading-core/pom.xml -am clean package -DskipTests
+# The Maven repository is kept between builds, so a code change does not download
+# every dependency again. Tests run in the CI, not here.
+# The local modules are installed in the same step as the service. The kept
+# repository is not part of the image layers, so a separate step could be reused
+# while the repository no longer holds the module.
+RUN --mount=type=cache,id=trading-os-m2-trading-core,target=/root/.m2/repository \
+    mvn -f /risk-domain/pom.xml install -DskipTests \
+    && mvn -f /trading-core/pom.xml -am clean package -DskipTests
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
