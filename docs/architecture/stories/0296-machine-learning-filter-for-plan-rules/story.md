@@ -60,7 +60,18 @@ The invented trades are independent. Real ones often happen together, so the rea
 - [x] It finds an advantage hidden in invented prices.
 - [x] Changing the later prices never changes an earlier decision.
 - [x] The same prices always give the same result.
-- [ ] The result on the long cTrader history is written, also when it is bad.
+- [x] The result on the long cTrader history is written, also when it is bad.
+
+## Result on the Long History
+
+Run on 2026-12-30, on the same prices as Story 0294, from January 2021 to June 2026. **The filter does not help.**
+
+| Stop | Kept trades | With the filter | Without | Mixed-up data does as well |
+|---|---|---|---|---|
+| 1.5 ATR | 4,372 of 16,108 | -0.04 R [-0.09 ; +0.01] | -0.06 R | 59 % of the time |
+| 3 ATR | 5,304 of 12,270 | -0.01 R [-0.05 ; +0.02] | -0.01 R | 18 % of the time |
+
+So the lack of prices was not the reason of the first result. These nine facts do not separate the good trades from the bad ones.
 
 ## Implementation Notes
 

@@ -49,7 +49,7 @@ show about 0.1 R. The costs are 1.0 pip on EUR/USD and 1.4 pip on GBP/USD for a 
       the number of rules, it would have been 233 out of 400.
 - [x] It finds a known advantage in invented prices.
 - [x] The same prices and rules always give the same result, and no decision uses a later price.
-- [ ] The 42 rules run on the longest cTrader history available, and the result is written, also when it is bad.
+- [x] The 42 rules run on the longest cTrader history available, and the result is written, also when it is bad.
 
 ## Implementation Notes
 
@@ -68,6 +68,18 @@ show about 0.1 R. The costs are 1.0 pip on EUR/USD and 1.4 pip on GBP/USD for a 
   jumped over the stops, which created a false gain. With fine steps, the result above was obtained. Real fills worse than the stop are
   not measured, so the costs must be chosen with care.
 - **Final part.** From 1 August 2026. It can be used after the final checks of Stories 0291 and 0293, and when it has 26 weeks.
+
+## Result on the Long History
+
+Run on 2026-12-30, on cTrader candles of one hour from January 2021 to June 2026, EUR/USD and GBP/USD, 1,141 to 4,230 trades for each rule.
+
+- **No rule deserves the final check.** 41 of the 42 rules lose money or stay near zero, between -0.14 R and +0.03 R for each trade.
+- The best one, a breakout after a quiet day, gives +0.04 R [-0.06 ; +0.14]. This is not different from luck.
+- On ten months, the best rule had +0.12 R. This advantage disappeared with more prices.
+- **The costs are not the reason.** With costs near the measured ones (0.6 pip on EUR/USD and 0.9 on GBP/USD, instead of 1.0 and 1.4), the
+  best rule gives +0.06 R [-0.03 ; +0.16], and still no rule passes.
+- The spread of each hour was not used: it is not measured yet on GBP/USD.
+- The prices after June 2026 were not used here, so the final part is still new for the rules.
 
 ## Next Increments
 
