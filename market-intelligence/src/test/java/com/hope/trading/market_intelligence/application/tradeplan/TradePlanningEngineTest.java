@@ -158,6 +158,48 @@ class TradePlanningEngineTest {
     }
 
     @Test
+    void theEntryPriceLimitStaysWithTheStoredPlanAndTheOlderOnesHaveNone() throws Exception {
+        var environment = TradePlanTestFixtures.environment();
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules();
+
+        var result = environment.service().createManual(atMarket(environment, new BigDecimal("101")), "limited");
+
+        var execution = ((TradePlanningResult.Success) result).plan().execution();
+        var stored = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.valueToTree(execution);
+        assertThat(mapper.treeToValue(stored, ExecutionParameters.class).entryPriceLimit()).isEqualByComparingTo("101");
+        stored.remove("entryPriceLimit");
+        assertThat(mapper.treeToValue(stored, ExecutionParameters.class).entryPriceLimit()).isNull();
+        assertThatThrownBy(() -> environment.service()
+                .createManual(atMarket(environment, new BigDecimal("101.5")), "limited"))
+                .isInstanceOf(TradePlanIdempotencyException.class);
+    }
+
+    @Test
+    void refusesAnEntryPriceLimitBetterThanTheReferencePriceOrAtTheTarget() {
+        var environment = TradePlanTestFixtures.environment();
+        var execution = ((TradePlanningResult.Success) environment.service()
+                .createManual(atMarket(environment, new BigDecimal("100")))).plan().execution();
+
+        for (String limit : List.of("99.99", "102")) {
+            assertThatThrownBy(() -> new ExecutionParameters(execution.instrument(), execution.direction(),
+                    execution.entry(), execution.stopLoss(), execution.takeProfits(), execution.positionSizing(),
+                    execution.riskReward(), execution.expiration(), execution.managementRules(),
+                    execution.instrumentProvider(), execution.instrumentProductType(), execution.referencePrice(),
+                    new BigDecimal(limit))).hasMessageContaining("entry price limit");
+        }
+    }
+
+    private ManualTradePlanningRequest atMarket(TradePlanTestFixtures.Environment environment, BigDecimal limit) {
+        ManualTradePlanningRequest base = manualRequest(environment);
+        return new ManualTradePlanningRequest(base.planningContextId(), base.contextVersion(), base.actorId(),
+                base.tradingAccountId(), base.instrument(), base.direction(),
+                new EntryStrategy(EntryType.MARKET, null, Set.of()), base.stopLoss(), base.takeProfits(),
+                base.positionSizing(), base.referencePrice(), base.expiresAt(), base.expirationPolicy(),
+                base.thesis(), base.confirmationConditions(), base.invalidationConditions(), base.managementRules(),
+                base.instrumentProvider(), base.instrumentProductType(), limit);
+    }
+
+    @Test
     void manualFlowReplaysTheSamePlanForTheSameIdempotencyKey() {
         var environment = TradePlanTestFixtures.environment();
         ManualTradePlanningRequest request = manualRequest(environment);

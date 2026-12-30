@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.risk.application;
 
+import com.hope.trading.trading_core.shared.domain.model.EntryPriceLimit;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -45,7 +46,8 @@ public final class RiskEvaluationModels {
         /** One French sentence with the measured value and the limit (ADR-108), or null without them. */
         @JsonProperty("detail")
         public String detail() {
-            return RiskLimitText.sentence(code, metrics).orElse(null);
+            return RiskLimitText.sentence(code, metrics)
+                    .or(() -> EntryPriceLimit.sentence(code, metrics)).orElse(null);
         }
     }
 

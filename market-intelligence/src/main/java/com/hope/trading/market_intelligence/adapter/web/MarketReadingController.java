@@ -66,6 +66,9 @@ public class MarketReadingController {
             @RequestParam List<BigDecimal> targets,
             @RequestParam(required = false) CheckedIdea.Origin origin) {
         UUID trader = traderOf(authentication);
+        if (origin == CheckedIdea.Origin.MARKET_INTELLIGENCE) {
+            throw new MarketReadingException("IDEA_ORIGIN_RESERVED", "Only the service gives this origin", 422);
+        }
         TradeIdea idea = new TradeIdea(marketId, direction, entryType, entryPrice, stopLoss, targets);
         TradeIdeaCheck check = ideas.check(idea);
         if (origin != null) checkedIdeas.keep(trader, origin, idea, check);

@@ -47,7 +47,7 @@ import { MarketStreamRequest } from '../../../core/models/market-stream-request'
 import { MarketStreamType } from '../../../core/models/market-stream-type';
 import { newIdempotencyKey } from '../../../core/utils/idempotency-key';
 import { keepLive } from '../../../core/utils/keep-live';
-import { LivePrice, PlanLivePrice } from './plan-live-price';
+import { beyondEntryPriceLimit, LivePrice, PlanLivePrice } from './plan-live-price';
 import { PlanStrategyNotice } from './plan-strategy-notice';
 import { MarketChartComponent } from '../../markets/market-chart-component/market-chart-component';
 import { durationText } from '../../../core/utils/duration-text';
@@ -173,6 +173,7 @@ export class PlanPage implements OnDestroy {
   readonly priceFormat = '1.2-10';
 
   readonly productTypeLabel = marketProductTypeLabel;
+  readonly beyondLimit = beyondEntryPriceLimit;
 
   formatMarketPrice(value: number, market: MarketResponse | undefined): string {
     const precision = marketPricePrecision(market);
@@ -736,6 +737,8 @@ export class PlanPage implements OnDestroy {
 
   /** Time between the plan prepared by the agent and the order. Null when it is not known. */
   timeToOrder(preparedAt: string | undefined, execution: ExecutionDto): string | null {
+    // Refused just before the order: there is no order.
+    if (execution.status === 'RISK_REVALIDATION_REJECTED') return null;
     const seconds = Math.round(
       (Date.parse(execution.createdAt) - Date.parse(preparedAt ?? '')) / 1000,
     );

@@ -13,6 +13,9 @@ import com.hope.trading.trading_core.model.Account;
 import com.hope.trading.trading_core.repository.AccountRepository;
 import com.hope.trading.trading_core.security.AgentPrincipal;
 import com.hope.trading.trading_core.shared.domain.model.InstrumentFinancialContract;
+import com.hope.trading.trading_core.shared.domain.model.EntryPriceLimit;
+import com.hope.trading.trading_core.tradeplanning.agentpreparation.AgentPlanPreparationDtos.Direction;
+import com.hope.trading.trading_core.tradeplanning.agentpreparation.AgentPlanPreparationDtos.EntryType;
 import com.hope.trading.trading_core.tradeplanning.agentpreparation.AgentPlanPreparationDtos.PreparationRecord;
 import com.hope.trading.trading_core.tradeplanning.agentpreparation.AgentPlanPreparationDtos.Prepared;
 import com.hope.trading.trading_core.tradeplanning.agentpreparation.AgentPlanPreparationDtos.Request;
@@ -128,7 +131,7 @@ public class AgentPlanPreparationService {
                     plain(preparation.quantity() == null ? request.quantity() : preparation.quantity()),
                     plain(preparation.monetaryRisk()), request.thesis(),
                     distinct(request.confirmationConditions()), distinct(request.invalidationConditions()),
-                    distinct(request.managementRules())), planKey(preparation.id()));
+                    distinct(request.managementRules()), plain(request.entryPriceLimit())), planKey(preparation.id()));
         } catch (ManualTradePlanException refusal) {
             if (refusal.status() >= 500) throw failure(503, "PLAN_CREATION_OUTCOME_UNKNOWN");
             // After an unconfirmed attempt, the plan may exist: a refusal now does not prove the contrary.
@@ -176,6 +179,12 @@ public class AgentPlanPreparationService {
             allocated = allocated.add(target.allocationPercent());
         }
         if (allocated.compareTo(BigDecimal.valueOf(100)) > 0) throw failure(422, "TAKE_PROFIT_ALLOCATION_INVALID");
+        EntryPriceLimit.problem(request.entryPriceLimit(), request.entryType() == EntryType.MARKET,
+                request.direction() == Direction.LONG, measure.entryPrice(),
+                request.takeProfits().stream().map(Target::price).toList()).ifPresent(code -> {
+            throw failure(422, code);
+        });
+        if (request.entryPriceLimit() != null) measure.requirePrecision(request.entryPriceLimit());
         measure.requirePrecision(measure.entryPrice());
         measure.requirePrecision(request.stopLoss());
         request.takeProfits().forEach(target -> measure.requirePrecision(target.price()));
@@ -194,7 +203,7 @@ public class AgentPlanPreparationService {
                 plan.takeProfits() == null ? List.of()
                         : plan.takeProfits().stream().map(AgentPlanPreparationService::text).toList(),
                 text(plan.monetaryRisk()), text(plan.riskReward()), account.getBaseCurrency(), plan.expiresAt(),
-                text(preparation.riskAmount()));
+                text(preparation.riskAmount()), text(plan.entryPriceLimit()));
     }
 
     private UUID authorize(AgentPrincipal agent, UUID brokerAccountId, String correlationId) {

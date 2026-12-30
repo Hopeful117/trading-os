@@ -12,7 +12,12 @@ import java.util.Objects;
  *
  * @see ADR-032 — Represent Trade Plan Entry Intent Explicitly
  */
-public record EntryIntent(OrderType orderType, BigDecimal price, BigDecimal referencePrice) {
+public record EntryIntent(OrderType orderType, BigDecimal price, BigDecimal referencePrice,
+                          BigDecimal entryPriceLimit) {
+    public EntryIntent(OrderType orderType, BigDecimal price, BigDecimal referencePrice) {
+        this(orderType, price, referencePrice, null);
+    }
+
     public EntryIntent(OrderType orderType, BigDecimal price) {
         this(orderType, price, null);
     }
@@ -26,6 +31,9 @@ public record EntryIntent(OrderType orderType, BigDecimal price, BigDecimal refe
         }
         if (referencePrice != null && referencePrice.signum() <= 0) {
             throw new IllegalArgumentException("reference price must be positive");
+        }
+        if (entryPriceLimit != null && (orderType != OrderType.MARKET || entryPriceLimit.signum() <= 0)) {
+            throw new IllegalArgumentException("only a MARKET entry intent can have a positive price limit");
         }
     }
 

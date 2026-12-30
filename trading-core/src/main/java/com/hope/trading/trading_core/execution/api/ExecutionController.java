@@ -26,14 +26,16 @@ public class ExecutionController {
     private final QueryExecutionService query;
     private final BrokerOrderRepositoryPort orders;
     private final ExecutionAttemptRepositoryPort attempts;
+    private final EntryPriceRefusalQuery entryPriceRefusals;
     public ExecutionController(ValidateAndCreateService validation, ExecuteTradeService execution,
             RetryExecutionService retry, RetryT1ExecutionService retryT1,
             CancelExecutionService cancellation,
             RecoverExecutionService recovery, QueryExecutionService query,
-            BrokerOrderRepositoryPort orders, ExecutionAttemptRepositoryPort attempts){
+            BrokerOrderRepositoryPort orders, ExecutionAttemptRepositoryPort attempts,
+            EntryPriceRefusalQuery entryPriceRefusals){
         this.validation=validation;this.execution=execution;this.retry=retry;this.retryT1=retryT1;
         this.cancellation=cancellation;this.recovery=recovery;this.query=query;
-        this.orders=orders;this.attempts=attempts;
+        this.orders=orders;this.attempts=attempts;this.entryPriceRefusals=entryPriceRefusals;
     }
     @PostMapping("/validate")
     public ResponseEntity<ExecutionDto> validateAndCreate(
@@ -92,7 +94,8 @@ public class ExecutionController {
             com.hope.trading.trading_core.execution.domain.aggregate.ExecutionIntent intent){
         return ExecutionDto.from(intent,
                 orders.findByIntentId(intent.id()),
-                attempts.findLatestByIntentId(intent.id()));
+                attempts.findLatestByIntentId(intent.id()),
+                entryPriceRefusals.of(intent));
     }
     private com.hope.trading.trading_core.execution.domain.aggregate.ExecutionIntent requireOwned(
             java.util.UUID id,Authentication authentication){

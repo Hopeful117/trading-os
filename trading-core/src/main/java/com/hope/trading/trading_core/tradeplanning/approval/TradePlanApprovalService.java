@@ -147,6 +147,7 @@ public class TradePlanApprovalService {
             values.put("instrument", plan.instrument()); values.put("direction", plan.direction()); values.put("entryType", plan.entryType());
             values.put("entryPrice", plan.entryPrice()); values.put("stopLoss", plan.stopLoss()); values.put("takeProfits", plan.takeProfits());
             values.put("quantity", plan.quantity()); values.put("notional", plan.notional()); values.put("monetaryRisk", plan.monetaryRisk());
+            if (plan.entryPriceLimit() != null) values.put("entryPriceLimit", plan.entryPriceLimit());
             return hex(MessageDigest.getInstance("SHA-256").digest(mapper.writeValueAsBytes(values)));
         } catch (Exception error) { throw new IllegalStateException("approval digest failed", error); }
     }

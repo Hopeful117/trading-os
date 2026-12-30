@@ -230,7 +230,8 @@ public class TradePlanRiskHandoffService {
                          new TradePlanRiskSnapshot.Expiration(
                                  execution.expiration().expiresAt(),
                                  execution.expiration().policy()),
-                         execution.managementRules(), execution.referencePrice()),
+                         execution.managementRules(), execution.referencePrice(),
+                         execution.entryPriceLimit()),
                 new TradePlanRiskSnapshot.Rationale(
                         plan.rationale().opportunities().stream()
                         .map(reference -> opportunity(reference.id().value(), reference.version().value()))

@@ -20,12 +20,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
 
 /** Keeps the checked ideas, and writes what happened next once they are over. It changes no plan, risk or order. */
 @Service
@@ -34,8 +34,10 @@ public class CheckedIdeaService {
     static final Duration REVISION = Duration.ofHours(1);
     static final int ENOUGH_IDEAS = 30;
     static final int MAX_LISTED = 100;
+    static final CheckedIdeas.Rules MEASURED_WITH = new CheckedIdeas.Rules(IdeaResultCalculator.LONGEST_LIFE.toHours(),
+            REVISION.toMinutes(), ENOUGH_IDEAS, false, false, false);
     private static final Duration DEFAULT_PERIOD = Duration.ofDays(30);
-    private static final long OLDEST_LIVE_PRICE_SECONDS = 120;
+    static final long OLDEST_LIVE_PRICE_SECONDS = 120;
     /** The provider has the time to publish the last candles. */
     private static final Duration PUBLICATION_DELAY = Duration.ofMinutes(30);
     private static final Duration GIVE_UP = Duration.ofDays(7);
@@ -63,7 +65,7 @@ public class CheckedIdeaService {
                     check.symbol(), checkedAt, IdeaResultCalculator.endOf(checkedAt), idea.direction(),
                     idea.entryType(), check.entryPrice(), idea.stopLoss(), idea.targets(),
                     live ? check.spread().value() : null,
-                    check.spreadAhead() == null ? null : check.spreadAhead().usualMaximum(), null));
+                    check.spreadAhead() == null ? null : check.spreadAhead().usualMaximum(), null, null));
         } catch (RuntimeException exception) {
             log.warn("Checked idea not kept market={}", idea.marketId(), exception);
         }
@@ -103,10 +105,29 @@ public class CheckedIdeaService {
     }
 
     private List<OhlcResponse> candles(CheckedIdea idea) {
+        return candles(idea, idea.endsAt());
+    }
+
+    /**
+     * True when the idea is over. The stop or the target can be known before its last hour. Without them, the idea is
+     * still open, and the regular work measures it after its end.
+     */
+    boolean finishedEarly(CheckedIdea idea) {
+        Instant now = clock.instant();
+        Instant until = now.truncatedTo(ChronoUnit.MINUTES);
+        if (!until.isBefore(idea.endsAt())) return true;
+        if (!until.isAfter(IdeaResultCalculator.firstMinute(idea.checkedAt()))) return false;
+        Result result = IdeaResultCalculator.measure(idea, candles(idea, until));
+        if (result.outcome() != Outcome.STOP && result.outcome() != Outcome.FIRST_TARGET) return false;
+        store.finish(idea.ideaId(), result, now.truncatedTo(ChronoUnit.MILLIS));
+        return true;
+    }
+
+    private List<OhlcResponse> candles(CheckedIdea idea, Instant until) {
         List<OhlcResponse> candles = new ArrayList<>();
         Instant from = IdeaResultCalculator.firstMinute(idea.checkedAt());
-        while (from.isBefore(idea.endsAt())) {
-            Instant to = from.plus(PAGE).isBefore(idea.endsAt()) ? from.plus(PAGE) : idea.endsAt();
+        while (from.isBefore(until)) {
+            Instant to = from.plus(PAGE).isBefore(until) ? from.plus(PAGE) : until;
             candles.addAll(marketData.findOhlcRange(idea.marketId(), "ONE_MINUTE", from, to));
             from = to;
         }
@@ -118,9 +139,8 @@ public class CheckedIdeaService {
         List<CheckedIdea> ideas = store.of(ownerId, from);
         Set<UUID> revised = revised(ideas);
         List<CheckedIdea> listed = ideas.subList(Math.max(0, ideas.size() - MAX_LISTED), ideas.size()).reversed();
-        return new CheckedIdeas(from, new CheckedIdeas.Rules(IdeaResultCalculator.LONGEST_LIFE.toHours(),
-                REVISION.toMinutes(), ENOUGH_IDEAS, false, false, false),
-                Arrays.stream(Origin.values()).map(origin -> summary(origin, ideas, revised)).toList(),
+        return new CheckedIdeas(from, MEASURED_WITH,
+                Stream.of(Origin.TRADER, Origin.CLAUDE).map(origin -> summary(origin, ideas, revised)).toList(),
                 listed.stream().map(idea -> listed(idea, revised.contains(idea.ideaId()))).toList(),
                 ideas.size() - listed.size());
     }
@@ -142,7 +162,7 @@ public class CheckedIdeaService {
         return revised;
     }
 
-    private static CheckedIdeas.Summary summary(Origin origin, List<CheckedIdea> ideas, Set<UUID> revised) {
+    static CheckedIdeas.Summary summary(Origin origin, List<CheckedIdea> ideas, Set<UUID> revised) {
         List<CheckedIdea> own = ideas.stream().filter(idea -> idea.origin() == origin).toList();
         List<CheckedIdea> counted = own.stream().filter(idea -> !revised.contains(idea.ideaId())).toList();
         List<BigDecimal> values = counted.stream().filter(idea -> idea.result() != null && idea.result().r() != null)

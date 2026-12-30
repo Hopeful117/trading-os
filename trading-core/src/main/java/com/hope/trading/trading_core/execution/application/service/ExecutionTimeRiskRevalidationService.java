@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.execution.application.service;
 
+import com.hope.trading.trading_core.shared.domain.model.EntryPriceLimit;
 import com.hope.trading.risk.audit.ContextMetadata;
 import com.hope.trading.risk.audit.TraceMetadata;
 import com.hope.trading.risk.context.RiskEvaluationContextBuilder;
@@ -272,6 +273,15 @@ public class ExecutionTimeRiskRevalidationService {
                  currentAssets.stream().distinct().map(asset -> new MarketValuationPort.Asset(asset, asset)).toList(),
                  MarketValuationPort.FreshnessRequirement.t1());
         requireComplete(current, "CURRENT_MARKET_VALUATION_UNAVAILABLE");
+        BigDecimal entryPriceLimit = plan.entryIntent() == null ? null : plan.entryIntent().entryPriceLimit();
+        if (entryPriceLimit != null) {
+            BigDecimal price = fact(current, "proposed").sourcePrice();
+            if (price == null) throw unavailable("CURRENT_MARKET_VALUATION_UNAVAILABLE");
+            if (EntryPriceLimit.exceeded(entryPriceLimit, direction(plan.direction()) == TradeDirection.LONG, price)) {
+                return refuseBeyondEntryPriceLimit(intent, plan, t1EvaluationId, correlationId,
+                        EntryPriceLimit.values(entryPriceLimit, price), now);
+            }
+        }
 
         BigDecimal balance = valueAssets(brokerSnapshot.assetBalances(), current);
         BigDecimal accountRate = assetRate(current, brokerSnapshot.account().valuationAsset());
@@ -447,13 +457,35 @@ public class ExecutionTimeRiskRevalidationService {
                 }
                 return new T1Outcome(t1EvaluationId, decision, null, true);
             } else if (decision == RiskDecision.REJECTED) {
-                lifecycle.riskRejected(intent, t1EvaluationId, now);
+                reject(intent, t1EvaluationId, now);
                 return new T1Outcome(t1EvaluationId, decision, null, false);
             }
         }
 
         lifecycle.riskUnavailable(intent, t1EvaluationId, "RISK_EVALUATION_INCOMPLETE", now);
         return new T1Outcome(t1EvaluationId, null, "RISK_EVALUATION_INCOMPLETE", false);
+    }
+
+    /** The trader's own condition is not met (ADR-116). The risk rules are not evaluated and nothing is sent. */
+    private T1Outcome refuseBeyondEntryPriceLimit(ExecutionIntent intent, TradePlanRiskPort.Snapshot plan,
+                                                  UUID t1EvaluationId, UUID correlationId,
+                                                  Map<String, BigDecimal> values, Instant now) {
+        Response response = new Response(t1EvaluationId, plan.tradePlanId(), plan.tradePlanVersion(),
+                plan.tradingAccountId(), EvaluationStatus.COMPLETED.name(), RiskDecision.REJECTED.name(), false,
+                List.of(new Reason(EntryPriceLimit.EXCEEDED, null, "BLOCKING",
+                        "The price is beyond the entry price limit of the trader", values)),
+                List.of(), Map.of(), now, new Trace(correlationId, ENGINE_VERSION, Map.of(), Map.of(), Map.of()));
+        persistence.t1Evaluation(t1EvaluationId, intent.id().value(), intent.riskApproval().evaluationId(),
+                plan.tradingAccountId(), now, response.status(), response.decision(), null,
+                1, response, persistence.write(response), now);
+        reject(intent, t1EvaluationId, now);
+        return new T1Outcome(t1EvaluationId, RiskDecision.REJECTED, null, false);
+    }
+
+    /** An execution whose earlier check was unavailable must be validated before it can be rejected. */
+    private void reject(ExecutionIntent intent, UUID t1EvaluationId, Instant now) {
+        if (intent.status() == ExecutionStatus.RISK_REVALIDATION_UNAVAILABLE) lifecycle.validate(intent, now);
+        lifecycle.riskRejected(intent, t1EvaluationId, now);
     }
 
     private T1Outcome persistUnavailableAndTransition(ExecutionIntent intent, UUID accountId,

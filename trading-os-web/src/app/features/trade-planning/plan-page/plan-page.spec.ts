@@ -5,6 +5,7 @@ import { map, Observable, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { RiskDecisionResponse, TradePlanResponse } from '../../../core/models/trade-plan.model';
+import { ExecutionDto } from '../../../core/models/execution.model';
 import { TradePlanService } from '../../../core/services/trade-plan.service';
 import { AccountService } from '../../../core/services/account.service';
 import { ExecutionService } from '../../../core/services/execution.service';
@@ -588,6 +589,28 @@ describe('PlanPage', () => {
     fixture.destroy();
   });
 
+  // The market is at 99.90 / 100.10.
+  it.each([
+    ['SHORT', 99.9, false, 'Prix limite d’entrée : 99.90. Reste 0.00 avant la limite.'],
+    ['SHORT', 100, true, 'Prix limite d’entrée : 100.00, dépassé de 0.10.'],
+    ['LONG', 100.3, false, 'Prix limite d’entrée : 100.30. Reste 0.20 avant la limite.'],
+    ['LONG', 100, true, 'Prix limite d’entrée : 100.00, dépassé de 0.10.'],
+  ])('%s with the limit %s: the order button is disabled = %s', (direction, limit, off, text) => {
+    configureMocks(of({ ...eurUsdPlan('ACCEPTED', 2), direction, entryPriceLimit: limit }));
+    useEurUsdCfdMarket();
+    vi.spyOn(TestBed.inject(TradePlanService), 'getLatestRiskEvaluation').mockReturnValue(
+      of(fakeRiskDecision('APPROVED')),
+    );
+    fixture = TestBed.createComponent(PlanPage);
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement;
+    expect(page.querySelector('[data-testid="execute-button"]').disabled).toBe(off);
+    expect(page.querySelector('[data-testid="plan-price-limit"]').textContent).toContain(text);
+    expect(readback().join()).toContain(direction === 'LONG' ? '(maximum' : '(minimum');
+    fixture.destroy();
+  });
+
   it('keeps the send screen usable when the market has no live price', () => {
     configureMocks(of(eurUsdPlan('ACCEPTED')));
     fixture = TestBed.createComponent(PlanPage);
@@ -886,6 +909,37 @@ describe('PlanPage', () => {
     expect(fixture.nativeElement.textContent).toContain('BTC/EUR');
     expect(fixture.nativeElement.textContent).toContain('acc-1');
     expect(fixture.nativeElement.querySelector('[data-testid="positions-link"]')).toBeTruthy();
+  });
+
+  it('says that the plan is finished when the price passed its limit', () => {
+    const reason = 'Le prix de vente (1.0598) est au-dessous de votre limite (1.0599).';
+    configureMocks(of(fakePlan('ACCEPTED')));
+    vi.spyOn(TestBed.inject(ExecutionService), 'execute').mockReturnValue(
+      of({
+        id: 'exec-1',
+        status: 'RISK_REVALIDATION_REJECTED',
+        failureCode: 'ENTRY_PRICE_LIMIT_EXCEEDED',
+        failureReason: reason,
+      } as ExecutionDto),
+    );
+    fixture = TestBed.createComponent(PlanPage);
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('[data-testid="evaluate-risk-button"]').click();
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('[data-testid="execute-button"]').click();
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement;
+    expect(page.querySelector('.failure-reason').textContent).toContain(reason);
+    // On a phone the buttons cover the end of the page: the reason comes first.
+    const facts = page.querySelector('[data-testid="execution-context"]');
+    expect(page.querySelector('.failure-reason').compareDocumentPosition(facts)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(page.querySelector('[data-testid="time-to-order"]')).toBeNull();
+    const refusal = page.querySelector('[data-testid="entry-price-refusal"]').textContent;
+    expect(refusal).toContain('Aucun ordre n’a été envoyé. Ce plan est terminé');
+    expect(page.querySelector('[data-testid="retry-t1-button"]')).toBeNull();
   });
 
   it('retries T1 on the existing execution without validating a new intent', () => {

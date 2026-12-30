@@ -52,6 +52,10 @@ def prepare_trade_plan(
         description="Amount the trader accepts to lose at the stop loss, in the account currency. Trading OS "
                     "calculates the quantity. Only an amount the trader stated: never choose or suggest it.")] = None,
     entry_price: Annotated[Price | None, Field(description="Required for LIMIT, forbidden for MARKET.")] = None,
+    entry_price_limit: Annotated[Price | None, Field(
+        description="Last price the trader accepts for a MARKET entry: the lowest one for SHORT, the highest one "
+                    "for LONG. Trading OS refuses to send the order beyond it, and this plan is then finished. "
+                    "Only a price the trader stated: you may ask for it, never choose it.")] = None,
     management_rules: Annotated[list[Condition] | None, Field(max_length=10,
                                                               description="Optional management rules.")] = None,
 ) -> str:
@@ -71,6 +75,7 @@ def prepare_trade_plan(
         "entryPrice": None if entry_price is None else plain_number(entry_price),
         "quantity": None if quantity is None else plain_number(quantity),
         "riskAmount": None if risk_amount is None else plain_number(risk_amount),
+        "entryPriceLimit": None if entry_price_limit is None else plain_number(entry_price_limit),
         "stopLoss": plain_number(stop_loss),
         "stopRationale": stop_rationale,
         "takeProfits": [{"price": plain_number(target.price),

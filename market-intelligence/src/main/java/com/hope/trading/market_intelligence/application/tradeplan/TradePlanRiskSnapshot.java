@@ -21,7 +21,7 @@ public record TradePlanRiskSnapshot(
             String direction, Entry entry, StopLoss stopLoss,
              List<TakeProfit> takeProfits, PositionSizing positionSizing,
              BigDecimal riskRewardRatio, Expiration expiration, Set<String> managementRules,
-             BigDecimal referencePrice
+             BigDecimal referencePrice, BigDecimal entryPriceLimit
     ) { }
 
     public record Entry(String type, BigDecimal price, Set<String> conditions) { }
