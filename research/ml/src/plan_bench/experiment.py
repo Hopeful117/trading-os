@@ -45,6 +45,29 @@ class Experiment:
         text = json.dumps([rule.name, sorted(self.markets)])
         return hashlib.sha256(text.encode()).hexdigest()[:12]
 
+    def filters(self, model: str) -> list[Filter]:
+        groups = {}
+        for rule in self.rules:
+            groups.setdefault((rule.stop_atr, rule.target_r, rule.max_hours), []).append(rule)
+        return [Filter(model, tuple(rules)) for rules in groups.values()]
+
+    def filter_id(self, value: Filter) -> str:
+        text = json.dumps([value.name, sorted(rule.idea for rule in value.rules), sorted(self.markets)])
+        return hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
+@dataclass(frozen=True)
+class Filter:
+    """One model for all the rules with the same stop, target and duration."""
+    model: str
+    rules: tuple[Rule, ...]
+
+    @property
+    def name(self) -> str:
+        rule = self.rules[0]
+        return (f"{self.model} {len(self.rules)} ideas stop={rule.stop_atr:g}ATR target={rule.target_r:g}R "
+                f"max={rule.max_hours}h")
+
 
 def read(path: str | Path) -> Experiment:
     value = json.loads(Path(path).read_text(encoding="utf-8"))
