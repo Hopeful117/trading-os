@@ -2,7 +2,7 @@
 
 **Status:** Proposed on 2026-12-30, waiting for approval
 **Primary module:** `trading-core`
-**Baseline:** PR 374 at `3b607f03`, which adds `V81`. This Story starts after its merge.
+**Baseline:** `main` at `762c3d2a`, the merge of PR 374, which adds `V81`
 
 ## Goal
 
@@ -11,16 +11,25 @@ detected as fast as today.
 
 ## Problem
 
-Found by reading the code. The sizes come from the installed database, except where an estimate is stated.
+Found by reading the code, then measured on the installed database on 2026-12-30, with read-only queries.
 
 1. **Every check is recorded.** `ScheduledChallengeMonitoringTrigger` runs every 5 seconds. Each active PAPER challenge records a
    complete evaluation each time, even when nothing changed since the previous one.
 2. **One evaluation is six rows, not one.** `AccountRiskMonitoringService` writes four rows in `risk_component_snapshot`, one in
-   `risk_context_snapshot` and one in `risk_evaluation`. The last table has about 2.5 million rows and 4.6 GB. The two others would
-   then have about 10 million and 2.5 million rows, which can explain the rest of the 13 GB. **To confirm** on the installed database.
+   `risk_context_snapshot` and one in `risk_evaluation`. These three tables hold almost all of the 13 GB:
+
+   | Table | Rows | Size with indexes |
+   |---|---|---|
+   | `risk_component_snapshot` | 9,989,752 | 5,462 MB |
+   | `risk_evaluation` | 2,497,702 | 4,578 MB |
+   | `risk_context_snapshot` | 2,497,632 | 2,939 MB |
+
 3. **Nothing is ever deleted.** The trigger of `V3` refuses any update or deletion in these three tables.
 
-Estimate: 13 GB for 2.5 million evaluations is about 5 KB each. Three challenges then add about 270 MB per day of operation.
+4. **The rows repeat the same result.** Three PAPER challenges have about 830,000 evaluations each since 2026-10-27. For each account, the
+   daily loss, the total loss, the decision and the status have a single value in all of them. No trade is known on these accounts.
+
+The installed version recorded 51,210 evaluations on 2026-12-29. At about 5.4 KB each, this is an estimate of 270 MB per day.
 
 **What reads these rows:** the Challenges page reads only the latest one, and only if it is less than 24 hours old. A LIVE evaluation
 can read the balance at the start of the day from an earlier one. A challenge that is passed or breached keeps the identifier of the
