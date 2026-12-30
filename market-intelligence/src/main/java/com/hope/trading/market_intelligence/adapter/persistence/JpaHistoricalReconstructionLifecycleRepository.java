@@ -7,8 +7,6 @@ import com.hope.trading.market_intelligence.domain.research.HistoricalReconstruc
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -17,14 +15,10 @@ import java.util.UUID;
 public class JpaHistoricalReconstructionLifecycleRepository
         implements HistoricalReconstructionLifecycleRepository {
     private final SpringDataHistoricalReconstructionLifecycleRepository repository;
-    private final TransactionTemplate requiresNew;
 
     public JpaHistoricalReconstructionLifecycleRepository(
-            SpringDataHistoricalReconstructionLifecycleRepository repository,
-            PlatformTransactionManager transactionManager) {
+            SpringDataHistoricalReconstructionLifecycleRepository repository) {
         this.repository = repository;
-        this.requiresNew = new TransactionTemplate(transactionManager);
-        this.requiresNew.setPropagationBehavior(TransactionTemplate.PROPAGATION_REQUIRES_NEW);
     }
 
     @Override
@@ -68,24 +62,15 @@ public class JpaHistoricalReconstructionLifecycleRepository
         return true;
     }
 
+    /**
+     * One statement, so the database alone decides who comes first. Saving the entity would first read
+     * the row, and would replace the lease of an owner whose insert was just committed.
+     */
     @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean saveIfAbsent(HistoricalReconstructionLifecycle value) {
-        try {
-            return Boolean.TRUE.equals(requiresNew.execute(status -> {
-                JpaHistoricalReconstructionLifecycleEntity entity = new JpaHistoricalReconstructionLifecycleEntity();
-                entity.executionId = value.executionId();
-                entity.leaseId = value.leaseId();
-                entity.status = value.status().name();
-                entity.phase = value.phase().name();
-                entity.outputDirectory = value.outputDirectory();
-                entity.startedAt = value.startedAt();
-                entity.updatedAt = value.updatedAt();
-                repository.saveAndFlush(entity);
-                return true;
-            }));
-        } catch (org.springframework.dao.DataIntegrityViolationException alreadyExists) {
-            return false;
-        }
+        return repository.insertIfAbsent(value.executionId(), value.leaseId(), value.status().name(),
+                value.phase().name(), value.outputDirectory(), value.startedAt(), value.updatedAt()) == 1;
     }
 
     @Override

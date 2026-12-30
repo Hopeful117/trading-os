@@ -161,6 +161,22 @@ class HistoricalReconstructionLifecyclePostgresIntegrationTest {
     }
 
     @Test
+    void lateInsertNeverReplacesTheFirstOwner() throws Exception {
+        context = startContext(false);
+        UUID executionId = insertExecution();
+        UUID firstLease = UUID.randomUUID();
+        HistoricalReconstructionLifecycleRepository repository = repository();
+
+        assertThat(repository.saveIfAbsent(started(executionId, firstLease, "/tmp/generation-a", NOW))).isTrue();
+        assertThat(repository.saveIfAbsent(started(executionId, UUID.randomUUID(), "/tmp/generation-b", NOW)))
+                .isFalse();
+
+        HistoricalReconstructionLifecycle kept = repository.findByExecutionId(executionId).orElseThrow();
+        assertThat(kept.leaseId()).isEqualTo(firstLease);
+        assertThat(kept.outputDirectory()).isEqualTo("/tmp/generation-a");
+    }
+
+    @Test
     void leaseTakeoverIsExclusiveAndStaleGenerationCannotTransition() throws Exception {
         context = startContext(false);
         UUID executionId = insertExecution();
