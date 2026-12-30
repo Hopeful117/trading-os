@@ -69,7 +69,7 @@ Checked with automated tests and, for the page, in a browser with test data. Not
   reads the watch with `read_market_watch`, as before.
 - The watch finds a market by its name, as before, so a spot market is refused when a CFD has the same name.
 - A market added during a reading is read when that reading ends.
-- Migration `V39` of Market Intelligence.
+- Migration `V40` of Market Intelligence (`V39` belongs to Story 0311).
 
 ## Validation
 
