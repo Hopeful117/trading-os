@@ -11,6 +11,8 @@ WARM_UP_HOURS = 500
 MARKET_ZONE = "America/New_York"
 FRIDAY_CLOSE = 17
 LAST_ENTRY_HOURS = 4
+# Around the daily pause the spread was up to 100 times wider than in the day, so no trade starts there.
+PAUSE_HOURS = (17, 18)
 
 
 def _hours_to_weekend(times: pd.DatetimeIndex) -> np.ndarray:
@@ -40,6 +42,7 @@ class Bench:
         local = decided.tz_convert(MARKET_ZONE)
         sunday = (local.dayofweek == 6) & (local.hour >= FRIDAY_CLOSE)
         self.left = np.where(sunday, self.left + 7 * 24, self.left)
+        self.pause = np.isin(local.hour.to_numpy(), PAUSE_HOURS)
         self.first = np.searchsorted(self.times, self.decided)
         self.atr = hours.atr.to_numpy(float)
         self.signals = {}
@@ -52,7 +55,7 @@ class Bench:
     def trades(self, rule: Rule) -> pd.DataFrame:
         signal = self.signal(rule.idea)
         usable = (signal != 0) & (np.arange(len(signal)) >= WARM_UP_HOURS) & (self.left >= LAST_ENTRY_HOURS) \
-            & (self.atr > 0)
+            & (self.atr > 0) & ~self.pause
         rows = []
         free_from = 0
         for index in np.flatnonzero(usable):

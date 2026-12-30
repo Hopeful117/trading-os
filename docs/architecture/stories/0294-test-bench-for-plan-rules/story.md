@@ -17,16 +17,16 @@ version of each idea:
 
 | Idea | Trades | Average after costs | 95 % interval |
 |---|---|---|---|
-| Breakout after a quiet day | 159 | +0.10 R | [-0.11 ; +0.30] |
-| Fade far from the average | 329 | +0.07 R | [-0.11 ; +0.25] |
-| 24 h breakout with the trend | 145 | +0.05 R | [-0.15 ; +0.24] |
-| Failed 24 h breakout | 337 | +0.01 R | [-0.12 ; +0.15] |
+| Breakout after a quiet day | 150 | +0.12 R | [-0.09 ; +0.34] |
+| 24 h breakout with the trend | 136 | +0.10 R | [-0.10 ; +0.31] |
+| Fade far from the average | 325 | +0.03 R | [-0.14 ; +0.21] |
+| Failed 24 h breakout | 335 | +0.01 R | [-0.13 ; +0.15] |
 | London breaks the night | 279 | 0.00 R | [-0.15 ; +0.14] |
-| 24 h breakout | 318 | -0.04 R | [-0.15 ; +0.08] |
-| Pullback in the trend | 193 | -0.11 R | [-0.28 ; +0.06] |
+| 24 h breakout | 302 | -0.02 R | [-0.13 ; +0.10] |
+| Pullback in the trend | 191 | -0.11 R | [-0.29 ; +0.07] |
 
 No rule has a proven advantage. Ten months are too short: they show only an advantage of about 0.2 R or more for each trade. Five years would
-show about 0.1 R. The costs are an assumption: 1.0 pip on EUR/USD and 1.4 pip on GBP/USD for a whole trade.
+show about 0.1 R. The costs are 1.0 pip on EUR/USD and 1.4 pip on GBP/USD for a whole trade.
 
 ## Scope
 
@@ -45,8 +45,8 @@ show about 0.1 R. The costs are an assumption: 1.0 pip on EUR/USD and 1.4 pip on
 
 ## Acceptance Criteria
 
-- [x] On random prices without costs, it announces an advantage at most 5 times out of 100. Seen: 7 out of 400. Without the correction for
-      the number of rules, it would have been 246 out of 400.
+- [x] On random prices without costs, it announces an advantage at most 5 times out of 100. Seen: 9 out of 400. Without the correction for
+      the number of rules, it would have been 233 out of 400.
 - [x] It finds a known advantage in invented prices.
 - [x] The same prices and rules always give the same result, and no decision uses a later price.
 - [ ] The 42 rules run on the longest cTrader history available, and the result is written, also when it is bad.
@@ -57,6 +57,12 @@ show about 0.1 R. The costs are an assumption: 1.0 pip on EUR/USD and 1.4 pip on
   method for all the rules of the journal, not only those of the run.
 - **Entry.** At the first price after the hour that gave the signal. A hole in the prices gives no trade.
 - **A stop crossed by a jump** is filled at the next opening price, so a loss can be more than 1 R.
+- **Costs.** On 2026-12-30, the prices received from cTrader had an average spread of 0.1 pip on EUR/USD and 0.4 pip on GBP/USD in the
+  day. The commission is deduced from four very small orders: 0.5 to 0.7 pip for a whole trade. The costs used here are higher, to leave
+  room for fills worse than expected. The exact commission is still to be read in cTrader.
+- **Daily pause.** Around 17:00 in New York the average spread was 3 pips on EUR/USD and 17 pips on GBP/USD. No trade starts between 17:00
+  and 19:00. A trade that is already open can cross the pause. The candles are BID, so a stop of a sale touched only by a wide spread is
+  not seen, and such a rule can look a little better than it is. This limit was added after the first run, and both runs are in the journal.
 - **Candles of one hour.** On the prices of the study, hours instead of minutes changed the average of a rule by 0.013 R at most.
 - **First check on random prices.** It gave 20 false alarms out of 200. The cause was the invented prices: they moved in large steps and
   jumped over the stops, which created a false gain. With fine steps, the result above was obtained. Real fills worse than the stop are

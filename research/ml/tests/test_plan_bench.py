@@ -116,7 +116,8 @@ class PlanBenchTest(unittest.TestCase):
         self.assertGreater(len(trades), 100)
         self.assertFalse(((opened.dayofweek == 4) & (opened.hour > 13)).any())
         self.assertFalse((opened.dayofweek == 5).any())
-        self.assertTrue(((opened.dayofweek == 6) & (opened.hour >= 17)).any())
+        self.assertFalse(opened.hour.isin([17, 18]).any())
+        self.assertTrue(((opened.dayofweek == 6) & (opened.hour >= 19)).any())
         self.assertTrue((trades["at"].diff().dropna() >= pd.Timedelta(hours=3)).all())
 
     def test_refuses_wrong_files(self):
