@@ -30,6 +30,9 @@ public class ChallengeProgressService {
     /** The account is read automatically every 30 minutes. */
     private static final Duration ACCOUNT_READING_OLD_AFTER = Duration.ofMinutes(35);
 
+    /** The margins follow a reading within seconds, and a failed calculation is tried again after a minute. */
+    private static final Duration MARGINS_EXPECTED_WITHIN = Duration.ofMinutes(2);
+
     private final RiskPersistence riskPersistence;
     private final Clock clock;
     private final BrokerAccountRepository brokerAccounts;
@@ -118,12 +121,12 @@ public class ChallengeProgressService {
                 },
                 challenge.passedAt(), challenge.breachedAt(), challenge.terminalReason(),
                 challenge.terminalRiskEvaluationId(),
-                followUp(account, challenge, phase, dailyReferenceBalance, dailyHeadroom, totalHeadroom, now));
+                followUp(account, challenge, phase, dailyReferenceBalance, dailyHeadroom, totalHeadroom, evaluation, now));
     }
 
     private ChallengeFollowUp followUp(Account account, ChallengeInstance challenge, ChallengePhaseDefinition phase,
                                        BigDecimal dailyReferenceBalance, RiskHeadroom daily, RiskHeadroom total,
-                                       Instant now) {
+                                       RiskPersistence.AccountMonitoringEvaluation evaluation, Instant now) {
         var broker = brokerAccounts == null || account.getBrokerAccountId() == null ? null
                 : brokerAccounts.findById(account.getBrokerAccountId()).orElse(null);
         boolean live = broker != null && broker.executionMode() == ExecutionMode.LIVE;
@@ -145,7 +148,10 @@ public class ChallengeProgressService {
                 active && challenge.endsOn() != null
                         ? Math.max(0, ChronoUnit.DAYS.between(challenge.today(now), challenge.endsOn())) : null,
                 challenge.endedAt(), live, readAt,
-                live && active && (readAt == null || readAt.isBefore(now.minus(ACCOUNT_READING_OLD_AFTER))));
+                live && active && (readAt == null || readAt.isBefore(now.minus(ACCOUNT_READING_OLD_AFTER))),
+                active && evaluation != null ? evaluation.estimatedEquity() : null,
+                live && active && readAt != null && evaluation != null && evaluation.evaluatedAt().isBefore(readAt)
+                        && readAt.isBefore(now.minus(MARGINS_EXPECTED_WITHIN)));
     }
 
     private RiskHeadroom headroom(ChallengeInstance challenge,

@@ -87,6 +87,10 @@ export interface ChallengeFollowUp {
   brokerAccount: boolean;
   accountReadAt: string | null;
   accountReadingOld: boolean;
+  /** Equity behind the margins when Trading OS estimated it because a position is open. */
+  estimatedEquity?: number | null;
+  /** The account was read again since the margins were calculated. */
+  marginsOutdated?: boolean;
 }
 
 export interface ChallengeProblemDetail {
