@@ -278,6 +278,12 @@ def get_trade_ideas() -> str:
     the average. Give the real results only as numbers, without an average of your own when averageR is absent. Explain
     the idea with its facts, and never add a chance to win. Never call it a recommendation.
 
+    A next in lastLooks is announced before it happens: an idea only exists if the candle of one hour ending at
+    candleClosesAt closes above buyAbove or below sellBelow. It is not an idea yet and not a signal: a price that passes
+    a level and comes back gives nothing, and the stop and the target are only known after the close. Never suggest a
+    pending order at these prices: the rule was tested on closes, not on touches. Without next, say nothing is announced
+    for the next hour, which is the usual case.
+
     context is what was around the idea when it was given. It did not choose the idea and is no verdict: never use it to
     add or remove confidence, and never say that an idea is better because of it. A missing key was not read, so say
     nothing about it. highImportanceAnnouncements counts the announcements before endsAt, and currenciesNotCovered

@@ -67,13 +67,8 @@ public class BreakoutAfterAQuietDay implements IdeaRule {
         double low = low(candles, last);
         double close = candles.get(last).close();
         if (close <= high && close >= low) return Optional.empty();
-        double[] ranges = new double[COMPARED];
-        for (int index = 0; index < COMPARED; index++) {
-            int end = last - index;
-            ranges[index] = high(candles, end) - low(candles, end);
-        }
-        double range = ranges[0];
-        double limit = quarter(ranges);
+        double range = high - low;
+        double limit = quietUnder(candles, last);
         double atr = atr(candles);
         if (range >= limit || atr <= 0) return Optional.empty();
         Map<String, Double> facts = new LinkedHashMap<>();
@@ -84,6 +79,24 @@ public class BreakoutAfterAQuietDay implements IdeaRule {
         facts.put("quietUnder", limit);
         facts.put("atr", atr);
         return Optional.of(new Signal(close > high ? TradeDirection.LONG : TradeDirection.SHORT, atr, facts));
+    }
+
+    @Override
+    public Optional<Levels> next(List<Candle> candles) {
+        int next = candles.size();
+        if (next + 1 < neededCandles()) return Optional.empty();
+        double high = high(candles, next);
+        double low = low(candles, next);
+        return high - low < quietUnder(candles, next) ? Optional.of(new Levels(high, low)) : Optional.empty();
+    }
+
+    /** A quarter of the last 480 days of 24 candles were smaller than this, the one before {@code end} included. */
+    private static double quietUnder(List<Candle> candles, int end) {
+        double[] ranges = new double[COMPARED];
+        for (int index = 0; index < COMPARED; index++) {
+            ranges[index] = high(candles, end - index) - low(candles, end - index);
+        }
+        return quarter(ranges);
     }
 
     /** Of the 24 candles before this one. */

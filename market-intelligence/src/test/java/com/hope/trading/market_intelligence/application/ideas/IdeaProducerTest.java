@@ -97,6 +97,21 @@ class IdeaProducerTest {
     }
 
     @Test
+    void announcesTheLevelsOfTheNextCandleWhileNoIdeaIsOpen() {
+        doReturn(Optional.empty()).when(rule).read(any());
+        doReturn(Optional.of(new IdeaRule.Levels(1.101, 1.099))).when(rule).next(any());
+        IdeaProducer producer = producer(HOUR.plus(AFTER));
+        assertThat(look(producer, history(HOUR, 504))).isEqualTo(Answer.NO_SIGNAL);
+        assertThat(producer.read().rules().getFirst().lastLooks().getFirst().next()).isEqualTo(
+                new ProposedIdeas.Next(HOUR.plus(Duration.ofHours(1)), new BigDecimal("1.10100"),
+                        new BigDecimal("1.09900")));
+
+        signal(TradeDirection.LONG);
+        assertThat(look(producer, history(HOUR, 504))).isEqualTo(Answer.IDEA);
+        assertThat(producer.read().rules().getFirst().lastLooks().getFirst().next()).isNull();
+    }
+
+    @Test
     void aSaleIsOpenedAtTheBidAndEndsBeforeTheWeekend() {
         signal(TradeDirection.SHORT);
         Instant friday = Instant.parse("2027-02-12T14:00:00Z");
