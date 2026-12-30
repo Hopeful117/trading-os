@@ -54,10 +54,12 @@ public class IdeaProducer {
     /** The spread is very wide around the daily pause. */
     private static final Set<Integer> PAUSE = Set.of(17, 18);
     private static final int LAST_ENTRY_HOURS = 4;
+    private static final String CONTEXT = "context.";
 
     private final List<IdeaRule> rules;
     private final RangeForecastService candles;
     private final MarketReadingService readings;
+    private final IdeaContext context;
     private final MarketDataClient marketData;
     private final CheckedIdeaService ideas;
     private final CheckedIdeaStore store;
@@ -67,12 +69,13 @@ public class IdeaProducer {
     private final Map<String, Look> looks = new ConcurrentHashMap<>();
 
     public IdeaProducer(List<IdeaRule> rules, RangeForecastService candles, MarketReadingService readings,
-                        MarketDataClient marketData, CheckedIdeaService ideas, CheckedIdeaStore store,
+                        MarketDataClient marketData, IdeaContext context, CheckedIdeaService ideas, CheckedIdeaStore store,
                         MarketWatchProperties properties, Clock clock) {
         this.rules = List.copyOf(rules);
         this.candles = candles;
         this.readings = readings;
         this.marketData = marketData;
+        this.context = context;
         this.ideas = ideas;
         this.store = store;
         this.properties = properties;
@@ -137,8 +140,8 @@ public class IdeaProducer {
         if (!live(price, now)) return Answer.NO_LIVE_PRICE;
         // The last hour before the weekend is left out, as in the test bench.
         Instant endsAt = decidedAt.plus(Duration.ofHours(Math.min(24, left - 1)));
-        return store.propose(idea(rule, signal.get(), history, marketId, symbol, price, now, endsAt))
-                ? Answer.IDEA : Answer.IDEA_STILL_OPEN;
+        CheckedIdea idea = idea(rule, signal.get(), history, marketId, symbol, price, now, endsAt);
+        return store.propose(withContext(idea, price)) ? Answer.IDEA : Answer.IDEA_STILL_OPEN;
     }
 
     private static CheckedIdea idea(IdeaRule rule, Signal signal, RangeForecastService.History history, UUID marketId,
@@ -156,6 +159,21 @@ public class IdeaProducer {
                 buying ? entry.subtract(risk) : entry.add(risk),
                 List.of(buying ? entry.add(gain) : entry.subtract(gain)), price.ask().subtract(price.bid()), null, null,
                 new Proposal(rule.name(), history.end(), facts));
+    }
+
+    /** The distances are from the price that closes the idea: the bid for a purchase, the ask for a sale. */
+    private CheckedIdea withContext(CheckedIdea idea, MarketPriceSnapshotResponse price) {
+        boolean buying = idea.direction() == TradeDirection.LONG;
+        BigDecimal closes = buying ? price.bid() : price.ask();
+        BigDecimal toStop = closes.subtract(idea.stopLoss()).abs();
+        BigDecimal toTarget = idea.targets().getFirst().subtract(closes).abs();
+        Map<String, BigDecimal> facts = new LinkedHashMap<>(idea.proposal().facts());
+        context.read(idea.marketId(), idea.direction(), idea.checkedAt(), idea.endsAt(), price, toStop, toTarget)
+                .forEach((name, value) -> facts.put(CONTEXT + name, value));
+        return new CheckedIdea(idea.ideaId(), null, idea.origin(), idea.marketId(), idea.provider(), idea.symbol(),
+                idea.checkedAt(), idea.endsAt(), idea.direction(), idea.entryType(), idea.entryPrice(),
+                idea.stopLoss(), idea.targets(), idea.spread(), null, null,
+                new Proposal(idea.proposal().rule(), idea.proposal().decidedAt(), facts));
     }
 
     private static boolean live(MarketPriceSnapshotResponse price, Instant now) {
@@ -208,7 +226,15 @@ public class IdeaProducer {
     private static ProposedIdeas.Idea shown(CheckedIdea idea) {
         return new ProposedIdeas.Idea(idea.ideaId(), idea.marketId(), idea.symbol(), idea.checkedAt(), idea.endsAt(),
                 idea.direction(), idea.entryPrice(), idea.stopLoss(), idea.targets().getFirst(), idea.spread(),
-                idea.proposal().facts(), idea.result());
+                part(idea.proposal().facts(), false), part(idea.proposal().facts(), true), idea.result());
+    }
+
+    private static Map<String, BigDecimal> part(Map<String, BigDecimal> facts, boolean context) {
+        Map<String, BigDecimal> part = new LinkedHashMap<>();
+        facts.forEach((name, value) -> {
+            if (name.startsWith(CONTEXT) == context) part.put(context ? name.substring(CONTEXT.length()) : name, value);
+        });
+        return part;
     }
 
     private static String key(IdeaRule rule, String symbol) {

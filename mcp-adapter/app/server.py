@@ -278,6 +278,14 @@ def get_trade_ideas() -> str:
     the average. Give the real results only as numbers, without an average of your own when averageR is absent. Explain
     the idea with its facts, and never add a chance to win. Never call it a recommendation.
 
+    context is what was around the idea when it was given. It did not choose the idea and is no verdict: never use it to
+    add or remove confidence, and never say that an idea is better because of it. A missing key was not read, so say
+    nothing about it. highImportanceAnnouncements counts the announcements before endsAt, and currenciesNotCovered
+    above zero means the calendar does not cover all of the market: never call a day calm from it. trendFourHours and
+    trendOneHour are 1 with the idea, -1 against it, 0 without a trend. The chances are out of 100 for about four hours;
+    with chancesTrackRecord 0 they are not verified yet, and with -1 not better than usual. Read
+    read_economic_calendar for the announcements themselves.
+
     An open idea was given at proposedAt for a market order at entryPrice, and the price has moved since. The state open is
     checked once an hour, so the stop or the target may already be reached. Before the trader uses it, run
     check_trade_idea with its market, direction, stop and target: say how far the price is from entryPrice, and what is left
