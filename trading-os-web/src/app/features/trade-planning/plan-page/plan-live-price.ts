@@ -53,6 +53,9 @@ export function beyondEntryPriceLimit(plan: TradePlanResponse, live: LivePrice |
       } @else {
         <p>En attente du prix en direct…</p>
       }
+      @if (expected(); as text) {
+        <p data-testid="plan-expected-levels">{{ text }}</p>
+      }
       @if (limit(); as text) {
         <p class="limit" [class.beyond]="beyondLimit()" data-testid="plan-price-limit">
           {{ text }}
@@ -66,6 +69,8 @@ export class PlanLivePrice {
   readonly plan = input.required<TradePlanResponse>();
   readonly live = input.required<LivePrice | null>();
   readonly referencePrice = input<string | null | undefined>(null);
+  /** The broker keeps the distances of the stop and the target, not their levels. */
+  readonly keepsDistances = input<boolean | null>(false);
 
   readonly buying = computed(() => this.plan().direction === 'LONG');
   readonly ticker = computed(() => {
@@ -84,6 +89,24 @@ export class PlanLivePrice {
     return this.beyondLimit()
       ? `${known}, dépassé de ${distance}. Trading OS refuserait cet ordre.`
       : `${known}. Reste ${distance} avant la limite.`;
+  });
+
+  /** The levels an order at market would get if it were executed at the live price. */
+  readonly expected = computed(() => {
+    const plan = this.plan();
+    const price = this.price();
+    const reference = plan.referencePrice;
+    if (!this.keepsDistances() || plan.entryType !== 'MARKET' || price === null || !reference) {
+      return null;
+    }
+    const level = (planned: number) =>
+      `${this.text(planned + price - reference)} (plan : ${this.text(planned)})`;
+    const target = plan.takeProfits[0];
+    return (
+      `À ce prix, stop attendu : ${level(plan.stopLoss)}` +
+      `${target === undefined ? '' : `, objectif attendu : ${level(target)}`}. ` +
+      'Le broker garde la distance du plan, pas le niveau.'
+    );
   });
 
   readonly gap = computed(() => {

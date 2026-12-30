@@ -41,6 +41,8 @@ export interface TradePlanResponse {
   entryPrice: number | null;
   /** Last price the trader accepts for an entry at market (ADR-116). */
   entryPriceLimit?: number | null;
+  /** Market price the plan was measured from. */
+  referencePrice?: number | null;
   stopLoss: number;
   takeProfits: number[];
   quantity: number;
