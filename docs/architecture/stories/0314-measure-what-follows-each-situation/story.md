@@ -1,6 +1,6 @@
 # Story 0314: Measure What Price Does After Each Situation
 
-**Status:** Approved by the human engineer on 2026-12-30, with this protocol, before any result was known
+**Status:** Developed and run once. Approved by the human engineer on 2026-12-30, with this protocol, before any result was known
 **Module:** `market-intelligence` (test sources only), `research/ml`
 **Relevant ADRs:** ADR-113. No new ADR. No change to the application
 
