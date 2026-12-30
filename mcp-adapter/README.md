@@ -48,7 +48,7 @@ stored values with the link to the plan page. It takes either a `quantity` or a
 `risk_amount`, the amount the trader accepts to lose at the stop loss (ADR-106).
 With an amount, Trading OS calculates the quantity, rounds it down, and refuses the
 request when the market minimum or a limit of the account makes it impossible. For a `MARKET`
-entry, `entry_price_limit` holds the last price the trader accepts (ADR-115): beyond it, Trading OS
+entry, `entry_price_limit` holds the last price the trader accepts (ADR-116): beyond it, Trading OS
 sends no order and the plan is finished. The agent never chooses this price. The plan is marked as prepared by the
 agent. The tool accepts nothing and places no order. It needs the `plans:create`
 permission on the exact broker account and a stable `idempotency_key`.

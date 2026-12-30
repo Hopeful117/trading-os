@@ -1,4 +1,4 @@
-# ADR-115 - Entry Price Limit of a Market Plan
+# ADR-116 - Entry Price Limit of a Market Plan
 
 ## Status
 

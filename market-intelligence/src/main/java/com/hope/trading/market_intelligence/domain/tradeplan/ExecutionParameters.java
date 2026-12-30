@@ -41,7 +41,7 @@ public record ExecutionParameters(
         validateEntryPriceLimit(direction, entry, takeProfits, referencePrice, entryPriceLimit);
     }
 
-    /** The last acceptable price of an entry at market (ADR-115): never better than the reference price. */
+    /** The last acceptable price of an entry at market (ADR-116): never better than the reference price. */
     private static void validateEntryPriceLimit(
             TradeDirection direction, EntryStrategy entry, List<TakeProfit> takeProfits,
             BigDecimal referencePrice, BigDecimal limit) {

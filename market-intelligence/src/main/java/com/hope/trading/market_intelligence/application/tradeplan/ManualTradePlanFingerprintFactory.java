@@ -51,6 +51,6 @@ public final class ManualTradePlanFingerprintFactory {
                            String expirationPolicy,
                            String thesis, TreeSet<String> confirmations,
                            TreeSet<String> invalidations, TreeSet<String> management,
-                           // Absent when unused, so that a request stored before ADR-115 can be repeated.
+                           // Absent when unused, so that a request stored before ADR-116 can be repeated.
                            @JsonInclude(JsonInclude.Include.NON_NULL) Object entryPriceLimit) { }
 }

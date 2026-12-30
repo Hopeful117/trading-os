@@ -12,7 +12,7 @@ import java.util.Comparator;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 
-/** Finds the price and the limit of an order refused beyond the entry price limit (ADR-115). */
+/** Finds the price and the limit of an order refused beyond the entry price limit (ADR-116). */
 @Service
 public class EntryPriceRefusalQuery {
     private final RiskPersistence evaluations;
