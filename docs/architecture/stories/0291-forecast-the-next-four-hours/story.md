@@ -1,6 +1,6 @@
 # Story 0291: Forecast How Far the Price Can Move in the Next Four Hours
 
-**Status:** Approved on 2026-12-30, developed, waiting for the final check, the review and the real trial
+**Status:** Approved on 2026-12-30, developed, final check passed, waiting for the review and the real trial
 **Primary modules:** `market-intelligence`, `mcp-adapter`
 **Baseline:** `main` at `a2008e3e`
 
@@ -63,7 +63,7 @@ The size of the move comes first because it is the only one with a measured resu
 ## Acceptance Criteria
 
 - [x] The same candles always give the same forecast, and no candle after the start of the forecast is used.
-- [ ] **Final check, once, on prices never used in the study: October to December 2026, EUR/USD and GBP/USD.** With the code of
+- [x] **Final check, once, on prices never used in the study: October to December 2026, EUR/USD and GBP/USD.** With the code of
       this Story, the forecast beats the usual range of the hour on both markets, and the value given for 8 times out of 10 is
       respected between 75 % and 85 % of the time. If not, the tool is not delivered, and the result is written.
 - [x] Each forecast is recorded before its result is known, and never changed. Only the real range is added.
@@ -114,8 +114,19 @@ The size of the move comes first because it is the only one with a measured resu
 - **The code on the prices of the study.** January to July 2026, with 720 candles: gain of 10.7 % [5.0 ; 17.1] on EUR/USD and 7.6 %
   [3.6 ; 11.8] on GBP/USD, and "8 times out of 10" respected 79 % and 80 % of the time. These prices were already known, so this only
   shows that the code does what the study did.
-- **Final check.** `RangeForecastFinalCheckTest` runs it on request. The prices of August and September 2026 only feed the first
-  forecasts of October. No result is calculated on them.
+- **Final check.** `RangeForecastFinalCheckTest` ran once, on 2026-12-30, on cTrader candles of one hour from 1 October to 29 December
+  2026. July to September only feed the first forecasts, and no result is calculated on them.
+
+  | | EUR/USD | GBP/USD | Needed |
+  |---|---|---|---|
+  | Gain over the usual range | 5.7 % [1.2 ; 11.1] | 2.0 % [-1.5 ; 5.1] | above 0 |
+  | "8 times out of 10" respected | 78.6 % | 78.1 % | 75 to 85 % |
+  | Forecasts | 1,456 | 1,456 | |
+
+  Both markets pass. The gain is smaller than in the study, and on GBP/USD it can still be luck. The stated chances are the solid part.
+- **Another source than planned.** The study used Dukascopy, and the check used cTrader, the source of the real tool. Before the check, the
+  two were compared from 1 July to 6 August 2026, with limits written before: correlation of the hourly ranges of 0.974 on EUR/USD and
+  0.978 on GBP/USD (0.95 needed), highest without any time shift, and average ranges of 99.4 % and 100.3 % (90 to 110 % needed).
 
 ## Next Increments
 
