@@ -78,6 +78,13 @@ Configure the initial Clean-as-You-Code gate on the SonarQube server for every
 The server owns gate configuration and the new-code definition. Repository
 scripts enforce its result but do not attempt to mutate server policy.
 
+The server counts as new the code since the previous version. Every project
+announces its version with `sonar.projectVersion` (in the `pom.xml` of each Java
+module and in `trading-os-web/sonar-project.properties`). Changing this value
+moves the start of new code to the last analysis of the old value, and takes the
+open alerts out of the gate. Change it rarely, in all nine files, and only with
+the agreement of the human engineer.
+
 SonarQube supplements tests, ADR validation, architecture review, migration
 review, and human Code Review. It does not replace any of them.
 

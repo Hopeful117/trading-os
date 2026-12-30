@@ -31,6 +31,7 @@
 		<spring-cloud.version>2025.1.2</spring-cloud.version>
 		<sonar.projectKey>trading-os:eureka-server</sonar.projectKey>
 		<sonar.projectName>Trading OS - Eureka Server</sonar.projectName>
+		<sonar.projectVersion>2026-12-30</sonar.projectVersion>
 		<sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
 	</properties>
 	<dependencies>
