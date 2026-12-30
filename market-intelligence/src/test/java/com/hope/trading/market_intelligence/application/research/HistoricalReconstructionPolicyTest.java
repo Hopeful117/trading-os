@@ -4,14 +4,16 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class HistoricalReconstructionPolicyTest {
     @Test
     void acceptsOnlyTheCompleteDeterministicDependencyClosure() {
-        HistoricalReconstructionPolicy.requireAllowed(
+        assertThatCode(() -> HistoricalReconstructionPolicy.requireAllowed(
                 Set.of("trend-context-analysis", "market-structure-analysis",
-                        "ohlc-range-analysis", "ohlc-momentum-analysis"));
+                        "ohlc-range-analysis", "ohlc-momentum-analysis")))
+                .doesNotThrowAnyException();
     }
 
     @Test

@@ -63,9 +63,11 @@ class OpportunityTradePlanGenerationServiceTest {
         var context = TradePlanTestFixtures.context(
                 UUID.randomUUID(), 1, environment.owner(),
                 environment.context().tradingAccountId());
+        var latest = environment.opportunities().findLatest(environment.opportunity().id()).orElseThrow();
         return service.generate(
-                environment.opportunity().id().value(),
+                latest.id().value(),
                 environment.owner(),
+                latest.version().value(),
                 context.tradingAccountId(),
                 context);
     }
@@ -106,7 +108,7 @@ class OpportunityTradePlanGenerationServiceTest {
     @Test
     void rejectsUnknownOrNonActiveOpportunity() {
         var unknownOpportunity = catchThrowable(() -> service.generate(
-                UUID.randomUUID(), environment.owner(),
+                UUID.randomUUID(), environment.owner(), 1,
                 environment.context().tradingAccountId(), environment.context()));
         assertThat(unknownOpportunity)
                 .isInstanceOf(ResponseStatusException.class)
@@ -146,7 +148,7 @@ class OpportunityTradePlanGenerationServiceTest {
         var context = TradePlanTestFixtures.context(UUID.randomUUID(), 1, environment.owner());
         var foreignContext = catchThrowable(() -> service.generate(
                 environment.opportunity().id().value(), UUID.randomUUID(),
-                context.tradingAccountId(), context));
+                environment.opportunity().version().value(), context.tradingAccountId(), context));
         assertThat(foreignContext)
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(x -> org.assertj.core.api.Assertions.assertThat(String.valueOf(((ResponseStatusException) x).getReason()))
@@ -159,8 +161,9 @@ class OpportunityTradePlanGenerationServiceTest {
 
         var opportunityId = environment.opportunity().id().value();
         var ownerId = environment.owner();
+        var version = environment.opportunity().version().value();
         var accountId = context.tradingAccountId();
-        var thrown = catchThrowable(() -> service.generate(opportunityId, ownerId, accountId, context));
+        var thrown = catchThrowable(() -> service.generate(opportunityId, ownerId, version, accountId, context));
         assertThat(thrown)
                 .isInstanceOf(ResponseStatusException.class)
                 .extracting(x -> String.valueOf(((ResponseStatusException) x).getReason()))
