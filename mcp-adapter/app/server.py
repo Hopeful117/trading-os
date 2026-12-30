@@ -204,14 +204,16 @@ def check_trade_idea(
     stop_loss: Annotated[Price, Field(description="Stop-loss price.")],
     targets: Annotated[list[Price], Field(min_length=1, max_length=5, description="Target prices.")],
     entry_price: Annotated[Price | None, Field(description="Required for LIMIT, forbidden for MARKET.")] = None,
-    idea_from: Annotated[Literal["TRADER", "CLAUDE"], Field(
-        description="Who chose this trade: CLAUDE when you proposed it yourself, TRADER otherwise.")] = "TRADER",
+    idea_from: Annotated[Literal["TRADER", "CLAUDE", "MARKET_INTELLIGENCE"], Field(
+        description="Who had this idea: CLAUDE when you proposed it yourself, MARKET_INTELLIGENCE when it comes from "
+                    "get_trade_ideas, TRADER otherwise.")] = "TRADER",
 ) -> str:
     """Compare a stop loss and targets with the market before prepare_trade_plan. It creates no plan and no order.
 
     Trading OS keeps the idea to measure later what happened next, for read_checked_ideas. idea_from says who had it: if
     you proposed the direction and the prices, it is CLAUDE, also when the trader agreed. If it is not clear, ask or use
-    TRADER. Never check an idea only to fill this record, and never choose the origin from the expected result.
+    TRADER. An idea of MARKET_INTELLIGENCE is already kept by the service, so its check is not kept.
+    Never check an idea only to fill this record, and never choose the origin from the expected result.
 
     It returns the distances in price and in ATR, the price levels before the stop and before each target, the
     reward against the risk, the spread, the trend, the highs and lows of the previous day and week on the way, and
@@ -233,8 +235,9 @@ def check_trade_idea(
     or fewer measuredHours than openHours, means that a wide spread may not be known: never call it a small one."""
     params: dict[str, object] = {"direction": direction, "entryType": entry_type,
                                  "stopLoss": plain_number(stop_loss),
-                                 "targets": [plain_number(target) for target in targets],
-                                 "origin": idea_from}
+                                 "targets": [plain_number(target) for target in targets]}
+    if idea_from != "MARKET_INTELLIGENCE":
+        params["origin"] = idea_from
     if entry_price is not None:
         params["entryPrice"] = plain_number(entry_price)
     return _safe_get(f"/api/v1/intelligence/market-readings/{market_id}/trade-idea", params,
@@ -259,6 +262,28 @@ def read_checked_ideas(
     Never use it as a reason to take a trade."""
     params = {"since": since.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")} if since else None
     return _safe_get("/api/v1/intelligence/checked-ideas", params)
+
+
+@mcp.tool()
+def get_trade_ideas() -> str:
+    """Read the trade ideas that Market Intelligence itself proposes, with what happened to the past ones. Use it when the
+    trader asks for an idea or for something to trade. It changes nothing.
+
+    The ideas come from the fixed rules of the service, never from you. No open idea is a normal answer: say so with the
+    reason in lastLooks, and do not replace it with an idea of your own. NOT_WATCHED means that the market is not in the
+    watched markets, so the rule never looks at it. NOT_LOOKED_YET means that the service started less than an hour ago.
+
+    With each idea, always say that the rule is not proven, and give its pastTest: the average after costs in R, where 1 R
+    is the amount risked, and its interval from lowR to highR. An interval with zero inside means that luck can explain
+    the average. Give the real results only as numbers, without an average of your own when averageR is absent. Explain
+    the idea with its facts, and never add a chance to win. Never call it a recommendation.
+
+    An open idea was given at proposedAt for a market order at entryPrice, and the price has moved since. The state open is
+    checked once an hour, so the stop or the target may already be reached. Before the trader uses it, run
+    check_trade_idea with its market, direction, stop and target: say how far the price is from entryPrice, and what is left
+    until endsAt. Use idea_from MARKET_INTELLIGENCE there. Give the times in the trader's time zone. Only the trader
+    decides."""
+    return _safe_get("/api/v1/intelligence/trade-ideas")
 
 
 @mcp.tool()
