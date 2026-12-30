@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static com.hope.trading.market_data.exception.NextStep.ACT_FIRST;
+import static com.hope.trading.market_data.exception.NextStep.CORRECT_REQUEST;
 import static com.hope.trading.market_data.exception.NextStep.RETRY_LATER;
 
 /**
@@ -24,6 +25,16 @@ public final class Refusals {
         add("ORDER_BOOK_REPLAY_UNAVAILABLE", ACT_FIRST,
                 "L’historique du carnet d’ordres n’est pas disponible pour cette période.");
         add("MARKET_DATA_NOT_SUPPORTED", ACT_FIRST, "Ces données ne sont pas disponibles pour ce marché.");
+
+        // Markets of the cTrader account
+        add("CTRADER_MARKETS_UNAVAILABLE", RETRY_LATER,
+                "Les marchés du compte cTrader ne peuvent pas être lus pour le moment. Rien n’a été ajouté.");
+        add("CTRADER_MARKET_NOT_FOUND", CORRECT_REQUEST, "Ce marché n’existe pas sur le compte cTrader.");
+        add("CTRADER_MARKET_ALREADY_KNOWN", ACT_FIRST,
+                "Trading OS connaît déjà un marché avec ce nom. Rechargez la page.");
+        add("CTRADER_MARKET_NOT_USABLE", CORRECT_REQUEST,
+                "Le compte cTrader ne donne pas les informations nécessaires pour lire ce marché. Rien n’a été ajouté.");
+        add("CTRADER_PRODUCT_TYPE_REQUIRED", CORRECT_REQUEST, "Confirmez le type de produit : CFD ou Spot.");
     }
 
     private Refusals() {

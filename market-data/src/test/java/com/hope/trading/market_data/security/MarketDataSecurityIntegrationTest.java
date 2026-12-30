@@ -63,6 +63,16 @@ class MarketDataSecurityIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    /** cTrader is off in this test: a service passes the security and finds nothing. */
+    @Test
+    void theMarketsOfTheAccountNeedAServiceCredential() throws Exception {
+        for (var request : java.util.List.of(get("/api/v1/ctrader/markets"), post("/api/v1/ctrader/markets"))) {
+            mockMvc.perform(request).andExpect(status().isUnauthorized());
+            mockMvc.perform(request.header("X-Service-Authorization", "Bearer " + serviceToken()))
+                    .andExpect(status().isNotFound());
+        }
+    }
+
     @Test
     void validTradingCoreCredentialCanUseInternalSnapshot() throws Exception {
         mockMvc.perform(post("/internal/markets/prices/snapshot")

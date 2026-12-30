@@ -12,7 +12,7 @@ import com.hope.trading.market_intelligence.application.ideas.ProposedIdeas.Answ
 import com.hope.trading.market_intelligence.application.ideas.ProposedIdeas.Look;
 import com.hope.trading.market_intelligence.application.reading.MarketReadingService;
 import com.hope.trading.market_intelligence.application.watch.MarketWatchService;
-import com.hope.trading.market_intelligence.config.MarketWatchProperties;
+import com.hope.trading.market_intelligence.application.watch.WatchedMarkets;
 import com.hope.trading.market_intelligence.domain.tradeplan.EntryType;
 import com.hope.trading.market_intelligence.domain.tradeplan.TradeDirection;
 import org.slf4j.Logger;
@@ -61,36 +61,37 @@ public class IdeaProducer {
     private final MarketDataClient marketData;
     private final CheckedIdeaService ideas;
     private final CheckedIdeaStore store;
-    private final MarketWatchProperties properties;
+    private final WatchedMarkets watched;
     private final Clock clock;
     private final AtomicBoolean running = new AtomicBoolean();
     private final Map<String, Look> looks = new ConcurrentHashMap<>();
 
     public IdeaProducer(List<IdeaRule> rules, RangeForecastService candles, MarketReadingService readings,
                         MarketDataClient marketData, CheckedIdeaService ideas, CheckedIdeaStore store,
-                        MarketWatchProperties properties, Clock clock) {
+                        WatchedMarkets watched, Clock clock) {
         this.rules = List.copyOf(rules);
         this.candles = candles;
         this.readings = readings;
         this.marketData = marketData;
         this.ideas = ideas;
         this.store = store;
-        this.properties = properties;
+        this.watched = watched;
         this.clock = clock;
     }
 
     /** Three minutes after the hour, when the last candle is published. */
     @Scheduled(cron = "${market-intelligence.ideas.cron:0 3 * * * *}", zone = "UTC")
     public void start() {
-        if (properties.enabled()) Thread.ofVirtual().name("idea-producer").start(this::lookAtAll);
+        if (watched.enabled()) Thread.ofVirtual().name("idea-producer").start(this::lookAtAll);
     }
 
     void lookAtAll() {
         if (!running.compareAndSet(false, true)) return;
         try {
             List<MarketResponse> catalogue = marketData.findAllMarkets();
+            List<String> symbols = watched.markets();
             for (IdeaRule rule : rules) {
-                rule.markets().stream().filter(properties.markets()::contains)
+                rule.markets().stream().filter(symbols::contains)
                         .forEach(symbol -> look(rule, symbol, catalogue));
             }
         } catch (RuntimeException exception) {
@@ -101,7 +102,7 @@ public class IdeaProducer {
     }
 
     private void look(IdeaRule rule, String symbol, List<MarketResponse> catalogue) {
-        List<MarketResponse> found = MarketWatchService.named(properties.provider(), symbol, catalogue);
+        List<MarketResponse> found = MarketWatchService.named(watched.provider(), symbol, catalogue);
         UUID marketId = found.size() == 1 ? found.getFirst().marketId() : null;
         Answer answer;
         try {
@@ -190,7 +191,14 @@ public class IdeaProducer {
         return new ProposedIdeas(clock.instant(), rules.stream().map(this::read).toList(), CheckedIdeaService.MEASURED_WITH);
     }
 
+    /** A market that left the list keeps no old answer. */
+    private Look lastLook(IdeaRule rule, String symbol, List<String> watchedSymbols) {
+        if (!watchedSymbols.contains(symbol)) return new Look(symbol, null, null, Answer.NOT_WATCHED);
+        return looks.getOrDefault(key(rule, symbol), new Look(symbol, null, null, Answer.NOT_LOOKED_YET));
+    }
+
     private ProposedIdeas.Rule read(IdeaRule rule) {
+        List<String> symbols = watched.markets();
         List<CheckedIdea> all = store.proposals(rule.name());
         Instant now = clock.instant();
         List<ProposedIdeas.Idea> open = all.reversed().stream()
@@ -200,8 +208,7 @@ public class IdeaProducer {
         List<ProposedIdeas.Idea> listed = over.subList(0, Math.min(over.size(), CheckedIdeaService.MAX_LISTED));
         return new ProposedIdeas.Rule(rule.name(), ProposedIdeas.Proof.NOT_PROVEN, rule.stopInAtr(), rule.targetInR(),
                 rule.pastTest(), CheckedIdeaService.summary(Origin.MARKET_INTELLIGENCE, all, Set.of()),
-                rule.markets().stream().map(symbol -> looks.getOrDefault(key(rule, symbol), new Look(symbol, null, null,
-                        properties.markets().contains(symbol) ? Answer.NOT_LOOKED_YET : Answer.NOT_WATCHED))).toList(),
+                rule.markets().stream().map(symbol -> lastLook(rule, symbol, symbols)).toList(),
                 open, listed, over.size() - listed.size());
     }
 

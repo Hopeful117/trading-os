@@ -11,7 +11,7 @@ import com.hope.trading.market_intelligence.application.ideas.CheckedIdea.Outcom
 import com.hope.trading.market_intelligence.application.ideas.IdeaRule.Signal;
 import com.hope.trading.market_intelligence.application.ideas.ProposedIdeas.Answer;
 import com.hope.trading.market_intelligence.application.reading.MarketReadingService;
-import com.hope.trading.market_intelligence.config.MarketWatchProperties;
+import com.hope.trading.market_intelligence.application.watch.WatchedMarketsFixture;
 import com.hope.trading.market_intelligence.domain.tradeplan.TradeDirection;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -167,7 +167,7 @@ class IdeaProducerTest {
         latest = now;
         return new IdeaProducer(List.of(rule), candles, readings, marketData,
                 new CheckedIdeaService(store, marketData, clock), store,
-                new MarketWatchProperties(null, List.of("EUR/USD", "XAU/USD"), null), clock);
+                WatchedMarketsFixture.watching("EUR/USD", "XAU/USD"), clock);
     }
 
     private Instant latest;

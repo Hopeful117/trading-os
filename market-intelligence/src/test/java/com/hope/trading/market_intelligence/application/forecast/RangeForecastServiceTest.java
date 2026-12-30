@@ -6,7 +6,7 @@ import com.hope.trading.market_intelligence.application.forecast.RangeForecastCa
 import com.hope.trading.market_intelligence.application.forecast.RecordedForecast.Status;
 import com.hope.trading.market_intelligence.application.forecast.RecordedForecast.Touch;
 import com.hope.trading.market_intelligence.application.reading.MarketReadingException;
-import com.hope.trading.market_intelligence.config.MarketWatchProperties;
+import com.hope.trading.market_intelligence.application.watch.WatchedMarketsFixture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -35,7 +35,7 @@ class RangeForecastServiceTest {
     private final RangeForecastService service = new RangeForecastService(
             new LiveOhlcEvidenceSource(marketData), store, clock);
     private final RangeForecastRecorder recorder = new RangeForecastRecorder(service, store, marketData,
-            new MarketWatchProperties("CTRADER", List.of("EUR/USD"), null), clock);
+            WatchedMarketsFixture.watching("EUR/USD"), clock);
 
     @BeforeEach
     void setUp() {

@@ -5,7 +5,7 @@ import java.util.*;
 
 class InMemoryMarketWatchStore implements MarketWatchStore {
     final Map<UUID, WatchedSituation> situations = new LinkedHashMap<>();
-    final List<WatchReading> readings = new ArrayList<>();
+    final List<WatchReading> readings = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     @Override
     public List<WatchedSituation> openOrSeenSince(UUID marketId, Instant since) {
@@ -16,6 +16,12 @@ class InMemoryMarketWatchStore implements MarketWatchStore {
     @Override
     public List<WatchReading> readings(String provider, String symbol, Instant since) {
         return readings.stream().filter(value -> value.symbol().equals(symbol) && !value.readAt().isBefore(since)).toList();
+    }
+
+    @Override
+    public Optional<WatchReading> lastReading(String provider, String symbol, boolean full) {
+        return readings.stream().filter(value -> value.symbol().equals(symbol) && (!full || value.problem() == null))
+                .max(Comparator.comparing(WatchReading::readAt));
     }
 
     @Override

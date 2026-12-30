@@ -5,10 +5,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import java.time.Duration;
 import java.util.List;
 
-/** The markets to watch, chosen by the trader (Story 0280). Without a market, the watch is off. */
+/** The provider and the pace of the watch, and its first list of markets (Stories 0280 and 0309). */
 @ConfigurationProperties(prefix = "market-intelligence.watch")
 public record MarketWatchProperties(String provider, List<String> markets, Duration interval) {
-    private static final int MAX_MARKETS = 10;
+    public static final int MAX_MARKETS = 10;
 
     public MarketWatchProperties {
         provider = provider == null || provider.isBlank() ? "CTRADER" : provider.trim();
@@ -21,9 +21,5 @@ public record MarketWatchProperties(String provider, List<String> markets, Durat
         if (interval.compareTo(Duration.ofMinutes(5)) < 0) {
             throw new IllegalArgumentException("The markets can be watched every 5 minutes at most");
         }
-    }
-
-    public boolean enabled() {
-        return !markets.isEmpty();
     }
 }
