@@ -107,14 +107,20 @@ public class IdeaProducer {
         List<MarketResponse> found = MarketWatchService.named(properties.provider(), symbol, catalogue);
         UUID marketId = found.size() == 1 ? found.getFirst().marketId() : null;
         Answer answer;
+        ProposedIdeas.Next next = null;
         try {
             answer = marketId == null ? Answer.UNKNOWN_MARKET : look(rule, symbol, marketId);
         } catch (RuntimeException exception) {
             log.warn("Idea not looked for rule={} symbol={}", rule.name(), symbol, exception);
             answer = Answer.UNAVAILABLE;
         }
+        try {
+            if (marketId != null) next = next(rule, marketId);
+        } catch (RuntimeException exception) {
+            log.warn("Next levels unknown rule={} symbol={}", rule.name(), symbol, exception);
+        }
         log.info("Idea rule={} symbol={} answer={}", rule.name(), symbol, answer);
-        looks.put(key(rule, symbol), new Look(symbol, marketId, clock.instant(), answer));
+        looks.put(key(rule, symbol), new Look(symbol, marketId, clock.instant(), answer, next));
     }
 
     private Answer look(IdeaRule rule, String symbol, UUID marketId) {
@@ -142,6 +148,23 @@ public class IdeaProducer {
         Instant endsAt = decidedAt.plus(Duration.ofHours(Math.min(24, left - 1)));
         CheckedIdea idea = idea(rule, signal.get(), history, marketId, symbol, price, now, endsAt);
         return store.propose(withContext(idea, price)) ? Answer.IDEA : Answer.IDEA_STILL_OPEN;
+    }
+
+    /** Null when the next candle cannot give an idea: the same reasons as for an idea, known in advance. */
+    private ProposedIdeas.Next next(IdeaRule rule, UUID marketId) {
+        if (!store.openProposals(rule.name(), marketId).isEmpty()) return null;
+        RangeForecastService.History history = candles.history(marketId);
+        Duration late = Duration.between(history.end(), clock.instant());
+        Instant closes = history.end().plus(HOUR);
+        if (late.isNegative() || late.compareTo(LATEST) > 0 || hole(history.candles(), rule.candlesWithoutHole())
+                || PAUSE.contains(closes.atZone(MARKET_ZONE).getHour())
+                || hoursToTheWeekend(closes) < LAST_ENTRY_HOURS) return null;
+        return rule.next(history.candles()).map(levels -> new ProposedIdeas.Next(closes,
+                price(levels.above(), history), price(levels.below(), history))).orElse(null);
+    }
+
+    private static BigDecimal price(double value, RangeForecastService.History history) {
+        return BigDecimal.valueOf(value).setScale(history.decimals(), RoundingMode.HALF_UP);
     }
 
     private static CheckedIdea idea(IdeaRule rule, Signal signal, RangeForecastService.History history, UUID marketId,
@@ -218,9 +241,16 @@ public class IdeaProducer {
         List<ProposedIdeas.Idea> listed = over.subList(0, Math.min(over.size(), CheckedIdeaService.MAX_LISTED));
         return new ProposedIdeas.Rule(rule.name(), ProposedIdeas.Proof.NOT_PROVEN, rule.stopInAtr(), rule.targetInR(),
                 rule.pastTest(), CheckedIdeaService.summary(Origin.MARKET_INTELLIGENCE, all, Set.of()),
-                rule.markets().stream().map(symbol -> looks.getOrDefault(key(rule, symbol), new Look(symbol, null, null,
-                        properties.markets().contains(symbol) ? Answer.NOT_LOOKED_YET : Answer.NOT_WATCHED))).toList(),
+                rule.markets().stream().map(symbol -> stillAhead(looks.getOrDefault(key(rule, symbol), new Look(symbol,
+                        null, null, properties.markets().contains(symbol) ? Answer.NOT_LOOKED_YET : Answer.NOT_WATCHED,
+                        null)), now)).toList(),
                 open, listed, over.size() - listed.size());
+    }
+
+    /** Levels of a candle that is over are no longer ahead. */
+    private static Look stillAhead(Look look, Instant now) {
+        return look.next() == null || now.isBefore(look.next().candleClosesAt()) ? look
+                : new Look(look.symbol(), look.marketId(), look.lookedAt(), look.answer(), null);
     }
 
     private static ProposedIdeas.Idea shown(CheckedIdea idea) {

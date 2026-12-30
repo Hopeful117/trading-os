@@ -41,6 +41,23 @@ class BreakoutAfterAQuietDayTest {
         throw new AssertionError("no signal in the file");
     }
 
+    @Test
+    void announcesEveryIdeaBeforeItsCandleEnds() throws IOException {
+        List<Candle> candles = new ArrayList<>();
+        int signals = 0;
+        for (String line : lines(BENCH)) {
+            Candle candle = candle(line.split(","));
+            Optional<IdeaRule.Levels> levels = rule.next(candles);
+            candles.add(candle);
+            Optional<Signal> signal = rule.read(candles);
+            boolean beyond = levels.map(value -> candle.close() > value.above() || candle.close() < value.below())
+                    .orElse(false);
+            assertThat(beyond).as(line).isEqualTo(signal.isPresent());
+            if (signal.isPresent()) signals++;
+        }
+        assertThat(signals).isEqualTo(13);
+    }
+
     private int compare(Path file) throws IOException {
         List<Candle> candles = new ArrayList<>();
         int signals = 0;
