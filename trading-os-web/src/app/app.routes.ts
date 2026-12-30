@@ -9,6 +9,7 @@ import { HomeComponent } from './features/home/home';
 import { ErrorPage } from './features/errors/errors';
 import { Markets } from './features/markets/markets';
 import { MarketComparisonPage } from './features/market-comparison/market-comparison';
+import { IdeasPage } from './features/ideas/ideas';
 import { WatchedMarketsPage } from './features/watched-markets/watched-markets';
 import { MarketDetail } from './features/markets/markets-details/markets-details';
 import { Opportunities } from './features/opportunities/opportunities';
@@ -78,6 +79,11 @@ export const routes: Routes = [
   {
     path: 'market-comparison',
     component: MarketComparisonPage,
+    canActivate: [authGuard],
+  },
+  {
+    path: 'ideas',
+    component: IdeasPage,
     canActivate: [authGuard],
   },
   {

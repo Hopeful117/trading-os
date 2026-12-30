@@ -41,6 +41,7 @@ describe('Sidebar', () => {
     expect(text).toContain('Account & Risk');
     expect(links.map((link) => link.textContent?.trim())).toEqual([
       'Dashboard',
+      'Idées',
       'Markets',
       'Marchés suivis',
       'Comparer les marchés',
@@ -58,6 +59,7 @@ describe('Sidebar', () => {
     ]);
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
       '/dashboard',
+      '/ideas',
       '/markets',
       '/watched-markets',
       '/market-comparison',
