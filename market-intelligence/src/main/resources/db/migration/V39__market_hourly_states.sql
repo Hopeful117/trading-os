@@ -1,4 +1,4 @@
--- Story 0308: each hour, what cannot be rebuilt later from the candles. Public market facts only.
+-- Story 0311: each hour, what cannot be rebuilt later from the candles. Public market facts only.
 CREATE TABLE market_hourly_states (
     market_id UUID NOT NULL,
     observed_hour TIMESTAMP WITH TIME ZONE NOT NULL,

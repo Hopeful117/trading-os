@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Each hour, keeps what cannot be rebuilt later from the candles: the live spread, the announcements known then and
- * the trend as the service read it (Story 0308). A missed hour is not made up for, and a market without a live price
+ * the trend as the service read it (Story 0311). A missed hour is not made up for, and a market without a live price
  * is taken as closed.
  */
 @Service

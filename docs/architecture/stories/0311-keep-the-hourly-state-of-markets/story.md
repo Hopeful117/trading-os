@@ -1,4 +1,4 @@
-# Story 0308: Keep the State of the Watched Markets Each Hour
+# Story 0311: Keep the State of the Watched Markets Each Hour
 
 **Status:** Developed. It follows the first axis given by the human engineer on 2026-12-30: data that research can use. The human
 engineer approves the story with the review of the pull request
