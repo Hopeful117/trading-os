@@ -65,7 +65,9 @@ plan page. After an acceptance, Trading Core evaluates the risk. The tool never
 creates or authorizes an execution. It needs the
 `trade-plan-decision:submit-confirmed` permission on the plan's broker account,
 which the trader grants in the Agents page. `TRADING_OS_WEB_URL` sets the address
-used in links; its default is `http://localhost:17085`.
+used in links; its default is `http://localhost:17085`. To open the links from another computer, set the
+address of the machine on its private network, such as `http://100.64.0.10:17085` with Tailscale. A
+public address needs HTTPS.
 
 `compare_markets` reads one to ten markets and says which ones are in a known situation,
 and why (Story 0276): a pullback in a trend, an aligned trend, a near level or a break of

@@ -47,9 +47,10 @@ import { MarketStreamRequest } from '../../../core/models/market-stream-request'
 import { MarketStreamType } from '../../../core/models/market-stream-type';
 import { newIdempotencyKey } from '../../../core/utils/idempotency-key';
 import { keepLive } from '../../../core/utils/keep-live';
-import { PriceAge } from '../../../shared/price-age/price-age';
+import { LivePrice, PlanLivePrice } from './plan-live-price';
 import { PlanStrategyNotice } from './plan-strategy-notice';
 import { MarketChartComponent } from '../../markets/market-chart-component/market-chart-component';
+import { durationText } from '../../../core/utils/duration-text';
 import { accountRefreshErrorMessage } from '../../../core/utils/trade-flow-error';
 import { errorMessage, mayHaveBeenSent, serviceRefusal } from '../../../core/utils/service-refusal';
 import {
@@ -88,7 +89,6 @@ export type PlanView =
       projectionFailure?: boolean;
       market?: MarketResponse;
       candles?: OhlcEvent[];
-      ticker$?: Observable<TickerEvent | 'INTERRUPTED'>;
     }
   | { status: 'deciding' }
   | {
@@ -154,8 +154,8 @@ const BROKER_ORDER_LABELS: Record<string, string> = {
     NgTemplateOutlet,
     RouterLink,
     MarketChartComponent,
+    PlanLivePrice,
     PlanStrategyNotice,
-    PriceAge,
   ],
   templateUrl: './plan-page.html',
   styleUrl: './plan-page.scss',
@@ -242,8 +242,11 @@ export class PlanPage implements OnDestroy {
       return planId ? this.tradePlanService.getAgentPreparation(planId) : of(null);
     }),
     catchError(() => of({ unavailable: true })),
+    shareReplay({ bufferSize: 1, refCount: true }),
   );
 
+  private readonly livePrices = new Map<string, Observable<LivePrice>>();
+  private readonly accountNames = new Map<string, Observable<string>>();
   private destroyed = false;
   private commandInFlight = false;
 
@@ -696,6 +699,49 @@ export class PlanPage implements OnDestroy {
     }
   }
 
+  /** Live price of the plan's market. It only informs the trader: the service checks the market itself. */
+  livePrice(plan: TradePlanResponse): Observable<LivePrice> {
+    const known = this.livePrices.get(plan.id);
+    if (known) return known;
+    const price$ = (this.route.queryParamMap ?? of(null)).pipe(
+      take(1),
+      switchMap((query) => this.findMarket(plan, query?.get('marketId') ?? null)),
+      switchMap((market) =>
+        this.liveTicker(market).pipe(
+          map((ticker): LivePrice => ({ market, ticker })),
+          startWith<LivePrice>({ market, ticker: null }),
+        ),
+      ),
+      catchError(() => of<LivePrice>({ ticker: 'UNAVAILABLE' })),
+      shareReplay({ bufferSize: 1, refCount: true }),
+    );
+    this.livePrices.set(plan.id, price$);
+    return price$;
+  }
+
+  /** The identifier of the account stays when its name cannot be read. */
+  accountName(plan: TradePlanResponse): Observable<string> {
+    const id = plan.tradingAccountId;
+    const known = this.accountNames.get(id);
+    if (known) return known;
+    const name$ = this.accountService.getAccount(id).pipe(
+      map((account) => account.name || id),
+      catchError(() => of(id)),
+      startWith(id),
+      shareReplay({ bufferSize: 1, refCount: false }),
+    );
+    this.accountNames.set(id, name$);
+    return name$;
+  }
+
+  /** Time between the plan prepared by the agent and the order. Null when it is not known. */
+  timeToOrder(preparedAt: string | undefined, execution: ExecutionDto): string | null {
+    const seconds = Math.round(
+      (Date.parse(execution.createdAt) - Date.parse(preparedAt ?? '')) / 1000,
+    );
+    return seconds >= 0 ? durationText(seconds) : null;
+  }
+
   statusLabel(status: ExecutionStatus, brokerOrderStatus: string | null = null): string {
     if (status === 'COMPLETED' && brokerOrderStatus === 'FILLED') return 'Filled by broker';
     return STATUS_LABELS[status] ?? status;
@@ -1055,16 +1101,7 @@ export class PlanPage implements OnDestroy {
             catchError(() => of({ projection: null, projectionFailure: true })),
           )
         : of({ projection: null, projectionFailure: false });
-    const market$ = this.marketService.findAll().pipe(
-      map((markets) => {
-        const selectedMarketId = marketId ?? plan.originContext?.marketId ?? null;
-        const market = selectedMarketId
-          ? markets.find((candidate) => candidate.marketId === selectedMarketId)
-          : markets.find((candidate) => this.isPlanMarket(candidate, plan));
-        if (!market) throw new Error(`Market data is unavailable for ${plan.instrument}.`);
-        return market;
-      }),
-    );
+    const market$ = this.findMarket(plan, marketId);
     return forkJoin({ market: market$, projection: projection$ }).pipe(
       switchMap(({ market, projection: projectionState }) =>
         this.marketService.findOhlcHistory(market.marketId, OhlcInterval.ONE_HOUR, 24).pipe(
@@ -1075,20 +1112,36 @@ export class PlanPage implements OnDestroy {
             projectionFailure: projectionState.projectionFailure,
             market,
             candles,
-            ticker$: keepLive(
-              () =>
-                this.marketService
-                  .subscribe(market.marketId, this.tickerRequest)
-                  .pipe(
-                    switchMap(() =>
-                      this.marketDataStreamService.streamTicker(market.symbol, market.marketId),
-                    ),
-                  ),
-              'INTERRUPTED' as const,
-            ).pipe(shareReplay({ bufferSize: 1, refCount: true })),
           })),
         ),
       ),
+    );
+  }
+
+  private findMarket(plan: TradePlanResponse, marketId: string | null): Observable<MarketResponse> {
+    return this.marketService.findAll().pipe(
+      map((markets) => {
+        const selectedMarketId = marketId ?? plan.originContext?.marketId ?? null;
+        const market = selectedMarketId
+          ? markets.find((candidate) => candidate.marketId === selectedMarketId)
+          : markets.find((candidate) => this.isPlanMarket(candidate, plan));
+        if (!market) throw new Error(`Market data is unavailable for ${plan.instrument}.`);
+        return market;
+      }),
+    );
+  }
+
+  private liveTicker(market: MarketResponse): Observable<TickerEvent | 'INTERRUPTED'> {
+    return keepLive(
+      () =>
+        this.marketService
+          .subscribe(market.marketId, this.tickerRequest)
+          .pipe(
+            switchMap(() =>
+              this.marketDataStreamService.streamTicker(market.symbol, market.marketId),
+            ),
+          ),
+      'INTERRUPTED' as const,
     );
   }
 
