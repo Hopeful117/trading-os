@@ -17,7 +17,7 @@ et prépare un plan à la demande. Le site web permet de suivre le même parcour
 | --- | --- |
 | Choisir un marché | Comparer jusqu'à dix marchés, voir les devises fortes et faibles, les marchés liés et les situations apparues pendant une absence |
 | Lire un marché | Tendance, niveaux de prix, volatilité, annonces économiques et amplitude probable des quatre prochaines heures |
-| Trouver des idées | Market Intelligence propose des idées avec une entrée, un stop et un objectif, puis enregistre leur résultat |
+| Trouver des idées | Market Intelligence propose dans Claude des idées sur EUR/USD et GBP/USD, avec une entrée, un stop et un objectif, puis enregistre leur résultat. Sa règle n'est pas prouvée |
 | Vérifier une idée | Distance du stop et des objectifs, spread, probabilité de les toucher et répétition d'une position déjà ouverte |
 | Préparer un plan | Quantité calculée à partir du risque accepté, limites du compte et prix limite d'entrée |
 | Décider et envoyer | Acceptation ou refus du plan, contrôle du risque, puis envoi de l'ordre par le trader |
@@ -110,6 +110,9 @@ Le site est ensuite disponible sur <http://localhost:17085>.
 Pour relier cTrader, complétez les variables `CTRADER_*` dans `.env`. `CTRADER_MARKET_DATA_TOKEN_MASTER_KEY` demande une
 autre clé, créée de la même façon. L'envoi d'ordres à cTrader est désactivé dans `docker-compose.yml` et doit être activé
 volontairement.
+
+La veille des marchés et les idées de Market Intelligence sont désactivées par défaut. Pour les activer, indiquez les marchés
+dans `MARKET_WATCH_MARKETS`, par exemple `EUR/USD,GBP/USD`.
 
 - [Connecter Claude ou un autre client MCP](mcp-adapter/README.md)
 - [Prérequis, ports, tests et accès depuis une autre machine](TOOLS.md)
