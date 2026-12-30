@@ -23,7 +23,7 @@ showed the levels of the plan only.
 
 ## Out of Scope
 
-- The order itself, the rule that sends the stop as a distance (ADR-115), and the risk rules do not change.
+- The order itself, the rule that sends the stop as a distance (ADR-116), and the risk rules do not change.
 - An alert when the expected stop passes a chart level: Trading OS does not store which level justifies the stop.
 
 ## Acceptance Criteria
