@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
-import { BehaviorSubject, of, throwError } from 'rxjs';
+import { BehaviorSubject, delay, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { Account } from '../../../../core/models/account.model';
 import {
@@ -113,6 +113,26 @@ describe('ChallengeDashboard', () => {
       await vi.advanceTimersByTimeAsync(5_000);
 
       expect(challengeService.findProgress).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits for a slow answer before asking again', async () => {
+    vi.useFakeTimers();
+    try {
+      challengeService.findProgress.mockReturnValue(
+        of(progress('account-1', 'ACTIVE')).pipe(delay(12_000)),
+      );
+      fixture = TestBed.createComponent(ChallengeDashboard);
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(12_000);
+      fixture.detectChanges();
+      expect(text()).toContain('ACTIVE');
+      expect(challengeService.findProgress).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(challengeService.findProgress).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
     }

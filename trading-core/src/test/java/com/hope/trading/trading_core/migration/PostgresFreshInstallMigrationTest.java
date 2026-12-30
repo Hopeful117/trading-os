@@ -51,7 +51,7 @@ class PostgresFreshInstallMigrationTest {
         flyway.migrate();
 
         assertSchemaContract();
-        assertMigrationHistory(80);
+        assertMigrationHistory(81);
         assertCfdProjectionSchema();
         assertDailyDrawdownBoundarySchema();
         assertTradeExecutionProvenanceConstraints();
@@ -59,7 +59,7 @@ class PostgresFreshInstallMigrationTest {
         assertMarginPolicySchema();
         assertThat(jdbc.queryForObject(
                 "select version from flyway_schema_history where success = true order by installed_rank desc limit 1",
-                 String.class)).isEqualTo("80");
+                 String.class)).isEqualTo("81");
         assertThat(tableExists("users")).isTrue();
         assertThat(tableExists("accounts")).isTrue();
         assertThat(tableExists("execution_attempt")).isTrue();
@@ -79,6 +79,9 @@ class PostgresFreshInstallMigrationTest {
                         + "and required_market_provider = 'CTRADER' "
                         + "and required_provider_registration_reference = ?",
                 Integer.class, UUID.fromString("3d6c3f0a-8d2d-4f4d-9a4c-7a2e1b5c9012"))).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select indexdef from pg_indexes where schemaname = current_schema() "
+                + "and indexname = 'idx_risk_evaluation_account_monitoring'", String.class))
+                .contains("(account_id, requested_at DESC)").contains("ACCOUNT_MONITORING");
         // V80 replaces the unnamed status check of V23, whose name depends on the database.
         assertThat(jdbc.queryForList(
                 "select conname from pg_constraint where conrelid = 'challenge_instance'::regclass "
@@ -178,7 +181,7 @@ class PostgresFreshInstallMigrationTest {
                 .isEqualTo("public");
         assertThat(productionJdbc.queryForObject(
                 "select count(*) from public.flyway_schema_history where success = true",
-                 Integer.class)).isEqualTo(80);
+                 Integer.class)).isEqualTo(81);
         assertThat(productionJdbc.queryForObject(
                 "select to_regclass('public.risk_evaluation_t1')::text", String.class))
                 .isEqualTo("risk_evaluation_t1");
@@ -253,7 +256,7 @@ class PostgresFreshInstallMigrationTest {
         current.migrate();
         current.migrate();
 
-             assertMigrationHistory(80);
+             assertMigrationHistory(81);
         assertDailyDrawdownBoundarySchema();
         assertBrokerPositionReconciliationSchema();
         assertMarginPolicySchema();
