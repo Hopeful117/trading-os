@@ -1,6 +1,6 @@
 # Story 0289: Stop the Growth of the Challenge Follow-up
 
-**Status:** Proposed on 2026-12-30, waiting for approval
+**Status:** Approved on 2026-12-30 and implemented, waiting for the measurement after one day on the installed version
 **Primary module:** `trading-core`
 **Baseline:** `main` at `762c3d2a`, the merge of PR 374, which adds `V81`
 
@@ -59,14 +59,14 @@ Expected result: about 30 evaluations per challenge and per day instead of 17,28
 
 ## Acceptance Criteria
 
-- [ ] An idle PAPER challenge checked for one hour records at most two evaluations, instead of 720.
-- [ ] A breach is detected at the next check, and the evaluation that decided it is recorded with its complete context.
-- [ ] A challenge that is passed, or changes phase, also keeps the evaluation that decided it.
-- [ ] A closed trade, a new risk day and a change of rule status are each recorded at once.
-- [ ] When the equity moves without another change, the page shows the new margins at the next check, and no evaluation is added.
-- [ ] After a restart, the page shows the latest result, and the hourly rhythm does not start again from zero.
-- [ ] If a record fails, the challenge does not change status without its evaluation.
-- [ ] LIVE challenges, plans and orders record the same evaluations as today.
+- [x] An idle PAPER challenge checked for one hour records at most two evaluations, instead of 720.
+- [x] A breach is detected at the next check, and the evaluation that decided it is recorded with its complete context.
+- [x] A challenge that is passed, or changes phase, also keeps the evaluation that decided it.
+- [x] A closed trade, a new risk day and a change of rule status are each recorded at once.
+- [x] When the equity moves without another change, the page shows the new margins at the next check, and no evaluation is added.
+- [x] After a restart, the page shows the latest result, and the hourly rhythm does not start again from zero.
+- [x] If a record fails, the challenge does not change status without its evaluation.
+- [x] LIVE challenges, plans and orders record the same evaluations as today.
 - [ ] After one day on the installed version, the measured growth of the three tables is less than 1 MB per challenge.
 
 ## Constraints
@@ -78,7 +78,7 @@ Expected result: about 30 evaluations per challenge and per day instead of 17,28
 
 ## Relevant ADRs
 
-`ADR-028` (Decision 10), `ADR-075`, `ADR-111`, and the proposed `ADR-112`
+`ADR-028` (Decision 10), `ADR-075`, `ADR-111`, and `ADR-112`
 
 ADR-028 asks that every evaluation can be audited. This Story does not keep each check, so it needs a decision: `ADR-112` separates a
 check from a recorded evaluation.
@@ -105,3 +105,16 @@ check from a recorded evaluation.
 ## Installation
 
 Trading Core only, after a backup of the database. The challenges keep running and do not have to be started again.
+
+## Implementation Notes
+
+- **Two steps.** `AccountRiskMonitoringService` calculates a check first. It records the check when its situation differs from the last
+  recorded one, or after one hour. When the challenge itself changes, `ChallengeReevaluationService` asks for the record.
+- **The situation** is the risk day, the policy, the balance, the decision and the status of each rule. The equity is not part of it.
+- **The result is calculated again when it is recorded,** from the same facts, with the versions of the stored components.
+- **`challenge_monitoring_state`** also keeps the situation and the time of the last record, so a restart does not add evaluations.
+- **A limit to know.** If the equity moves back and forth across a warning or a limit of exposure, each crossing is recorded.
+- **Tests.** One idle hour of 721 checks leaves 2 evaluations, 2 contexts and 8 components. Other tests cover a breach, a target reached, a
+  closed trade, a new day, a moving equity and a challenge without a state row.
+- **Failure of a record.** The record and the change of the challenge share one transaction. This follows from the code, and no test forces
+  the failure.

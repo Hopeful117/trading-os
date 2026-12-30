@@ -30,6 +30,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -38,6 +39,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Builds observed account context and delegates all risk calculations to Risk Domain. */
 @Service
@@ -49,6 +52,11 @@ public class AccountRiskMonitoringService {
     private static final RiskFactRequirements LIVE_FACTS = new RiskFactRequirements(true, true, false, true,
             false, false, false, Set.of(RiskFactRequirements.EquityProvenance.BROKER_REPORTED,
             RiskFactRequirements.EquityProvenance.BROKER_DERIVED), true);
+
+    /** Without a change, a PAPER challenge keeps one evaluation per hour as evidence (ADR-112). */
+    static final Duration RECORD_AT_LEAST_EVERY = Duration.ofHours(1);
+    /** The components of a check that is not recorded have no stored version, and Risk Domain needs one. */
+    private static final Versions NOT_STORED = new Versions(1, 1, 1, 1);
 
     private final AccountRepositoryAdapter accounts;
     private final BrokerAccountRepository brokerAccounts;
@@ -132,7 +140,6 @@ public class AccountRiskMonitoringService {
             throw new IllegalStateException("Account starting balance is unavailable");
         }
         UUID evaluationId = UUID.randomUUID();
-        Instant capturedAt = snapshot.observedAt();
         // Plans and orders share the stored baseline of a broker account, so this evaluation does not write it.
         DayStart baseline = live ? new DayStart(LiveDayStartBalance.resolve(snapshot, challenge, day, balance)
                 .or(() -> persistence.monitoredDayStartBalance(account.getAccountId(), challenge.id(), day.startsAt()))
@@ -144,21 +151,8 @@ public class AccountRiskMonitoringService {
                         "observedAt", snapshot.observedAt(), "riskDay", day.date().toString()))));
         BigDecimal limitBasis = challenge.dailyLossBasis() == DailyLossBasis.INITIAL_CAPITAL
                 ? challenge.startingCapital() : baseline.amount();
-        String source = live ? "broker-account:" : "paper-account:";
-        String stateSource = live ? "BROKER_ACCOUNT_STATE" : "PAPER_ACCOUNT_STATE";
-        long accountVersion = persistence.component(evaluationId, "ACCOUNT",
-                source + Math.max(1, snapshot.sourceVersion()), capturedAt,
-                persistence.write(snapshot.account()));
         // Open positions are in the equity. A LIVE position has no market value here, so exposure is not evaluated.
         List<PositionSnapshot> positions = live ? List.of() : positions(snapshot, currency);
-        long portfolioVersion = persistence.component(evaluationId, "PORTFOLIO",
-                source + Math.max(1, snapshot.sourceVersion()), capturedAt,
-                persistence.write(positions));
-        long marketVersion = persistence.component(evaluationId, "MARKET", stateSource,
-                capturedAt, persistence.write(Map.of(SOURCE_KEY, stateSource)));
-        long ruleVersion = persistence.component(evaluationId, "RULE_SET",
-                profile.id() + ":" + profile.semanticVersion(), requestedAt, persistence.write(profile));
-
         Optional<BigDecimal> dailyClosedPnl = live
                 || snapshot.dealAvailability() == RiskFactsProvider.DealAvailability.UNAVAILABLE_OR_ABSENT
                 || snapshot.dealAvailability() == RiskFactsProvider.DealAvailability.TRUNCATED
@@ -167,39 +161,107 @@ public class AccountRiskMonitoringService {
                         .map(RiskFactsProvider.ClosedTrade::realizedPnl)
                         .filter(value -> value != null)
                         .reduce(BigDecimal.ZERO, BigDecimal::add));
-        var request = new RiskEvaluationRequest(evaluationId, UUID.randomUUID(),
-                ValidationMode.ACCOUNT_MONITORING, null, requestedAt);
-        var trading = new TradingContext(account.getUser().getUserId(), account.getAccountId(), requestedAt,
-                day.date().toString(), Map.of("riskTimeZone", configuration.riskTimeZone(),
-                        "reportingCurrency", currency, SOURCE_KEY, live ? "BROKER_ACCOUNT" : "PAPER_ACCOUNT"));
-        var accountSnapshot = new AccountSnapshot(account.getAccountId(), Math.max(1, accountVersion), capturedAt,
-                new Money(balance, currency), new Money(equity, currency),
-                live && snapshot.account().margin() == null ? Optional.empty()
-                        : Optional.of(new Money(nonNegative(snapshot.account().margin()), currency)),
-                java.util.Optional.of(new Money(starting, currency)),
-                new DailyRiskBaseline(new Money(baseline.amount(), currency), baseline.startsAt(),
-                        "RISK_DAY_BASELINE", Map.of("baselineVersion", Long.toString(baseline.version()),
-                        "riskDay", day.date().toString()), new Money(limitBasis, currency)),
-                dailyClosedPnl.map(value -> new Money(value, currency)));
-        var portfolioSnapshot = new PortfolioSnapshot(configuration.portfolioId(), Math.max(1, portfolioVersion),
-                capturedAt, positions);
-        var marketSnapshot = new MarketSnapshot(Math.max(1, marketVersion), capturedAt, Map.of());
-        var ruleSnapshot = new RuleSetSnapshot(Math.max(1, ruleVersion), requestedAt, rules);
+        Check check = new Check(evaluationId, UUID.randomUUID(), challenge.id(), account.getUser().getUserId(),
+                account.getAccountId(), "challenge:" + challenge.id() + ":account:" + account.getVersion()
+                + ":requested-at:" + requestedAt, requestedAt, configuration, profile, rules, day, live, snapshot,
+                positions, dailyClosedPnl, baseline, limitBasis, starting);
+
+        Calculation calculation = calculate(check, NOT_STORED);
+        String signature = signature(check, calculation.result());
+        boolean record = live || persistence.monitoringState(challenge.id())
+                .map(state -> !signature.equals(state.recordedSignature())
+                        || !requestedAt.isBefore(state.recordedAt().plus(RECORD_AT_LEAST_EVERY)))
+                .orElse(true);
+        if (record) return record(check, signature);
+        saveLatest(check, calculation.result(), signature, false);
+        return new Evaluation(evaluationId, calculation.result(), baseline.amount(), 0, check);
+    }
+
+    /** Keeps the evaluation that changed a challenge, when the check itself gave no reason to record it. */
+    public void recordIfNeeded(Evaluation evaluation) {
+        if (evaluation.unrecorded() == null) return;
+        record(evaluation.unrecorded(), signature(evaluation.unrecorded(), evaluation.result()));
+    }
+
+    /** Stores the context first: the result refers to the versions of the stored components. */
+    private Evaluation record(Check check, String signature) {
+        String source = check.live() ? "broker-account:" : "paper-account:";
+        String sourceVersion = source + Math.max(1, check.facts().sourceVersion());
+        String stateSource = check.live() ? "BROKER_ACCOUNT_STATE" : "PAPER_ACCOUNT_STATE";
+        Instant capturedAt = check.facts().observedAt();
+        UUID evaluationId = check.evaluationId();
+        long accountVersion = persistence.component(evaluationId, "ACCOUNT", sourceVersion, capturedAt,
+                persistence.write(check.facts().account()));
+        long portfolioVersion = persistence.component(evaluationId, "PORTFOLIO", sourceVersion, capturedAt,
+                persistence.write(check.positions()));
+        long marketVersion = persistence.component(evaluationId, "MARKET", stateSource,
+                capturedAt, persistence.write(Map.of(SOURCE_KEY, stateSource)));
+        long ruleVersion = persistence.component(evaluationId, "RULE_SET",
+                check.profile().id() + ":" + check.profile().semanticVersion(), check.requestedAt(),
+                persistence.write(check.profile()));
+        Calculation calculation = calculate(check, new Versions(Math.max(1, accountVersion),
+                Math.max(1, portfolioVersion), Math.max(1, marketVersion), Math.max(1, ruleVersion)));
+        long contextVersion = persistence.context(evaluationId, check.requestedAt(),
+                persistence.write(calculation.context()));
+        RiskValidationResult result = calculation.result();
+        persistence.accountMonitoringEvaluation(evaluationId, check.ownerId(), check.key(), check.accountId(),
+                check.requestedAt(), result.evaluationStatus().name(),
+                result.decision().map(Enum::name).orElse(null), contextVersion, result, check.baseline().amount(),
+                headroom(check, result));
+        saveLatest(check, result, signature, true);
+        return new Evaluation(evaluationId, result, check.baseline().amount(), contextVersion);
+    }
+
+    private void saveLatest(Check check, RiskValidationResult result, String signature, boolean recorded) {
+        persistence.saveMonitoringState(check.challengeId(), check.evaluationId(), check.requestedAt(), result,
+                check.baseline().amount(), headroom(check, result), signature, recorded);
+    }
+
+    private Calculation calculate(Check check, Versions versions) {
+        String currency = check.configuration().reportingCurrency();
+        RiskFactsProvider.Account account = check.facts().account();
+        Instant capturedAt = check.facts().observedAt();
+        String riskDay = check.day().date().toString();
+        var request = new RiskEvaluationRequest(check.evaluationId(), check.correlationId(),
+                ValidationMode.ACCOUNT_MONITORING, null, check.requestedAt());
+        var trading = new TradingContext(check.ownerId(), check.accountId(), check.requestedAt(),
+                riskDay, Map.of("riskTimeZone", check.configuration().riskTimeZone(),
+                        "reportingCurrency", currency, SOURCE_KEY, check.live() ? "BROKER_ACCOUNT" : "PAPER_ACCOUNT"));
+        var accountSnapshot = new AccountSnapshot(check.accountId(), versions.account(), capturedAt,
+                new Money(account.balance(), currency), new Money(account.equity(), currency),
+                check.live() && account.margin() == null ? Optional.empty()
+                        : Optional.of(new Money(nonNegative(account.margin()), currency)),
+                Optional.of(new Money(check.starting(), currency)),
+                new DailyRiskBaseline(new Money(check.baseline().amount(), currency), check.baseline().startsAt(),
+                        "RISK_DAY_BASELINE", Map.of("baselineVersion", Long.toString(check.baseline().version()),
+                        "riskDay", riskDay), new Money(check.limitBasis(), currency)),
+                check.dailyClosedPnl().map(value -> new Money(value, currency)));
+        var portfolioSnapshot = new PortfolioSnapshot(check.configuration().portfolioId(), versions.portfolio(),
+                capturedAt, check.positions());
+        var marketSnapshot = new MarketSnapshot(versions.market(), capturedAt, Map.of());
+        var ruleSnapshot = new RuleSetSnapshot(versions.rules(), check.requestedAt(), check.rules());
         var context = new RiskEvaluationContextBuilder().build(request, trading, accountSnapshot,
                 portfolioSnapshot, marketSnapshot, ruleSnapshot);
-        long contextVersion = persistence.context(evaluationId, requestedAt,
-                persistence.write(Map.of("request", request, "trading", trading,
-                        "account", accountSnapshot, "portfolio", portfolioSnapshot,
-                        "market", marketSnapshot, "rules", ruleSnapshot)));
-        RiskValidationResult result = engine.evaluate(context);
-        RiskHeadroomProjection headroom = RiskHeadroomProjection.from(result,
-                new Money(limitBasis, currency), new Money(starting, currency));
-        persistence.accountMonitoringEvaluation(evaluationId, account.getUser().getUserId(),
-                "challenge:" + challenge.id() + ":account:" + account.getVersion()
-                        + ":requested-at:" + requestedAt, account.getAccountId(),
-                requestedAt, result.evaluationStatus().name(),
-                result.decision().map(Enum::name).orElse(null), contextVersion, result, baseline.amount(), headroom);
-        return new Evaluation(evaluationId, result, baseline.amount(), contextVersion);
+        return new Calculation(engine.evaluate(context), Map.of("request", request, "trading", trading,
+                "account", accountSnapshot, "portfolio", portfolioSnapshot,
+                "market", marketSnapshot, "rules", ruleSnapshot));
+    }
+
+    private static RiskHeadroomProjection headroom(Check check, RiskValidationResult result) {
+        String currency = check.configuration().reportingCurrency();
+        return RiskHeadroomProjection.from(result, new Money(check.limitBasis(), currency),
+                new Money(check.starting(), currency));
+    }
+
+    /** What must not change between two recorded evaluations. The equity is left out: it follows each price. */
+    private static String signature(Check check, RiskValidationResult result) {
+        return Stream.concat(Stream.of("day=" + check.day().date(),
+                        "policy=" + check.profile().id() + ":" + check.profile().semanticVersion(),
+                        "balance=" + check.facts().account().balance().stripTrailingZeros().toPlainString(),
+                        "status=" + result.evaluationStatus(),
+                        "decision=" + result.decision().map(Enum::name).orElse("")),
+                result.ruleResults().stream().map(rule -> rule.ruleId() + "=" + rule.status()).sorted())
+                .collect(Collectors.joining("|"));
     }
 
     private List<PositionSnapshot> positions(RiskFactsProvider.Snapshot snapshot, String currency) {
@@ -224,10 +286,28 @@ public class AccountRiskMonitoringService {
         return value == null || value.signum() < 0 ? BigDecimal.ZERO : value;
     }
 
+    /** {@code unrecorded} is set when the check was not recorded; its context version is then 0. */
     public record Evaluation(UUID evaluationId, RiskValidationResult result,
-                             BigDecimal dailyReferenceBalance, long contextVersion) { }
+                             BigDecimal dailyReferenceBalance, long contextVersion, Check unrecorded) {
+        public Evaluation(UUID evaluationId, RiskValidationResult result,
+                          BigDecimal dailyReferenceBalance, long contextVersion) {
+            this(evaluationId, result, dailyReferenceBalance, contextVersion, null);
+        }
+    }
 
-    private record DayStart(BigDecimal amount, Instant startsAt, long version) {
+    /** The facts of one check, kept so that a record is calculated from the same ones. */
+    record Check(UUID evaluationId, UUID correlationId, UUID challengeId, UUID ownerId, UUID accountId,
+                 String key, Instant requestedAt, RiskPersistence.AccountConfiguration configuration,
+                 RiskPersistence.Profile profile, EffectiveRiskRuleSet rules, RiskDay day, boolean live,
+                 RiskFactsProvider.Snapshot facts, List<PositionSnapshot> positions,
+                 Optional<BigDecimal> dailyClosedPnl, DayStart baseline, BigDecimal limitBasis,
+                 BigDecimal starting) { }
+
+    private record Calculation(RiskValidationResult result, Map<String, Object> context) { }
+
+    private record Versions(long account, long portfolio, long market, long rules) { }
+
+    record DayStart(BigDecimal amount, Instant startsAt, long version) {
         static DayStart of(RiskPersistence.Baseline baseline) {
             return new DayStart(baseline.amount(), baseline.startsAt(), baseline.version());
         }

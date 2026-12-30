@@ -51,7 +51,7 @@ class PostgresFreshInstallMigrationTest {
         flyway.migrate();
 
         assertSchemaContract();
-        assertMigrationHistory(81);
+        assertMigrationHistory(82);
         assertCfdProjectionSchema();
         assertDailyDrawdownBoundarySchema();
         assertTradeExecutionProvenanceConstraints();
@@ -59,7 +59,7 @@ class PostgresFreshInstallMigrationTest {
         assertMarginPolicySchema();
         assertThat(jdbc.queryForObject(
                 "select version from flyway_schema_history where success = true order by installed_rank desc limit 1",
-                 String.class)).isEqualTo("81");
+                 String.class)).isEqualTo("82");
         assertThat(tableExists("users")).isTrue();
         assertThat(tableExists("accounts")).isTrue();
         assertThat(tableExists("execution_attempt")).isTrue();
@@ -89,6 +89,7 @@ class PostgresFreshInstallMigrationTest {
                 String.class)).containsExactlyInAnyOrder("ck_challenge_instance_status",
                 "ck_challenge_active_marker");
          assertThat(tableExists("challenge_reevaluation_outbox")).isTrue();
+         assertThat(tableExists("challenge_monitoring_state")).isTrue();
           assertThat(tableExists("agent_identity")).isTrue();
           assertThat(tableExists("agent_credential")).isTrue();
           assertThat(tableExists("agent_audit_event")).isTrue();
@@ -181,7 +182,7 @@ class PostgresFreshInstallMigrationTest {
                 .isEqualTo("public");
         assertThat(productionJdbc.queryForObject(
                 "select count(*) from public.flyway_schema_history where success = true",
-                 Integer.class)).isEqualTo(81);
+                 Integer.class)).isEqualTo(82);
         assertThat(productionJdbc.queryForObject(
                 "select to_regclass('public.risk_evaluation_t1')::text", String.class))
                 .isEqualTo("risk_evaluation_t1");
@@ -256,7 +257,7 @@ class PostgresFreshInstallMigrationTest {
         current.migrate();
         current.migrate();
 
-             assertMigrationHistory(81);
+             assertMigrationHistory(82);
         assertDailyDrawdownBoundarySchema();
         assertBrokerPositionReconciliationSchema();
         assertMarginPolicySchema();

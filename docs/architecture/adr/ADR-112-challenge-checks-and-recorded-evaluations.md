@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed - waiting for the approval of Story 0289
+Accepted - approved by the human engineer on 2026-12-30 with Story 0289
 
 ## Date
 
