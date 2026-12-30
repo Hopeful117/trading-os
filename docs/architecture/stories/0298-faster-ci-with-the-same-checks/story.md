@@ -42,6 +42,14 @@ Measured on 2026-12-30:
 
 - [x] The Gateway still runs its 62 tests.
 - [x] A test, coverage or compilation failure is reported after one run. A download failure is still retried.
-- [ ] The number of tests of each module and the coverage are the same as before, in the CI.
+- [x] The number of tests of each module is the same as before, in the CI, and every coverage threshold passes.
 - [ ] A second run uses the new caches.
 - [ ] The Sonar analysis passes on `main` with the server started. This cannot be checked from a pull request.
+
+## Measurements in the CI
+
+Run 52768072078 (before) and run 52772229819 (first run after, all caches still empty):
+
+- `gateway`: Maven build from 1 min 09 to 35 s. 62 tests both times.
+- `trading-core` 1385 tests, `market-intelligence` 1353, `market-data` 534, `broker-service` 524: same numbers both times.
+- The first run fills the new caches, so its total time shows no gain yet.
