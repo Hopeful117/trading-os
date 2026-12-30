@@ -56,10 +56,11 @@ public class MarketReadingController {
 
     /**
      * Compares the prices of an idea with the market. It creates no plan (Story 0275).
-     * With an origin, the idea is kept, to know later what happened next (Story 0297).
+     * With an origin, the idea is kept, to know later what happened next (Story 0297). Its identifier can then be
+     * given to the plan (Story 0313).
      */
     @GetMapping("/market-readings/{marketId}/trade-idea")
-    public ResponseEntity<TradeIdeaCheck> checkIdea(
+    public ResponseEntity<KeptIdeaCheck> checkIdea(
             Authentication authentication, @PathVariable UUID marketId,
             @RequestParam TradeDirection direction, @RequestParam EntryType entryType,
             @RequestParam(required = false) BigDecimal entryPrice, @RequestParam BigDecimal stopLoss,
@@ -71,8 +72,8 @@ public class MarketReadingController {
         }
         TradeIdea idea = new TradeIdea(marketId, direction, entryType, entryPrice, stopLoss, targets);
         TradeIdeaCheck check = ideas.check(idea);
-        if (origin != null) checkedIdeas.keep(trader, origin, idea, check);
-        return ResponseEntity.ok(check);
+        UUID ideaId = origin == null ? null : checkedIdeas.keep(trader, origin, idea, check);
+        return ResponseEntity.ok(new KeptIdeaCheck(ideaId, check));
     }
 
     /** Says which markets are in a known situation, and why. It creates no scan and no opportunity (Story 0276). */

@@ -55,6 +55,6 @@ class AgentPlanPreparationPersistenceTest {
     private static AgentPlanPreparationEntity preparation(UUID agentId, UUID ownerId, UUID planId, Instant now) {
         return new AgentPlanPreparationEntity(UUID.randomUUID(), planId, agentId, UUID.randomUUID(), UUID.randomUUID(),
                 ownerId, UUID.randomUUID(), UUID.randomUUID(), "key", "d".repeat(64), new BigDecimal("1.0686"),
-                new BigDecimal("3.90"), new BigDecimal("4"), new BigDecimal("1000"), now);
+                new BigDecimal("3.90"), new BigDecimal("4"), new BigDecimal("1000"), null, now);
     }
 }

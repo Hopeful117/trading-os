@@ -50,7 +50,9 @@ stored values with the link to the plan page. It takes either a `quantity` or a
 With an amount, Trading OS calculates the quantity, rounds it down, and refuses the
 request when the market minimum or a limit of the account makes it impossible. For a `MARKET`
 entry, `entry_price_limit` holds the last price the trader accepts (ADR-116): beyond it, Trading OS
-sends no order and the plan is finished. The agent never chooses this price. The plan is marked as prepared by the
+sends no order and the plan is finished. The agent never chooses this price. `idea_id` links the plan
+to the idea it comes from (ADR-119): the identifier is in the answer of `check_trade_idea` and `get_trade_ideas`, and it
+can never be added after the plan exists. The plan is marked as prepared by the
 agent. The tool accepts nothing and places no order. It needs the `plans:create`
 permission on the exact broker account and a stable `idempotency_key`.
 

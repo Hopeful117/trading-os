@@ -31,6 +31,7 @@ import com.hope.trading.trading_core.repository.UserRepository;
 import com.hope.trading.trading_core.shared.domain.model.ContractResolutionIssue;
 import com.hope.trading.trading_core.shared.domain.model.InstrumentProductType;
 import com.hope.trading.trading_core.service.TradingCalculatorService;
+import com.hope.trading.trading_core.tradereview.BrokerDealService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -68,6 +69,7 @@ public class BrokerSynchronizationServiceImpl implements BrokerSynchronizationSe
     private final ConnectedAccountPlanningProfileProvisioner planningProfiles;
     private final LiveOrderFillService orderFills;
     private final PositionCloseService positionCloses;
+    private final BrokerDealService brokerDeals;
 
     @Override
     @Transactional
@@ -217,6 +219,9 @@ public class BrokerSynchronizationServiceImpl implements BrokerSynchronizationSe
             }
         }
         accountRepository.save(account);
+        if (dealsAvailable) {
+            brokerDeals.record(brokerAccountId, account.getAccountId(), snapshot.deals(), snapshot.completedAt());
+        }
         planningProfiles.ensureProfile(ownerId, brokerAccount, account);
         return synchronizationResult(snapshot);
     }

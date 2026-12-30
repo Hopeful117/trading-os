@@ -149,6 +149,8 @@ class MiSecurityIntegrationTest {
     void onlyTradingCoreCanReadTheMarketsOfOpenPositions() throws Exception {
         onlyTradingCoreCanRead("/internal/v1/market-readings");
         onlyTradingCoreCanRead("/internal/v1/economic-calendar");
+        onlyTradingCoreCanRead("/internal/v1/ideas");
+        onlyTradingCoreCanRead("/internal/v1/ideas/checked");
     }
 
     private void onlyTradingCoreCanRead(String path) throws Exception {

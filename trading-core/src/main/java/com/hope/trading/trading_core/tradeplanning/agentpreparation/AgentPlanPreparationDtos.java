@@ -46,7 +46,9 @@ public final class AgentPlanPreparationDtos {
             @Positive @Digits(integer = 12, fraction = 2) BigDecimal riskAmount,
             // Last price the trader accepts for an entry at market (ADR-116). Absent from the digest when unused.
             @JsonInclude(JsonInclude.Include.NON_NULL)
-            @Positive @Digits(integer = 12, fraction = 12) BigDecimal entryPriceLimit) {
+            @Positive @Digits(integer = 12, fraction = 12) BigDecimal entryPriceLimit,
+            // The kept idea behind the plan (ADR-119). Absent from the digest when unused.
+            @JsonInclude(JsonInclude.Include.NON_NULL) UUID ideaId) {
         public Request {
             entryPrice = strip(entryPrice);
             quantity = strip(quantity);

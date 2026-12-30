@@ -1,0 +1,249 @@
+@if (viewModel$ | async; as vm) {
+  <main class="review-page">
+    <header>
+      <h1>Mon bilan</h1>
+      <p class="facts-note">
+        Ce que vos trades fermés ont vraiment donné, à côté des idées de départ. 1 R est le risque
+        prévu dans le plan.
+      </p>
+    </header>
+
+    <section class="facts-panel" aria-label="Compte et période">
+      @if (vm.accounts.error; as message) {
+        <p class="facts-warning" role="alert" data-testid="accounts-error">{{ message }}</p>
+        <button type="button" (click)="requests$.next()">Réessayer</button>
+      } @else if (vm.account; as account) {
+        <div class="choices">
+          <label>
+            <small>Compte</small>
+            <select #accountInput data-testid="account" (change)="choose(accountInput.value)">
+              @for (one of vm.accounts.value; track one.accountId) {
+                <option [value]="one.accountId" [selected]="one.accountId === account.accountId">
+                  {{ one.name }}
+                </option>
+              }
+            </select>
+          </label>
+          <div class="periods" role="group" aria-label="Période">
+            @for (days of periods; track days) {
+              <button
+                type="button"
+                [attr.aria-pressed]="days === vm.days"
+                (click)="chooseDays(days)"
+              >
+                {{ days }} jours
+              </button>
+            }
+            <button type="button" data-testid="again" (click)="requests$.next()">Relire</button>
+          </div>
+        </div>
+      } @else if (vm.accounts.loading) {
+        <p class="facts-note">Lecture des comptes…</p>
+      } @else {
+        <p class="facts-note">Aucun compte. Ajoutez-en un sur la page Accounts.</p>
+      }
+    </section>
+
+    @if (vm.review?.loading) {
+      <p class="facts-note" aria-live="polite">Lecture du bilan…</p>
+    }
+    @if (vm.review?.error; as message) {
+      <p class="facts-warning" role="alert" data-testid="review-error">{{ message }}</p>
+    }
+
+    @if (vm.review?.value; as review) {
+      <section class="facts-panel" aria-labelledby="total-title" data-testid="totals">
+        <h2 id="total-title">
+          Total sur {{ vm.days }} jours
+          @if (review.executionMode === 'PAPER') {
+            <small>compte simulé (PAPER)</small>
+          }
+        </h2>
+        <div class="facts-grid">
+          <div class="facts-value">
+            <small>Trades fermés</small>
+            <strong>{{ review.totals.trades }}</strong>
+          </div>
+          <div class="facts-value">
+            <small>Résultat net</small>
+            @if (review.totals.netResult !== null) {
+              <strong [class]="tone(review.totals.netResult)">
+                {{ signedText(review.totals.netResult) }} {{ review.currency }}
+              </strong>
+            } @else {
+              <strong>—</strong>
+            }
+            <small>
+              frais compris, pour {{ review.totals.withNetResult }} trade(s) sur
+              {{ review.totals.trades }}
+            </small>
+          </div>
+          <div class="facts-value">
+            <small>Résultat en R</small>
+            <strong [class]="tone(review.totals.resultInR)">
+              {{ resultInRText(review.totals.resultInR) }}
+            </strong>
+            <small>pour {{ review.totals.withResultInR }} trade(s) avec un plan</small>
+          </div>
+        </div>
+        <p class="facts-note" data-testid="average">
+          @if (review.totals.averageInR !== null) {
+            Moyenne : {{ resultInRText(review.totals.averageInR) }} par trade, sur
+            {{ review.totals.withResultInR }} trades. La chance peut encore expliquer ce résultat.
+          } @else {
+            Pas de moyenne avant {{ review.totals.tradesForAnAverage }} trades : elle montrerait
+            surtout la chance.
+          }
+        </p>
+      </section>
+
+      @if (!review.ideasRead) {
+        <p class="facts-warning" role="alert" data-testid="ideas-missing">
+          Les idées n’ont pas pu être lues. Les résultats réels restent complets.
+        </p>
+      }
+
+      <section class="facts-panel" aria-labelledby="trades-title">
+        <h2 id="trades-title">Trades fermés</h2>
+        @for (trade of review.trades; track trade.tradeId) {
+          <article class="facts-block" data-testid="trade">
+            <div class="facts-header">
+              <div>
+                <h3>{{ trade.symbol }} · {{ directionText(trade.direction) }}</h3>
+                <small>Fermé {{ dateTimeText(trade.closedAt) }}</small>
+              </div>
+              <div class="result">
+                <strong [class]="tone(trade.netResult)">
+                  {{
+                    trade.netResult === null
+                      ? 'Net inconnu'
+                      : signedText(trade.netResult) + ' ' + review.currency
+                  }}
+                </strong>
+                @if (trade.resultInR !== null) {
+                  <span [class]="tone(trade.resultInR)">{{ resultInRText(trade.resultInR) }}</span>
+                }
+              </div>
+            </div>
+            <dl>
+              <div>
+                <dt>Entrée et sortie</dt>
+                <dd>{{ numberText(trade.entryPrice) }} → {{ numberText(trade.exitPrice) }}</dd>
+              </div>
+              <div>
+                <dt>Quantité</dt>
+                <dd>{{ numberText(trade.quantity) }}</dd>
+              </div>
+              <div>
+                <dt>Résultat avant frais</dt>
+                <dd>{{ trade.grossResult === null ? '—' : signedText(trade.grossResult) }}</dd>
+              </div>
+              <div>
+                <dt>Commissions et frais de nuit</dt>
+                <dd>{{ costText(trade.fee, trade.swap) }}</dd>
+              </div>
+              <div>
+                <dt>Risque prévu</dt>
+                <dd>{{ trade.plannedRisk === null ? '—' : trade.plannedRisk.toFixed(2) }}</dd>
+              </div>
+            </dl>
+            @if (trade.costsProblem; as problem) {
+              <p class="facts-warning">{{ costsProblemText(problem) }}</p>
+            }
+            @if (trade.riskProblem; as problem) {
+              <p class="facts-note">{{ riskProblemText(problem) }}</p>
+            }
+            @if (trade.idea; as idea) {
+              <div class="idea" data-testid="idea">
+                <p>
+                  {{ originText(idea.origin) }} : <strong>{{ resultInRText(idea.r) }}</strong
+                  >, {{ outcomeText(idea.outcome, idea.reason) }}.
+                </p>
+                @if (trade.difference; as difference) {
+                  <ul class="facts-list">
+                    <li>
+                      <span>Différence avec l’idée</span>
+                      <strong>{{ resultInRText(difference.total) }}</strong>
+                    </li>
+                    <li>
+                      <span>Prix d’entrée</span
+                      ><span>{{ resultInRText(difference.entryPrice) }}</span>
+                    </li>
+                    <li>
+                      <span>Frais</span><span>{{ resultInRText(difference.costs) }}</span>
+                    </li>
+                    <li>
+                      <span>Le reste : sortie, stop ou taille</span>
+                      <span>{{ resultInRText(difference.rest) }}</span>
+                    </li>
+                  </ul>
+                }
+              </div>
+            } @else if (trade.planId && !trade.ideaId) {
+              <p class="facts-note">Aucune idée rattachée à ce plan.</p>
+            }
+            @if (trade.planId) {
+              <a
+                [routerLink]="[
+                  '/trade-planning/plans',
+                  trade.planId,
+                  'versions',
+                  trade.planVersion,
+                ]"
+                >Voir le plan</a
+              >
+            }
+          </article>
+        } @empty {
+          <p class="facts-note" data-testid="no-trade">Aucun trade fermé pendant cette période.</p>
+        }
+      </section>
+
+      @if (review.ideasRead) {
+        <section class="facts-panel" aria-labelledby="ideas-title">
+          <h2 id="ideas-title">Idées sans trade</h2>
+          <p class="facts-note">
+            Ce qu’elles auraient donné, tous comptes confondus. Une idée est mesurée pendant 24
+            heures au plus, avec le spread mais sans commission : elle paraît donc un peu meilleure
+            qu’un vrai trade.
+          </p>
+          <ul class="facts-list">
+            @for (item of review.ideasWithoutTrade; track item.idea.ideaId) {
+              <li data-testid="idea-without-trade">
+                <span>
+                  {{ item.idea.symbol }} · {{ directionText(item.idea.direction) }}
+                  <small>
+                    {{ originText(item.idea.origin) }}, {{ dateTimeText(item.idea.checkedAt) }}
+                  </small>
+                  <small>
+                    {{ fateText(item.fate) }}
+                    @if (item.planId) {
+                      ·
+                      <a
+                        [routerLink]="[
+                          '/trade-planning/plans',
+                          item.planId,
+                          'versions',
+                          item.planVersion,
+                        ]"
+                        >voir le plan</a
+                      >
+                    }
+                  </small>
+                </span>
+                <span class="facts-end">
+                  <strong [class]="tone(item.idea.r)">{{ resultInRText(item.idea.r) }}</strong>
+                  <small class="outcome">
+                    {{ outcomeText(item.idea.outcome, item.idea.reason) }}
+                  </small>
+                </span>
+              </li>
+            } @empty {
+              <li>Aucune idée sans trade pendant cette période.</li>
+            }
+          </ul>
+        </section>
+      }
+    }
+  </main>
+}

@@ -57,6 +57,11 @@ public class JpaTradeOutcomeAdapter implements TradeOutcomeRepositoryPort {
     }
 
     @Override @Transactional(readOnly = true)
+    public List<TradeOutcome> findWithoutTrade(UUID brokerAccountId) {
+        return repository.findByBrokerAccountIdAndTradeIdIsNull(brokerAccountId).stream().map(this::toDomain).toList();
+    }
+
+    @Override @Transactional(readOnly = true)
     public List<TradeOutcome> findByAccountId(UUID id) {
         return repository.findByAccountIdOrderByCreatedAtDesc(id).stream().map(this::toDomain).toList();
     }

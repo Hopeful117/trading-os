@@ -178,6 +178,12 @@ public final class Refusals {
                 "Cette préparation de plan a déjà été refusée. Faites une nouvelle demande.");
         add("PLAN_CREATION_OUTCOME_UNKNOWN", RETRY_LATER, "Trading OS ne sait pas encore si le plan a été créé. "
                 + "La même demande, avec la même clé, ne créera pas un second plan.");
+        add("IDEA_NOT_FOUND", CORRECT_REQUEST, "Cette idée est introuvable. Aucun plan n’a été créé.");
+        add("IDEA_DOES_NOT_MATCH_PLAN", CORRECT_REQUEST,
+                "L’idée et le plan n’ont pas le même marché ou le même sens. Aucun plan n’a été créé.");
+        add("IDEA_ENDED", CORRECT_REQUEST,
+                "Cette idée est terminée. Vérifiez-la à nouveau, ou préparez le plan sans idée.");
+        add("IDEA_UNAVAILABLE", RETRY_LATER, "L’idée ne peut pas être lue pour le moment. Aucun plan n’a été créé.");
         add("PLANNED_RISK_UNAVAILABLE", RETRY_LATER, "Le risque de ce plan ne peut pas être calculé pour le moment.");
 
         // Markets
