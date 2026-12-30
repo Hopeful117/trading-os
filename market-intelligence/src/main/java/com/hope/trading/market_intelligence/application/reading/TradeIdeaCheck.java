@@ -1,5 +1,6 @@
 package com.hope.trading.market_intelligence.application.reading;
 
+import com.hope.trading.market_intelligence.application.forecast.TouchChances;
 import com.hope.trading.market_intelligence.application.reading.MarketReading.Atr;
 import com.hope.trading.market_intelligence.application.reading.MarketReading.TimeframeStatus;
 import com.hope.trading.market_intelligence.domain.tradeplan.EntryType;
@@ -31,8 +32,19 @@ public record TradeIdeaCheck(
         List<Target> targets,
         List<Cost> costsNotIncluded,
         List<Timeframe> timeframes,
-        DayAndWeekCheck dayAndWeek
+        DayAndWeekCheck dayAndWeek,
+        ChancesInFourHours chancesInFourHours
 ) {
+    /**
+     * The chance out of 100 that each price is touched in about four hours (Story 0293). It gives no direction and does
+     * not say which price is touched first. For a limit order, only the entry has a chance: its time is not known.
+     * Without a forecast, only the reason is present.
+     */
+    public record ChancesInFourHours(String missingReason, Instant startsAt, Instant endsAt, Integer entry,
+                                     Integer stopLoss, List<TargetChance> targets, TouchChances.Record trackRecord) { }
+
+    public record TargetChance(int target, int outOf100) { }
+
     /** A buyer pays the ask and a seller receives the bid. The last finished candle replaces an unknown price. */
     public enum PriceSource { ASK, BID, LAST_TRADE, LAST_CLOSED_CANDLE }
 

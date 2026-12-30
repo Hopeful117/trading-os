@@ -23,7 +23,8 @@ certain, even when nobody has checked it, and it could slowly become a reason to
 
 ## Decision
 
-1. A forecast is separate from the facts. It has its own read, and no V1 tool shows it.
+1. A forecast is separate from the facts. It has its own read. One V1 tool shows a forecast: `check_trade_idea` gives the chance
+   that a price is touched (Story 0293), in a separate block. Without a forecast, its facts do not change.
 2. A method is delivered only after one check on prices that were not used to build it, against a simple rule. The limits are
    written before the check. A method that fails is not delivered.
 3. Each forecast is kept before its result is known. Afterwards, only the result is added.

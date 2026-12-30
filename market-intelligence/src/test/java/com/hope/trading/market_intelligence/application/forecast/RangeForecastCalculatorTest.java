@@ -93,4 +93,32 @@ class RangeForecastCalculatorTest {
         assertThatThrownBy(() -> RangeForecastCalculator.forecast(candles))
                 .isInstanceOfSatisfying(Refused.class, refused -> assertThat(refused.reason()).isEqualTo(reason));
     }
+
+    @Test
+    void givesASmallerChanceToAFartherPrice() {
+        RangeForecastCalculator.Chances chances = RangeForecastCalculator.forecast(
+                ForecastCandles.until(WEDNESDAY_NOON, 720)).chances();
+        double before = 1;
+        double usualBefore = 1;
+        for (double distance = 0.0001; distance < 0.004; distance += 0.0001) {
+            assertThat(chances.of(distance)).isBetween(0.0, before);
+            assertThat(chances.usual(distance)).isBetween(0.0, usualBefore);
+            before = chances.of(distance);
+            usualBefore = chances.usual(distance);
+        }
+        assertThat(before).isZero();
+        assertThat(chances.of(0.0001)).isGreaterThan(0.9);
+    }
+
+    @Test
+    void measuresTheMovesOnEachSide() {
+        java.util.Map<Instant, Candle> candles = new java.util.HashMap<>();
+        for (int hour = 0; hour < 4; hour++) {
+            Instant open = WEDNESDAY_NOON.plus(Duration.ofHours(hour));
+            candles.put(open, new Candle(open, 10 + hour, 9 - hour, 10));
+        }
+        assertThat(RangeForecastCalculator.moves(candles, WEDNESDAY_NOON, 10)).containsExactly(3, 4);
+        candles.remove(WEDNESDAY_NOON);
+        assertThat(RangeForecastCalculator.moves(candles, WEDNESDAY_NOON, 10)).isNull();
+    }
 }

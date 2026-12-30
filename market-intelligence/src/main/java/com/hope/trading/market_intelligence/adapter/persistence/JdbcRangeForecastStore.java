@@ -2,16 +2,21 @@ package com.hope.trading.market_intelligence.adapter.persistence;
 
 import com.hope.trading.market_intelligence.application.forecast.RangeForecastStore;
 import com.hope.trading.market_intelligence.application.forecast.RecordedForecast;
-import org.springframework.dao.DuplicateKeyException;
+import com.hope.trading.market_intelligence.application.forecast.RecordedForecast.Touch;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Repository
@@ -23,31 +28,45 @@ public class JdbcRangeForecastStore implements RangeForecastStore {
     }
 
     @Override
+    @Transactional
     public void record(RecordedForecast value) {
-        try {
-            jdbc.update("INSERT INTO range_forecasts (forecast_id, market_id, symbol, method, starts_at, ends_at,"
-                            + " recorded_at, range_10, range_50, range_80, range_90, usual_10, usual_50, usual_80,"
-                            + " usual_90, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    value.forecastId(), value.marketId(), value.symbol(), value.method(), at(value.startsAt()),
-                    at(value.endsAt()), at(value.recordedAt()), value.values().get(0), value.values().get(1),
-                    value.values().get(2), value.values().get(3), value.usual().get(0), value.usual().get(1),
-                    value.usual().get(2), value.usual().get(3), value.status().name());
-        } catch (DuplicateKeyException alreadyRecorded) {
-            // The first forecast stays.
-        }
+        int added = jdbc.update("INSERT INTO range_forecasts (forecast_id, market_id, symbol, method, starts_at, ends_at,"
+                        + " recorded_at, range_10, range_50, range_80, range_90, usual_10, usual_50, usual_80,"
+                        + " usual_90, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                value.forecastId(), value.marketId(), value.symbol(), value.method(), at(value.startsAt()),
+                at(value.endsAt()), at(value.recordedAt()), value.values().get(0), value.values().get(1),
+                value.values().get(2), value.values().get(3), value.usual().get(0), value.usual().get(1),
+                value.usual().get(2), value.usual().get(3), value.status().name());
+        // The first forecast stays.
+        if (added == 0) return;
+        value.touches().forEach(touch -> jdbc.update("INSERT INTO touch_forecasts (forecast_id, tenths_of_atr, distance,"
+                        + " chance, usual_chance) VALUES (?, ?, ?, ?, ?)", value.forecastId(), touch.tenthsOfAtr(),
+                touch.distance(), touch.chance(), touch.usualChance()));
     }
 
     @Override
+    @Transactional
     public void addResult(RecordedForecast value) {
-        jdbc.update("UPDATE range_forecasts SET status = ?, real_range = ?, verified_at = ?"
+        int changed = jdbc.update("UPDATE range_forecasts SET status = ?, real_range = ?, verified_at = ?"
                         + " WHERE forecast_id = ? AND status = 'PENDING'",
                 value.status().name(), value.realRange(), at(value.verifiedAt()), value.forecastId());
+        if (changed == 0) return;
+        value.touches().forEach(touch -> jdbc.update(
+                "UPDATE touch_forecasts SET touched_up = ?, touched_down = ? WHERE forecast_id = ? AND tenths_of_atr = ?",
+                touch.up(), touch.down(), value.forecastId(), touch.tenthsOfAtr()));
     }
 
     @Override
     public List<RecordedForecast> forecasts(UUID marketId, String method) {
+        Map<UUID, List<Touch>> touches = new HashMap<>();
+        jdbc.query("SELECT t.* FROM touch_forecasts t JOIN range_forecasts f ON f.forecast_id = t.forecast_id"
+                        + " WHERE f.market_id = ? AND f.method = ? ORDER BY t.tenths_of_atr",
+                (RowCallbackHandler) row -> touches.computeIfAbsent(row.getObject("forecast_id", UUID.class),
+                        key -> new ArrayList<>()).add(new Touch(row.getInt("tenths_of_atr"), row.getBigDecimal("distance"),
+                        row.getInt("chance"), row.getInt("usual_chance"), row.getObject("touched_up", Boolean.class),
+                        row.getObject("touched_down", Boolean.class))), marketId, method);
         return jdbc.query("SELECT * FROM range_forecasts WHERE market_id = ? AND method = ? ORDER BY starts_at",
-                (row, index) -> forecast(row), marketId, method);
+                (row, index) -> forecast(row, touches), marketId, method);
     }
 
     @Override
@@ -55,7 +74,7 @@ public class JdbcRangeForecastStore implements RangeForecastStore {
         jdbc.update("DELETE FROM range_forecasts WHERE starts_at < ?", at(limit));
     }
 
-    private static RecordedForecast forecast(ResultSet row) throws SQLException {
+    private static RecordedForecast forecast(ResultSet row, Map<UUID, List<Touch>> touches) throws SQLException {
         return new RecordedForecast(row.getObject("forecast_id", UUID.class), row.getObject("market_id", UUID.class),
                 row.getString("symbol"), row.getString("method"), instant(row, "starts_at"), instant(row, "ends_at"),
                 instant(row, "recorded_at"),
@@ -64,7 +83,8 @@ public class JdbcRangeForecastStore implements RangeForecastStore {
                 List.of(row.getBigDecimal("usual_10"), row.getBigDecimal("usual_50"), row.getBigDecimal("usual_80"),
                         row.getBigDecimal("usual_90")),
                 RecordedForecast.Status.valueOf(row.getString("status")), row.getBigDecimal("real_range"),
-                instant(row, "verified_at"));
+                instant(row, "verified_at"),
+                touches.getOrDefault(row.getObject("forecast_id", UUID.class), List.of()));
     }
 
     private static OffsetDateTime at(Instant instant) {

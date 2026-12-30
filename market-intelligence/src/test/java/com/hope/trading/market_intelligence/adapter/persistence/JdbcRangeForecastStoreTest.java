@@ -2,6 +2,7 @@ package com.hope.trading.market_intelligence.adapter.persistence;
 
 import com.hope.trading.market_intelligence.application.forecast.RecordedForecast;
 import com.hope.trading.market_intelligence.application.forecast.RecordedForecast.Status;
+import com.hope.trading.market_intelligence.application.forecast.RecordedForecast.Touch;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -34,6 +35,10 @@ class JdbcRangeForecastStoreTest {
             assertThat(value.forecastId()).isEqualTo(first.forecastId());
             assertThat(value.values().getFirst()).isEqualByComparingTo("1");
             assertThat(value.recordedAt()).isEqualTo(first.recordedAt());
+            assertThat(value.touches()).singleElement().satisfies(touch -> {
+                assertThat(touch.chance()).isEqualTo(40);
+                assertThat(touch.up()).isNull();
+            });
         });
         assertThat(store.forecasts(market, "OTHER")).isEmpty();
 
@@ -42,6 +47,11 @@ class JdbcRangeForecastStoreTest {
         assertThat(store.forecasts(market, "M")).singleElement().satisfies(value -> {
             assertThat(value.status()).isEqualTo(Status.VERIFIED);
             assertThat(value.realRange()).isEqualByComparingTo("0.0012");
+            assertThat(value.touches()).singleElement().satisfies(touch -> {
+                assertThat(touch.usualChance()).isEqualTo(30);
+                assertThat(touch.up()).isTrue();
+                assertThat(touch.down()).isFalse();
+            });
         });
     }
 
@@ -64,13 +74,15 @@ class JdbcRangeForecastStoreTest {
     private static RecordedForecast result(RecordedForecast value, String range) {
         return new RecordedForecast(value.forecastId(), value.marketId(), value.symbol(), value.method(), value.startsAt(),
                 value.endsAt(), value.recordedAt(), value.values(), value.usual(), Status.VERIFIED,
-                new BigDecimal(range), value.endsAt());
+                new BigDecimal(range), value.endsAt(),
+                List.of(new Touch(10, new BigDecimal("0.001"), 40, 30, true, false)));
     }
 
     private static RecordedForecast forecast(UUID market, Instant start, Instant recorded, String value, Status status,
                                              BigDecimal range) {
         List<BigDecimal> values = java.util.Collections.nCopies(4, new BigDecimal(value));
         return new RecordedForecast(UUID.randomUUID(), market, "EUR/USD", "M", start, start.plus(Duration.ofHours(4)),
-                recorded, values, values, status, range, null);
+                recorded, values, values, status, range, null,
+                List.of(new Touch(10, new BigDecimal("0.001"), 40, 30, null, null)));
     }
 }

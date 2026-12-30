@@ -111,8 +111,10 @@ old or missing is marked as such.
 
 `check_trade_idea` compares an entry, a stop loss and one to five targets with that
 reading before a plan exists (Story 0275): distances in price and in ATR, price levels
-in the way, reward against risk, spread and trend. It gives no verdict, needs no
-account or grant, and creates and stores nothing.
+in the way, reward against risk, spread and trend. It also gives the chance that the stop
+and each target are touched in about four hours, with its verified results (Story 0293).
+It gives no verdict and no direction, needs no account or grant, and creates and stores
+nothing.
 
 `start_market_scan` starts an account-scoped Market Intelligence scan through the
 public Gateway using an explicit bounded list of canonical market IDs. It

@@ -88,6 +88,6 @@ public class RangeForecastRecorder {
         if (Duration.between(calculated.result().startsAt(), now).compareTo(LATEST) > 0) return;
         store.record(new RecordedForecast(UUID.randomUUID(), marketId, symbol, RangeForecastCalculator.METHOD,
                 calculated.result().startsAt(), calculated.result().endsAt(), now, calculated.values(),
-                calculated.usual(), RecordedForecast.Status.PENDING, null, null));
+                calculated.usual(), RecordedForecast.Status.PENDING, null, null, calculated.touches()));
     }
 }
