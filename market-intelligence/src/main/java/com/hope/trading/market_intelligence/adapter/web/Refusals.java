@@ -141,6 +141,12 @@ public final class Refusals {
         // Markets
         add("MARKET_READING_UNAVAILABLE", RETRY_LATER,
                 "Les prix passés de ce marché ne peuvent pas être lus pour le moment. Aucune lecture n’a été faite.");
+        add("FORECAST_NOT_ENOUGH_CANDLES", ACT_FIRST,
+                "L’historique de ce marché est trop court pour faire une prévision.");
+        add("FORECAST_OLD_CANDLES", RETRY_LATER,
+                "Les derniers prix de ce marché sont trop anciens pour une prévision. Le marché est peut-être fermé.");
+        add("FORECAST_MARKET_CLOSES", RETRY_LATER,
+                "Ce marché ferme ou fait une pause dans les quatre prochaines heures. Aucune prévision n’est faite.");
         add("ECONOMIC_CALENDAR_UNAVAILABLE", RETRY_LATER,
                 "Le calendrier économique ne peut pas être lu pour le moment. Vérifiez les annonces ailleurs.");
         add("ENTRY_PRICE_REQUIRED", CORRECT_REQUEST, "Une entrée à cours limité demande un prix d’entrée.");

@@ -45,6 +45,7 @@ import { TickerEvent } from '../../../core/models/ticker-event.model';
 import { MarketDataStreamService } from '../../../core/services/market-data-stream.service';
 import { MarketStreamRequest } from '../../../core/models/market-stream-request';
 import { MarketStreamType } from '../../../core/models/market-stream-type';
+import { newIdempotencyKey } from '../../../core/utils/idempotency-key';
 import { keepLive } from '../../../core/utils/keep-live';
 import { PriceAge } from '../../../shared/price-age/price-age';
 import { PlanStrategyNotice } from './plan-strategy-notice';
@@ -87,7 +88,7 @@ export type PlanView =
       projectionFailure?: boolean;
       market?: MarketResponse;
       candles?: OhlcEvent[];
-      ticker$?: Observable<TickerEvent | null>;
+      ticker$?: Observable<TickerEvent | 'INTERRUPTED'>;
     }
   | { status: 'deciding' }
   | {
@@ -339,7 +340,7 @@ export class PlanPage implements OnDestroy {
 
             const evaluate = () =>
               this.tradePlanService
-                .evaluateRisk(accepted.id, accepted.version, accountId, crypto.randomUUID())
+                .evaluateRisk(accepted.id, accepted.version, accountId, newIdempotencyKey())
                 .pipe(
                   map((decision): PlanView =>
                     decision.approved
@@ -391,7 +392,7 @@ export class PlanPage implements OnDestroy {
         }
         const evaluate = () =>
           this.tradePlanService
-            .evaluateRisk(plan.id, plan.version, accountId, crypto.randomUUID())
+            .evaluateRisk(plan.id, plan.version, accountId, newIdempotencyKey())
             .pipe(
               map((decision): PlanView =>
                 decision.approved
@@ -417,7 +418,6 @@ export class PlanPage implements OnDestroy {
 
     const execute$ = this.executeSubject.pipe(
       switchMap(({ plan, decision }) => {
-        const idempotencyKey = crypto.randomUUID();
         const expiresAt = new Date(Date.now() + 3600_000).toISOString();
         const executionFlow = () =>
           this.executionService
@@ -429,7 +429,7 @@ export class PlanPage implements OnDestroy {
                 brokerAccountId: plan.tradingAccountId,
                 expiresAt,
               },
-              idempotencyKey,
+              newIdempotencyKey(),
             )
             .pipe(
               switchMap((validated) =>
@@ -729,9 +729,30 @@ export class PlanPage implements OnDestroy {
           ...retry,
         }),
       ),
-      switchMap((failure) => (failure ? of(failure) : step())),
+      switchMap((failure) => (failure ? of(failure) : this.startStep(plan, step, retry))),
       startWith<PlanView>({ status: 'refreshingAccount' }),
     );
+  }
+
+  /** A step that cannot start sent nothing. The page says so and stays usable. */
+  private startStep(
+    plan: TradePlanResponse,
+    step: () => Observable<PlanView>,
+    retry: Pick<Extract<PlanView, { status: 'error' }>, 'retryAction' | 'decision' | 'execution'>,
+  ): Observable<PlanView> {
+    try {
+      return step();
+    } catch (error: unknown) {
+      console.error(error);
+      return of<PlanView>({
+        status: 'error',
+        message:
+          'La page n’a pas pu préparer la demande : rien n’a été envoyé. Le plan garde son état actuel.',
+        retryable: true,
+        plan,
+        ...retry,
+      });
+    }
   }
 
   private validationFailure(
@@ -1063,7 +1084,7 @@ export class PlanPage implements OnDestroy {
                       this.marketDataStreamService.streamTicker(market.symbol, market.marketId),
                     ),
                   ),
-              null,
+              'INTERRUPTED' as const,
             ).pipe(shareReplay({ bufferSize: 1, refCount: true })),
           })),
         ),

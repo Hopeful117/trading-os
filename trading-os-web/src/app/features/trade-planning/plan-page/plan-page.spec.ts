@@ -627,6 +627,96 @@ describe('PlanPage', () => {
     expect(context.textContent).not.toContain('Spot');
   });
 
+  describe('on a page opened from another computer over plain HTTP', () => {
+    const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+    const browserCrypto = globalThis.crypto;
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+
+    function click(testId: string): void {
+      fixture.nativeElement.querySelector(`[data-testid="${testId}"]`).click();
+      fixture.detectChanges();
+    }
+
+    function text(): string {
+      return fixture.nativeElement.textContent;
+    }
+
+    function open() {
+      configureMocks(undefined, of(fakePlan('ACCEPTED', 2)));
+      const plans = TestBed.inject(TradePlanService);
+      const executions = TestBed.inject(ExecutionService);
+      const calls = {
+        decide: vi.spyOn(plans, 'decide'),
+        evaluateRisk: vi.spyOn(plans, 'evaluateRisk'),
+        validate: vi.spyOn(executions, 'validate'),
+        execute: vi.spyOn(executions, 'execute'),
+      };
+      fixture = TestBed.createComponent(PlanPage);
+      fixture.detectChanges();
+      return calls;
+    }
+
+    it('goes from the acceptance to the order without crypto.randomUUID', () => {
+      vi.stubGlobal('crypto', {
+        getRandomValues: (bytes: Uint8Array<ArrayBuffer>) => browserCrypto.getRandomValues(bytes),
+      });
+      const calls = open();
+
+      click('accept-and-evaluate-risk-button');
+      expect(calls.evaluateRisk).toHaveBeenCalledExactlyOnceWith(
+        'tp-1',
+        2,
+        'acc-1',
+        expect.stringMatching(UUID),
+      );
+
+      click('execute-button');
+      expect(calls.validate).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ tradePlanId: 'tp-1', tradePlanVersion: 2 }),
+        expect.stringMatching(UUID),
+      );
+      expect(calls.execute).toHaveBeenCalledExactlyOnceWith('exec-1');
+    });
+
+    it('says which step failed when the page cannot prepare it, and stays usable', () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.stubGlobal('crypto', {});
+      const calls = open();
+
+      click('accept-and-evaluate-risk-button');
+      expect(text()).toContain('Risque non évalué');
+      expect(text()).toContain('rien n’a été envoyé');
+      expect(text()).not.toContain('Décision non confirmée');
+      expect(calls.evaluateRisk).not.toHaveBeenCalled();
+
+      vi.stubGlobal('crypto', browserCrypto);
+      click('retry-command-button');
+      expect(calls.decide).toHaveBeenCalledTimes(1);
+      expect(calls.evaluateRisk).toHaveBeenCalledTimes(1);
+
+      vi.stubGlobal('crypto', {});
+      click('execute-button');
+      expect(text()).toContain('Aucun nouvel ordre envoyé');
+      expect(calls.validate).not.toHaveBeenCalled();
+      expect(calls.execute).not.toHaveBeenCalled();
+    });
+
+    it('says that the live prices are interrupted when their connection is refused', () => {
+      vi.spyOn(marketDataStreamServiceMock, 'streamTicker').mockReturnValue(
+        throwError(() => new Error('refused')) as never,
+      );
+      open();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="live-price-interrupted"]'),
+      ).toBeTruthy();
+      fixture.destroy();
+    });
+  });
+
   it('accepts before evaluating risk and uses the accepted plan version', () => {
     const decide = vi.fn(() => of(fakePlan('ACCEPTED', 2)));
     const evaluateRisk = vi.fn(() => of(fakeRiskDecision('APPROVED')));

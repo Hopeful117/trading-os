@@ -2,6 +2,8 @@ package com.hope.trading.market_intelligence.application.reading;
 
 import com.hope.trading.market_intelligence.adapter.marketdata.MarketDataClient;
 import com.hope.trading.market_intelligence.adapter.marketdata.UsualSpreadResponse;
+import com.hope.trading.market_intelligence.application.forecast.RangeForecastService;
+import com.hope.trading.market_intelligence.application.forecast.TouchChances;
 import com.hope.trading.market_intelligence.application.reading.MarketReading.ReferencePrice;
 import com.hope.trading.market_intelligence.application.reading.MarketReading.TimeframeStatus;
 import com.hope.trading.market_intelligence.application.reading.TradeIdeaCheck.*;
@@ -22,6 +24,9 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class TradeIdeaServiceTest {
@@ -29,10 +34,11 @@ class TradeIdeaServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-29T14:05:00Z");
 
     private final MarketReadingService readings = mock(MarketReadingService.class);
+    private final RangeForecastService forecasts = mock(RangeForecastService.class);
     private final MarketDataClient marketData = mock(MarketDataClient.class);
     private DayAndWeek dayAndWeek = DayAndWeek.without(TimeframeStatus.MISSING);
     private final TradeIdeaService ideas = new TradeIdeaService(readings,
-            new SpreadAheadService(marketData, Clock.fixed(NOW, ZoneOffset.UTC)));
+            new SpreadAheadService(marketData, Clock.fixed(NOW, ZoneOffset.UTC)), forecasts);
 
     @BeforeEach
     void setUp() {
@@ -309,5 +315,58 @@ class TradeIdeaServiceTest {
         return new MarketReading.Timeframe(interval, status, 60, NOW, trend, null, null, null, null, null,
                 atr == null ? null : new MarketReading.Atr(14, new BigDecimal(atr), BigDecimal.ONE, false),
                 null, above, below, 0);
+    }
+
+    @Test
+    void givesTheChancesFromTheSideThatClosesTheTrade() {
+        // The bid is 1.0998 and the ask 1.1000: a purchase is closed at the bid, a sale at the ask.
+        chances(List.of("0.0038", "0.0062", "0.0122"), 46, 30, 12);
+        ChancesInFourHours buy = check(TradeDirection.LONG, EntryType.MARKET, null, "1.0960", "1.1060", "1.1120")
+                .chancesInFourHours();
+        assertThat(buy.stopLoss()).isEqualTo(46);
+        assertThat(buy.targets()).containsExactly(new TargetChance(1, 30), new TargetChance(2, 12));
+        assertThat(buy.entry()).isNull();
+        assertThat(buy.missingReason()).isNull();
+        assertThat(buy.startsAt()).isEqualTo(NOW);
+
+        chances(List.of("0.0038", "0.0082"), 45, 20);
+        assertThat(check(TradeDirection.SHORT, EntryType.MARKET, null, "1.1038", "1.0918").chancesInFourHours()
+                .stopLoss()).isEqualTo(45);
+    }
+
+    @Test
+    void givesOnlyTheChanceOfTheEntryOfALimitOrder() {
+        chances(List.of("0.0030"), 55);
+        ChancesInFourHours buy = check(TradeDirection.LONG, EntryType.LIMIT, "1.0970", "1.0940", "1.1030")
+                .chancesInFourHours();
+        assertThat(buy.entry()).isEqualTo(55);
+        assertThat(buy.stopLoss()).isNull();
+        assertThat(buy.targets()).isEmpty();
+
+        chances(List.of("0.0042"), 40);
+        assertThat(check(TradeDirection.SHORT, EntryType.LIMIT, "1.1040", "1.1070", "1.0980").chancesInFourHours()
+                .entry()).isEqualTo(40);
+    }
+
+    @Test
+    void aMissingForecastNeverStopsTheCheck() {
+        when(forecasts.chances(any(), any())).thenThrow(
+                new MarketReadingException("FORECAST_MARKET_CLOSES", "Closes", 409));
+        TradeIdeaCheck check = check(TradeDirection.LONG, EntryType.MARKET, null, "1.0960", "1.1060");
+        assertThat(check.chancesInFourHours().missingReason()).isEqualTo("FORECAST_MARKET_CLOSES");
+        assertThat(check.chancesInFourHours().stopLoss()).isNull();
+        assertThat(check.stopLoss().distance()).isEqualByComparingTo("0.0040");
+
+        reset(forecasts);
+        when(forecasts.chances(any(), any())).thenThrow(new IllegalStateException());
+        assertThat(check(TradeDirection.LONG, EntryType.MARKET, null, "1.0960", "1.1060").chancesInFourHours()
+                .missingReason()).isEqualTo("MARKET_READING_UNAVAILABLE");
+    }
+
+    private void chances(List<String> distances, Integer... values) {
+        when(forecasts.chances(eq(MARKET), argThat(asked -> asked != null && asked.stream()
+                .map(value -> value.setScale(4).toPlainString()).toList().equals(distances))))
+                .thenReturn(new TouchChances(NOW, NOW.plusSeconds(14_400), List.of(values), new TouchChances.Record(
+                        TouchChances.Status.NOT_VERIFIED_YET, 0, 100, List.of())));
     }
 }

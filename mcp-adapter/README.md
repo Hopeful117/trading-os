@@ -16,6 +16,7 @@ Direct application tools:
 - `compare_markets`
 - `read_market_watch`
 - `read_market_links`
+- `forecast_range`
 - `check_idea_overlap`
 - `compare_plan_sizes`
 - `follow_positions`
@@ -83,6 +84,11 @@ name exists as a CFD and as a spot market, the CFD is watched. The answer also n
 (Story 0281). The ranking uses the pairs with the dollar and needs three currencies. It stores
 nothing and does not read the positions of the account.
 
+`forecast_range` says how far one market can move in the next four hours, from high to low, with
+its chances (Story 0291, ADR-113). It gives no direction. Each hour, Market Intelligence keeps one
+forecast for each market of `MARKET_WATCH_MARKETS`, then compares it with what happened; the answer
+shows these results. A market that is not watched has a forecast without results.
+
 `check_idea_overlap` compares an idea, a market and a direction, with the open positions of one
 account (Story 0282). It says which positions are on the same market or gain on the same move, and
 what the idea and the positions buy and sell. It needs the `positions:read` grant on the account.
@@ -106,11 +112,12 @@ old or missing is marked as such.
 
 `check_trade_idea` compares an entry, a stop loss and one to five targets with that
 reading before a plan exists (Story 0275): distances in price and in ATR, price levels
-in the way, reward against risk, spread and trend. It also names the open hour of the next 24
-with the widest usual spread, and warns when this spread is at least half of the stop distance (Story 0295).
-It gives no verdict, needs no
-account or grant, and creates no plan. Trading OS keeps the idea with its author, the trader
-or Claude (Story 0297, ADR-114).
+in the way, reward against risk, spread and trend. It also gives the chance that the stop
+and each target are touched in about four hours, with its verified results (Story 0293).
+It names the open hour of the next 24 with the widest usual spread, and warns when this
+spread is at least half of the stop distance (Story 0295). It gives no verdict and no
+direction, needs no account or grant, and creates no plan. Trading OS keeps the idea with
+its author, the trader or Claude (Story 0297, ADR-114).
 
 `read_checked_ideas` lists these ideas with what happened next, in R, also when they never
 became a trade. It gives an average for each author only after 30 finished ideas.

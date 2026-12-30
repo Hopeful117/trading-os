@@ -178,6 +178,25 @@ def read_market(
 
 
 @mcp.tool()
+def forecast_range(
+    market_id: Annotated[UUID, Field(description="Trading OS market UUID, from list_markets.")],
+) -> str:
+    """Forecast how far one market can move in the next four hours: the distance between its high and its low. Use it
+    when the trader asks how much a market can still move, or if a target is realistic within a few hours.
+
+    It never says if the price will rise or fall. levels gives the distance not exceeded 10, 50, 80 and 90 times out of
+    100, beside usualRange, the same for this hour of the day over the last weeks. medianAgainstUsualPercent under 100
+    means calmer than usual, over 100 more active. A move in one direction is at most this distance: a target further
+    than the value for 90 needs a rare move, but a nearer target is not likely for that reason. Never give the chance
+    of a target or of a stop, and never present it as a signal or a reason to trade. Always tell the trackRecord: with
+    NOT_VERIFIED_YET, say that nothing is proven on this market yet; with NOT_BETTER_THAN_USUAL_RANGE, say that the
+    usual range is as good. seen near the stated number means that the chances were right. Say that announcements are
+    not included, and read them with read_economic_calendar. Give the start and the end in the trader's time zone.
+    With a refusal, give its reason and no forecast of your own."""
+    return _safe_get(f"/api/v1/intelligence/range-forecasts/{market_id}", timeout_seconds=MARKET_READING_TIMEOUT)
+
+
+@mcp.tool()
 def check_trade_idea(
     market_id: Annotated[UUID, Field(description="Trading OS market UUID, from list_markets.")],
     direction: Annotated[Literal["LONG", "SHORT"], Field(description="Direction of the idea.")],
@@ -198,7 +217,12 @@ def check_trade_idea(
     reward against the risk, the spread, the trend, the highs and lows of the previous day and week on the way, and
     the range the day would have if each target were reached, in percent of a usual day. A target can also be reached
     on a later day. Present them as facts calculated from past prices: they give
-    no verdict and no probability, so never say that a trade is good because of them. Tell the trader the source and
+    no verdict, so never say that a trade is good because of them.
+    chancesInFourHours gives the chance out of 100 that the stop and each target are touched in about four hours. Say
+    it as "46 times out of 100", with its trackRecord: until it is verified on this market, say so. Never say which
+    price is touched first, never compare the chances as if they were the chances to win or lose, and say that
+    announcements are not included. A limit order only has the chance of its entry. When missingReason is present,
+    say why there is no chance and give none of your own. Tell the trader the source and
     the age of the current price, what is old or missing, and that commissions and overnight fees are not included.
     No level in the way means none in the few candles of that timeframe; older levels are not known. The Trade Plan
     shows the ratio of its first target only.
