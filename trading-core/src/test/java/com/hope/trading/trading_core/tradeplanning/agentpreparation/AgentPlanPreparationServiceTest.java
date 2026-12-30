@@ -636,6 +636,6 @@ class AgentPlanPreparationServiceTest {
                 "EUR/USD", "SHORT", "CTRADER", "CFD", "MARKET", null, new BigDecimal("1.0725"),
                 List.of(new BigDecimal("1.0625")), new BigDecimal("1000"), new BigDecimal("1068.6"),
                 new BigDecimal("3.90"), new BigDecimal("1.56"), NOW.plus(Duration.ofHours(1)), "Trend", Set.of(),
-                Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), NOW, accountId, null, new BigDecimal("1.0680"));
+                Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), NOW, accountId, null, new BigDecimal("1.0680"), null);
     }
 }
