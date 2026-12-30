@@ -1,6 +1,6 @@
 # Story 0301: Refuse an Entry Beyond the Agreed Price
 
-**Status:** Implemented, waiting for human review. Approved by the human engineer on 2026-12-30 with ADR-115.
+**Status:** Implemented, waiting for human review. Approved by the human engineer on 2026-12-30 with ADR-116.
 **Primary modules:** `trading-core`, `market-intelligence`, `mcp-adapter`, `trading-os-web`
 **Baseline:** `main` at `b78b2a4b`
 
@@ -47,7 +47,7 @@ Found by reading the code.
 - **Found on the way.** This check computes the loss from the current price to the stop of the plan, while the order keeps
   the distance of the reference price. The two differ when the price moved. The limit bounds this difference. Changing it
   is outside this Story.
-- **Size.** Trading Core, Market Intelligence, the MCP Adapter and the page change. Broker Service does not: `MARKET_RANGE` is left for later (ADR-115).
+- **Size.** Trading Core, Market Intelligence, the MCP Adapter and the page change. Broker Service does not: `MARKET_RANGE` is left for later (ADR-116).
 
 ## Out of Scope
 
@@ -89,5 +89,5 @@ Tests of the modified modules, then a trial on the trial account, with a limit a
 ## Known Limits
 
 - The trial on the trial account, with a limit already passed, is not done yet.
-- The stop and the target follow the execution price (rule unchanged, ADR-115). The page does not show the levels expected at
+- The stop and the target follow the execution price (rule unchanged, ADR-116). The page does not show the levels expected at
   the current price. This was seen again on the order of 2026-12-30 and needs its own decision.

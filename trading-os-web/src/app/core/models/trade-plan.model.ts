@@ -15,7 +15,7 @@ export interface ManualTradePlanRequest {
   takeProfits: { price: number; allocationPercent: number }[];
   quantity: number;
   monetaryRisk: number;
-  /** Last price the trader accepts for an entry at market (ADR-115). */
+  /** Last price the trader accepts for an entry at market (ADR-116). */
   entryPriceLimit?: number | null;
   thesis: string;
   confirmationConditions: string[];
@@ -39,7 +39,7 @@ export interface TradePlanResponse {
   direction: string;
   entryType: string;
   entryPrice: number | null;
-  /** Last price the trader accepts for an entry at market (ADR-115). */
+  /** Last price the trader accepts for an entry at market (ADR-116). */
   entryPriceLimit?: number | null;
   stopLoss: number;
   takeProfits: number[];

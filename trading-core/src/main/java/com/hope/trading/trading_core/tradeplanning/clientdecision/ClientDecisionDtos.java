@@ -24,7 +24,7 @@ public final class ClientDecisionDtos {
                           String entryType, String entryPrice, String quantity, String stopLoss,
                           List<String> takeProfits, String monetaryRisk, String riskReward, String currency,
                           Instant planExpiresAt, String origin, String thesis, String preparedBy,
-                          // Absent from the digest when unused, so that a form opened before ADR-115 stays valid.
+                          // Absent from the digest when unused, so that a form opened before ADR-116 stays valid.
                           @JsonInclude(JsonInclude.Include.NON_NULL) String entryPriceLimit) {
     }
 

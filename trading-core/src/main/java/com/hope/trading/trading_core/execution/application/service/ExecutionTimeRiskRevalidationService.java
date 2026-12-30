@@ -466,7 +466,7 @@ public class ExecutionTimeRiskRevalidationService {
         return new T1Outcome(t1EvaluationId, null, "RISK_EVALUATION_INCOMPLETE", false);
     }
 
-    /** The trader's own condition is not met (ADR-115). The risk rules are not evaluated and nothing is sent. */
+    /** The trader's own condition is not met (ADR-116). The risk rules are not evaluated and nothing is sent. */
     private T1Outcome refuseBeyondEntryPriceLimit(ExecutionIntent intent, TradePlanRiskPort.Snapshot plan,
                                                   UUID t1EvaluationId, UUID correlationId,
                                                   Map<String, BigDecimal> values, Instant now) {

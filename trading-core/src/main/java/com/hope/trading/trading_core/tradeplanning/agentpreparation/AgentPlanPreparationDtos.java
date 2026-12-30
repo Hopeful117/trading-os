@@ -44,7 +44,7 @@ public final class AgentPlanPreparationDtos {
             // Absent from the digest when unused, so that a request stored before ADR-106 can be repeated.
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Positive @Digits(integer = 12, fraction = 2) BigDecimal riskAmount,
-            // Last price the trader accepts for an entry at market (ADR-115). Absent from the digest when unused.
+            // Last price the trader accepts for an entry at market (ADR-116). Absent from the digest when unused.
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Positive @Digits(integer = 12, fraction = 12) BigDecimal entryPriceLimit) {
         public Request {

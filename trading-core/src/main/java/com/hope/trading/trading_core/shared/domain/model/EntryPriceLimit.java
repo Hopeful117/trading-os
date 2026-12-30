@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The last price the trader accepts for an entry at market (ADR-115): the lowest one for a sale, the
+ * The last price the trader accepts for an entry at market (ADR-116): the lowest one for a sale, the
  * highest one for a purchase. It is an additional condition and never replaces a risk rule.
  */
 public final class EntryPriceLimit {
