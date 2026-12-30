@@ -127,13 +127,15 @@ describe('MarketDataStreamService', () => {
     );
   });
 
-  it('completes when WebSocket closes', () => {
+  it('reports a close as lost data, never as a normal end', () => {
     const completeFn = vi.fn();
-    service.streamTicker('BTC/EUR').subscribe({ complete: completeFn });
+    const errorFn = vi.fn();
+    service.streamTicker('BTC/EUR').subscribe({ complete: completeFn, error: errorFn });
 
     lastSocket.onclose!();
 
-    expect(completeFn).toHaveBeenCalledOnce();
+    expect(errorFn).toHaveBeenCalledOnce();
+    expect(completeFn).not.toHaveBeenCalled();
   });
 
   it('errors when WebSocket encounters an error', () => {

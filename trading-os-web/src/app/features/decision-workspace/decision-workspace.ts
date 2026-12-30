@@ -9,6 +9,7 @@ import {
   combineLatest,
   distinctUntilChanged,
   forkJoin,
+  interval,
   map,
   Observable,
   of,
@@ -48,6 +49,7 @@ import { MarketService } from '../../core/services/market.service';
 import { OpportunityService } from '../../core/services/opportunity.service';
 import { TradePlanService } from '../../core/services/trade-plan.service';
 import { TrendContextService } from '../../core/services/trend-context.service';
+import { keepLive } from '../../core/utils/keep-live';
 import { MarketChartComponent } from '../markets/market-chart-component/market-chart-component';
 import { OrderBookComponent } from '../markets/order-book-component/order-book-component';
 import { RecentTradesComponent } from '../markets/recent-trades-component/recent-trades-component';
@@ -333,7 +335,14 @@ export class DecisionWorkspace {
     shareReplay({ bufferSize: 1, refCount: true }),
   );
 
-  readonly ohlcHistory$ = combineLatest([this.selectedMarket$, this.selectedTimeframe$]).pipe(
+  /** The candles of an interruption never arrive in the live data, so the history is read again after it. */
+  private readonly historyRequests = new BehaviorSubject<void>(undefined);
+
+  readonly ohlcHistory$ = combineLatest([
+    this.selectedMarket$,
+    this.selectedTimeframe$,
+    this.historyRequests,
+  ]).pipe(
     switchMap(([market, timeframe]) => {
       if (market === null) {
         return of<HistoryView<OhlcEvent[]>>({ status: 'loading', data: [] });
@@ -394,6 +403,8 @@ export class DecisionWorkspace {
     this.marketView$,
     this.ticker$,
     this.opportunitySubject,
+    // A price becomes old while nothing new arrives.
+    interval(MARKET_FRESHNESS_CHECK_MS).pipe(startWith(0)),
   ]).pipe(
     map(([accounts, context, marketView, ticker, opportunity]) => {
       const accountState: WorkspaceContextView['accountState'] =
@@ -917,17 +928,20 @@ export class DecisionWorkspace {
       type: MarketStreamType.TICKER,
       parameters: null,
     };
-    const previousSubscription = this.activeTickerSubscription;
 
-    return this.unsubscribePrevious(previousSubscription).pipe(
-      tap(() => (this.activeTickerSubscription = null)),
-      switchMap(() => this.marketService.subscribe(market.marketId, request)),
-      tap(() => (this.activeTickerSubscription = { marketId: market.marketId, request })),
-      switchMap(() => this.marketDataStreamService.streamTicker(market.symbol, market.marketId)),
-      map((data) => ({ status: 'live' as const, data })),
-      catchError(() => of<StreamView<TickerEvent>>({ status: 'error' })),
-      startWith<StreamView<TickerEvent>>({ status: 'waiting' }),
-    );
+    return keepLive<StreamView<TickerEvent>, StreamView<TickerEvent>>(
+      () =>
+        this.unsubscribePrevious(this.activeTickerSubscription).pipe(
+          tap(() => (this.activeTickerSubscription = null)),
+          switchMap(() => this.marketService.subscribe(market.marketId, request)),
+          tap(() => (this.activeTickerSubscription = { marketId: market.marketId, request })),
+          switchMap(() =>
+            this.marketDataStreamService.streamTicker(market.symbol, market.marketId),
+          ),
+          map((data) => ({ status: 'live' as const, data })),
+        ),
+      { status: 'error' },
+    ).pipe(startWith<StreamView<TickerEvent>>({ status: 'waiting' }));
   }
 
   private ohlcStream(
@@ -938,20 +952,31 @@ export class DecisionWorkspace {
       type: MarketStreamType.OHLC,
       parameters: { interval: timeframe.minutes, depth: 0 },
     };
-    const previousSubscription = this.activeOhlcSubscription;
+    this.chartResetSubject.next(this.chartResetSubject.value + 1);
+    let interrupted = false;
 
-    return this.unsubscribePrevious(previousSubscription).pipe(
-      tap(() => {
-        this.activeOhlcSubscription = null;
-        this.chartResetSubject.next(this.chartResetSubject.value + 1);
-      }),
-      switchMap(() => this.marketService.subscribe(market.marketId, request)),
-      tap(() => (this.activeOhlcSubscription = { marketId: market.marketId, request })),
-      switchMap(() =>
-        this.marketDataStreamService.streamOhlc(market.marketId, market.symbol, timeframe.minutes),
-      ),
-      map((data) => ({ status: 'live' as const, data })),
-      catchError(() => of<StreamView<OhlcEvent>>({ status: 'error' })),
+    return keepLive<StreamView<OhlcEvent>, StreamView<OhlcEvent>>(
+      () =>
+        this.unsubscribePrevious(this.activeOhlcSubscription).pipe(
+          tap(() => (this.activeOhlcSubscription = null)),
+          switchMap(() => this.marketService.subscribe(market.marketId, request)),
+          tap(() => {
+            this.activeOhlcSubscription = { marketId: market.marketId, request };
+            if (interrupted) this.historyRequests.next();
+            interrupted = false;
+          }),
+          switchMap(() =>
+            this.marketDataStreamService.streamOhlc(
+              market.marketId,
+              market.symbol,
+              timeframe.minutes,
+            ),
+          ),
+          map((data) => ({ status: 'live' as const, data })),
+        ),
+      { status: 'error' },
+    ).pipe(
+      tap((view) => (interrupted ||= view.status === 'error')),
       startWith<StreamView<OhlcEvent>>({ status: 'waiting' }),
     );
   }
@@ -964,19 +989,20 @@ export class DecisionWorkspace {
       type: MarketStreamType.ORDER_BOOK,
       parameters: { interval: null, depth },
     };
-    const previousSubscription = this.activeOrderBookSubscription;
 
-    return this.unsubscribePrevious(previousSubscription).pipe(
-      tap(() => (this.activeOrderBookSubscription = null)),
-      switchMap(() => this.marketService.subscribe(market.marketId, request)),
-      tap(() => (this.activeOrderBookSubscription = { marketId: market.marketId, request })),
-      switchMap(() =>
-        this.marketDataStreamService.streamOrderBook(market.marketId, market.symbol, depth),
-      ),
-      map((data) => ({ status: 'live' as const, data })),
-      catchError(() => of<StreamView<OrderBookSnapshot>>({ status: 'error' })),
-      startWith<StreamView<OrderBookSnapshot>>({ status: 'waiting' }),
-    );
+    return keepLive<StreamView<OrderBookSnapshot>, StreamView<OrderBookSnapshot>>(
+      () =>
+        this.unsubscribePrevious(this.activeOrderBookSubscription).pipe(
+          tap(() => (this.activeOrderBookSubscription = null)),
+          switchMap(() => this.marketService.subscribe(market.marketId, request)),
+          tap(() => (this.activeOrderBookSubscription = { marketId: market.marketId, request })),
+          switchMap(() =>
+            this.marketDataStreamService.streamOrderBook(market.marketId, market.symbol, depth),
+          ),
+          map((data) => ({ status: 'live' as const, data })),
+        ),
+      { status: 'error' },
+    ).pipe(startWith<StreamView<OrderBookSnapshot>>({ status: 'waiting' }));
   }
 
   private recentTradesStream(market: MarketResponse): Observable<StreamView<RecentTradesSnapshot>> {
@@ -984,19 +1010,20 @@ export class DecisionWorkspace {
       type: MarketStreamType.TRADES,
       parameters: null,
     };
-    const previousSubscription = this.activeRecentTradesSubscription;
 
-    return this.unsubscribePrevious(previousSubscription).pipe(
-      tap(() => (this.activeRecentTradesSubscription = null)),
-      switchMap(() => this.marketService.subscribe(market.marketId, request)),
-      tap(() => (this.activeRecentTradesSubscription = { marketId: market.marketId, request })),
-      switchMap(() =>
-        this.marketDataStreamService.streamRecentTrades(market.marketId, market.symbol),
-      ),
-      map((data) => ({ status: 'live' as const, data })),
-      catchError(() => of<StreamView<RecentTradesSnapshot>>({ status: 'error' })),
-      startWith<StreamView<RecentTradesSnapshot>>({ status: 'waiting' }),
-    );
+    return keepLive<StreamView<RecentTradesSnapshot>, StreamView<RecentTradesSnapshot>>(
+      () =>
+        this.unsubscribePrevious(this.activeRecentTradesSubscription).pipe(
+          tap(() => (this.activeRecentTradesSubscription = null)),
+          switchMap(() => this.marketService.subscribe(market.marketId, request)),
+          tap(() => (this.activeRecentTradesSubscription = { marketId: market.marketId, request })),
+          switchMap(() =>
+            this.marketDataStreamService.streamRecentTrades(market.marketId, market.symbol),
+          ),
+          map((data) => ({ status: 'live' as const, data })),
+        ),
+      { status: 'error' },
+    ).pipe(startWith<StreamView<RecentTradesSnapshot>>({ status: 'waiting' }));
   }
 
   private unsubscribePrevious(subscription: ActiveSubscription | null): Observable<void> {
@@ -1056,3 +1083,4 @@ const OHLC_TIMEFRAMES = [
 const ORDER_BOOK_DEPTHS = [10, 25] as const;
 const MARKET_FRESHNESS_LIVE_MS = 15_000;
 const MARKET_FRESHNESS_RECENT_MS = 60_000;
+const MARKET_FRESHNESS_CHECK_MS = 5_000;

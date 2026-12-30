@@ -9,6 +9,7 @@ import {
   distinctUntilChanged,
   filter,
   map,
+  Observable,
   of,
   shareReplay,
   switchMap,
@@ -26,23 +27,30 @@ import { OhlcInterval } from '../../../core/models/ohlc-interval';
 import { MarketReadingPanel } from '../market-reading/market-reading';
 import { OrderBookComponent } from '../order-book-component/order-book-component';
 import { RecentTradesComponent } from '../recent-trades-component/recent-trades-component';
-import { marketProductTypeLabel } from '../../../core/models/market-response';
+import { marketProductTypeLabel, MarketResponse } from '../../../core/models/market-response';
+import { OhlcEvent } from '../../../core/models/ohlc-event.model';
+import { OrderBookSnapshot } from '../../../core/models/order-book-snapshot.model';
+import { RecentTradesSnapshot } from '../../../core/models/recent-trades-snapshot.model';
+import { TickerEvent } from '../../../core/models/ticker-event.model';
 import {
   calculateMarketSpread,
   formatMarketPrice,
   marketPricePrecision,
 } from '../../../core/utils/market-price';
 import { errorMessage } from '../../../core/utils/service-refusal';
+import { keepLive } from '../../../core/utils/keep-live';
+import { PriceAge } from '../../../shared/price-age/price-age';
 
 @Component({
   selector: 'app-market-details',
   imports: [
     AsyncPipe,
-    RouterLink,
     DatePipe,
+    RouterLink,
     MarketChartComponent,
     MarketReadingPanel,
     OrderBookComponent,
+    PriceAge,
     RecentTradesComponent,
   ],
   templateUrl: './markets-details.html',
@@ -133,35 +141,8 @@ export class MarketDetail {
   readonly recentTradesFailed = signal(false);
 
   readonly ticker$ = this.market$.pipe(
-    switchMap((market) => {
-      const previousSubscription = this.activeTickerSubscription;
-      const unsubscribePrevious$ =
-        previousSubscription === null
-          ? of(undefined)
-          : this.marketService.unsubscribe(previousSubscription.marketId, this.tickerRequest).pipe(
-              catchError((error) => {
-                console.error('Unable to unsubscribe previous ticker stream', error);
-                return of(undefined);
-              }),
-            );
-
-      return unsubscribePrevious$.pipe(
-        tap(() => {
-          this.activeTickerSubscription = null;
-        }),
-        switchMap(() => this.marketService.subscribe(market.marketId, this.tickerRequest)),
-        tap(() => {
-          this.activeTickerSubscription = {
-            marketId: market.marketId,
-          };
-        }),
-        switchMap(() => this.marketDataStreamService.streamTicker(market.symbol, market.marketId)),
-        catchError(() => {
-          this.tickerFailed.set(true);
-          return of(null);
-        }),
-      );
-    }),
+    switchMap((market) => keepLive(() => this.openTicker(market), null)),
+    tap((ticker) => this.tickerFailed.set(ticker === null)),
     shareReplay({
       bufferSize: 1,
       refCount: true,
@@ -230,7 +211,14 @@ export class MarketDetail {
 
     this.selectedOrderBookDepthSubject.next(depth);
   }
-  readonly ohlcHistory$ = combineLatest([this.market$, this.selectedTimeframe$]).pipe(
+  /** The candles of an interruption never arrive in the live data, so the history is read again after it. */
+  private readonly historyRequests = new BehaviorSubject<void>(undefined);
+
+  readonly ohlcHistory$ = combineLatest([
+    this.market$,
+    this.selectedTimeframe$,
+    this.historyRequests,
+  ]).pipe(
     switchMap(([market, timeframe]) => {
       this.historyFailed.set(false);
       return this.marketService.findOhlcHistory(market.marketId, timeframe.interval, 200).pipe(
@@ -245,70 +233,25 @@ export class MarketDetail {
       refCount: true,
     }),
   );
-  readonly ohlc$ = combineLatest([
-    this.market$,
-    this.selectedTimeframe$,
-    this.ticker$.pipe(
-      switchMap((ticker) =>
-        ticker === null ? throwError(() => new Error('Ticker acquisition failed')) : of(ticker),
-      ),
-      take(1),
-    ),
-  ]).pipe(
+  readonly ohlc$ = combineLatest([this.market$, this.selectedTimeframe$]).pipe(
     switchMap(([market, timeframe]) => {
-      const nextRequest: MarketStreamRequest = {
-        type: MarketStreamType.OHLC,
-        parameters: {
-          interval: timeframe.minutes,
-          depth: 0,
-        },
-      };
+      this.chartResetSubject.next(this.chartResetSubject.value + 1);
+      let interrupted = false;
 
-      const previousSubscription = this.activeOhlcSubscription;
-
-      const unsubscribePrevious$ =
-        previousSubscription === null
-          ? of(undefined)
-          : this.marketService
-              .unsubscribe(previousSubscription.marketId, previousSubscription.request)
-              .pipe(
-                catchError((error) => {
-                  console.error('Unable to unsubscribe previous OHLC stream', error);
-
-                  return of(undefined);
-                }),
-              );
-
-      return unsubscribePrevious$.pipe(
-        tap(() => {
-          this.activeOhlcSubscription = null;
-
-          this.chartResetSubject.next(this.chartResetSubject.value + 1);
+      return keepLive(
+        () =>
+          this.openOhlc(market, timeframe, () => {
+            if (interrupted) this.historyRequests.next();
+            interrupted = false;
+          }),
+        null,
+      ).pipe(
+        tap((candle) => {
+          interrupted ||= candle === null;
+          this.chartFailed.set(candle === null);
         }),
-
-        switchMap(() => this.marketService.subscribe(market.marketId, nextRequest)),
-
-        tap(() => {
-          this.activeOhlcSubscription = {
-            marketId: market.marketId,
-            request: nextRequest,
-          };
-        }),
-
-        switchMap(() =>
-          this.marketDataStreamService.streamOhlc(
-            market.marketId,
-            market.symbol,
-            timeframe.minutes,
-          ),
-        ),
       );
     }),
-    catchError(() => {
-      this.chartFailed.set(true);
-      return of(null);
-    }),
-
     shareReplay({
       bufferSize: 1,
       refCount: true,
@@ -316,52 +259,13 @@ export class MarketDetail {
   );
 
   readonly orderBook$ = combineLatest([this.market$, this.selectedOrderBookDepth$]).pipe(
-    switchMap(([market, depth]) => {
-      if (!supportsDepthAndTrades(market)) {
-        return of(null);
-      }
-
-      this.orderBookFailed.set(false);
-      const nextRequest: MarketStreamRequest = {
-        type: MarketStreamType.ORDER_BOOK,
-        parameters: {
-          interval: null,
-          depth,
-        },
-      };
-      const previousSubscription = this.activeOrderBookSubscription;
-      const unsubscribePrevious$ =
-        previousSubscription === null
-          ? of(undefined)
-          : this.marketService
-              .unsubscribe(previousSubscription.marketId, previousSubscription.request)
-              .pipe(
-                catchError((error) => {
-                  console.error('Unable to unsubscribe previous order-book stream', error);
-                  return of(undefined);
-                }),
-              );
-
-      return unsubscribePrevious$.pipe(
-        tap(() => {
-          this.activeOrderBookSubscription = null;
-        }),
-        switchMap(() => this.marketService.subscribe(market.marketId, nextRequest)),
-        tap(() => {
-          this.activeOrderBookSubscription = {
-            marketId: market.marketId,
-            request: nextRequest,
-          };
-        }),
-        switchMap(() =>
-          this.marketDataStreamService.streamOrderBook(market.marketId, market.symbol, depth),
-        ),
-        catchError(() => {
-          this.orderBookFailed.set(true);
-          return of(null);
-        }),
-      );
-    }),
+    switchMap(([market, depth]) =>
+      supportsDepthAndTrades(market)
+        ? keepLive(() => this.openOrderBook(market, depth), null).pipe(
+            tap((orderBook) => this.orderBookFailed.set(orderBook === null)),
+          )
+        : of(null),
+    ),
     shareReplay({
       bufferSize: 1,
       refCount: true,
@@ -369,48 +273,112 @@ export class MarketDetail {
   );
 
   readonly recentTrades$ = this.market$.pipe(
-    switchMap((market) => {
-      if (!supportsDepthAndTrades(market)) {
-        return of(null);
-      }
-
-      const previousSubscription = this.activeRecentTradesSubscription;
-      const unsubscribePrevious$ =
-        previousSubscription === null
-          ? of(undefined)
-          : this.marketService
-              .unsubscribe(previousSubscription.marketId, this.recentTradesRequest)
-              .pipe(
-                catchError((error) => {
-                  console.error('Unable to unsubscribe previous recent-trades stream', error);
-                  return of(undefined);
-                }),
-              );
-
-      return unsubscribePrevious$.pipe(
-        tap(() => {
-          this.activeRecentTradesSubscription = null;
-        }),
-        switchMap(() => this.marketService.subscribe(market.marketId, this.recentTradesRequest)),
-        tap(() => {
-          this.activeRecentTradesSubscription = {
-            marketId: market.marketId,
-          };
-        }),
-        switchMap(() =>
-          this.marketDataStreamService.streamRecentTrades(market.marketId, market.symbol),
-        ),
-        catchError(() => {
-          this.recentTradesFailed.set(true);
-          return of(null);
-        }),
-      );
-    }),
+    switchMap((market) =>
+      supportsDepthAndTrades(market)
+        ? keepLive(() => this.openRecentTrades(market), null).pipe(
+            tap((trades) => this.recentTradesFailed.set(trades === null)),
+          )
+        : of(null),
+    ),
     shareReplay({
       bufferSize: 1,
       refCount: true,
     }),
   );
+
+  private openTicker(market: MarketResponse): Observable<TickerEvent> {
+    return this.unsubscribePrevious(this.activeTickerSubscription, this.tickerRequest).pipe(
+      tap(() => (this.activeTickerSubscription = null)),
+      switchMap(() => this.marketService.subscribe(market.marketId, this.tickerRequest)),
+      tap(() => (this.activeTickerSubscription = { marketId: market.marketId })),
+      switchMap(() => this.marketDataStreamService.streamTicker(market.symbol, market.marketId)),
+    );
+  }
+
+  /** Waits for the ticker, whose acquisition the live candles share. */
+  private openOhlc(
+    market: MarketResponse,
+    timeframe: OhlcTimeframe,
+    opened: () => void,
+  ): Observable<OhlcEvent> {
+    const request: MarketStreamRequest = {
+      type: MarketStreamType.OHLC,
+      parameters: {
+        interval: timeframe.minutes,
+        depth: 0,
+      },
+    };
+    const previous = this.activeOhlcSubscription;
+
+    return this.ticker$.pipe(
+      take(1),
+      switchMap((ticker) =>
+        ticker === null ? throwError(() => new Error('Ticker acquisition failed')) : of(ticker),
+      ),
+      switchMap(() => this.unsubscribePrevious(previous, previous?.request)),
+      tap(() => (this.activeOhlcSubscription = null)),
+      switchMap(() => this.marketService.subscribe(market.marketId, request)),
+      tap(() => {
+        this.activeOhlcSubscription = { marketId: market.marketId, request };
+        opened();
+      }),
+      switchMap(() =>
+        this.marketDataStreamService.streamOhlc(market.marketId, market.symbol, timeframe.minutes),
+      ),
+    );
+  }
+
+  private openOrderBook(
+    market: MarketResponse,
+    depth: OrderBookDepth,
+  ): Observable<OrderBookSnapshot> {
+    const request: MarketStreamRequest = {
+      type: MarketStreamType.ORDER_BOOK,
+      parameters: {
+        interval: null,
+        depth,
+      },
+    };
+    const previous = this.activeOrderBookSubscription;
+
+    return this.unsubscribePrevious(previous, previous?.request).pipe(
+      tap(() => (this.activeOrderBookSubscription = null)),
+      switchMap(() => this.marketService.subscribe(market.marketId, request)),
+      tap(() => (this.activeOrderBookSubscription = { marketId: market.marketId, request })),
+      switchMap(() =>
+        this.marketDataStreamService.streamOrderBook(market.marketId, market.symbol, depth),
+      ),
+    );
+  }
+
+  private openRecentTrades(market: MarketResponse): Observable<RecentTradesSnapshot> {
+    return this.unsubscribePrevious(
+      this.activeRecentTradesSubscription,
+      this.recentTradesRequest,
+    ).pipe(
+      tap(() => (this.activeRecentTradesSubscription = null)),
+      switchMap(() => this.marketService.subscribe(market.marketId, this.recentTradesRequest)),
+      tap(() => (this.activeRecentTradesSubscription = { marketId: market.marketId })),
+      switchMap(() =>
+        this.marketDataStreamService.streamRecentTrades(market.marketId, market.symbol),
+      ),
+    );
+  }
+
+  private unsubscribePrevious(
+    previous: { marketId: string } | null,
+    request: MarketStreamRequest | undefined,
+  ): Observable<void> {
+    if (previous === null || request === undefined) {
+      return of(undefined);
+    }
+    return this.marketService.unsubscribe(previous.marketId, request).pipe(
+      catchError((error) => {
+        console.error(`Unable to unsubscribe previous ${request.type} stream`, error);
+        return of(undefined);
+      }),
+    );
+  }
 }
 
 function supportsDepthAndTrades(market: { provider: string }): boolean {

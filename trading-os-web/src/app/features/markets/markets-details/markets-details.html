@@ -17,10 +17,6 @@
           {{ market.marketState.tradingStatus }}
         </span>
 
-        @if (ticker$ | async; as ticker) {
-          <span class="market-updated"> Updated {{ ticker.occurredAt | date: 'mediumTime' }} </span>
-        }
-
         <a
           class="decision-workspace-link"
           [routerLink]="['/decision-workspace']"
@@ -44,6 +40,7 @@
         </div>
 
         @if (ticker$ | async; as ticker) {
+          <app-price-age [at]="ticker.occurredAt" />
           <div class="ticker-grid">
             <article class="ticker-card ticker-card--primary">
               <span>Last price</span>
@@ -81,7 +78,7 @@
           <div class="section-placeholder">
             @if (tickerFailed()) {
               <p role="alert" data-testid="ticker-unavailable">
-                Les prix en direct sont indisponibles. Rechargez la page pour réessayer.
+                Les prix en direct sont interrompus. Reconnexion automatique en cours…
               </p>
             } @else {
               <p>Waiting for live market data...</p>
@@ -97,7 +94,7 @@
             <h2 id="price-chart-title">Market chart</h2>
             @if (chartFailed()) {
               <p role="alert" data-testid="chart-stream-unavailable">
-                Le graphique ne se met plus à jour. Rechargez la page pour réessayer.
+                Le graphique ne se met plus à jour. Reconnexion automatique en cours…
               </p>
             }
           </div>
