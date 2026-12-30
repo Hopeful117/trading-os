@@ -3,6 +3,7 @@ package com.hope.trading.market_intelligence.adapter.marketdata;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -27,6 +28,15 @@ public interface MarketDataClient {
             @PathVariable UUID marketId,
             @RequestParam String interval,
             @RequestParam int limit
+    );
+
+    /** Closed candles only, 720 at most. The period must be over. */
+    @GetMapping("/api/v1/markets/{marketId}/ohlc/range")
+    List<OhlcResponse> findOhlcRange(
+            @PathVariable UUID marketId,
+            @RequestParam String interval,
+            @RequestParam Instant fromInclusive,
+            @RequestParam Instant toExclusive
     );
 
     @GetMapping("/api/v1/markets/{marketId}/usual-spreads")

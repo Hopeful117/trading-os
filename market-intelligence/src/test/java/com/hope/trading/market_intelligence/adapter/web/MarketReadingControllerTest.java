@@ -1,5 +1,8 @@
 package com.hope.trading.market_intelligence.adapter.web;
 
+import com.hope.trading.market_intelligence.application.ideas.CheckedIdea;
+import com.hope.trading.market_intelligence.application.ideas.CheckedIdeaService;
+import com.hope.trading.market_intelligence.application.ideas.CheckedIdeas;
 import com.hope.trading.market_intelligence.application.reading.MarketComparison;
 import com.hope.trading.market_intelligence.application.reading.MarketComparisonService;
 import com.hope.trading.market_intelligence.application.reading.MarketLinks;
@@ -36,7 +39,9 @@ class MarketReadingControllerTest {
     private final TradeIdeaService ideas = mock(TradeIdeaService.class);
     private final MarketComparisonService comparisons = mock(MarketComparisonService.class);
     private final MarketLinksService links = mock(MarketLinksService.class);
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new MarketReadingController(readings, ideas, comparisons, links))
+    private final CheckedIdeaService checkedIdeas = mock(CheckedIdeaService.class);
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new MarketReadingController(readings, ideas, comparisons, links, checkedIdeas),
+                    new CheckedIdeaController(checkedIdeas))
             .setControllerAdvice(new MarketIntelligenceExceptionHandler()).build();
 
     @Test
@@ -77,6 +82,28 @@ class MarketReadingControllerTest {
                 .andExpect(jsonPath("$.code").value("STOP_LOSS_ON_WRONG_SIDE"))
                 .andExpect(jsonPath("$.detail").value("Le stop loss est du mauvais côté du prix d’entrée."))
                 .andExpect(jsonPath("$.nextStep").value("CORRECT_REQUEST"));
+    }
+
+    @Test
+    void keepsAnIdeaForTheOwnerOfTheAgentOnlyWhenItsOriginIsGiven() throws Exception {
+        UUID owner = UUID.randomUUID();
+        var agent = new UsernamePasswordAuthenticationToken(
+                new MiAgentPrincipal(UUID.randomUUID(), owner, UUID.randomUUID(), 1, "token"), null, List.of());
+        TradeIdea idea = new TradeIdea(marketId, TradeDirection.LONG, EntryType.MARKET, null,
+                new BigDecimal("1.09"), List.of(new BigDecimal("1.13")));
+        var request = get(PATH + "/trade-idea", marketId).param("direction", "LONG").param("entryType", "MARKET")
+                .param("stopLoss", "1.09").param("targets", "1.13").principal(agent);
+
+        mvc.perform(request).andExpect(status().isOk());
+        verifyNoInteractions(checkedIdeas);
+        mvc.perform(request.param("origin", "CLAUDE")).andExpect(status().isOk());
+        verify(checkedIdeas).keep(owner, CheckedIdea.Origin.CLAUDE, idea, null);
+
+        when(checkedIdeas.read(owner, null)).thenReturn(new CheckedIdeas(Instant.EPOCH,
+                new CheckedIdeas.Rules(24, 60, 30, false, false, false), List.of(), List.of(), 4));
+        mvc.perform(get("/api/v1/intelligence/checked-ideas")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/intelligence/checked-ideas").principal(agent)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.olderIdeasLeftOut").value(4));
     }
 
     @Test
