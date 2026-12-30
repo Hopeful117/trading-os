@@ -138,6 +138,6 @@ class IdeaResultCalculatorTest {
         return new CheckedIdea(UUID.randomUUID(), UUID.randomUUID(), Origin.CLAUDE, UUID.randomUUID(), "CTRADER",
                 "EUR/USD", CHECKED, IdeaResultCalculator.endOf(CHECKED), direction, type, new BigDecimal(entry),
                 new BigDecimal(stop), List.of(new BigDecimal(target), new BigDecimal("1.2")),
-                spread == null ? null : new BigDecimal(spread), null, null);
+                spread == null ? null : new BigDecimal(spread), null, null, null);
     }
 }

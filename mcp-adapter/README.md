@@ -23,6 +23,7 @@ Direct application tools:
 - `read_market`
 - `check_trade_idea`
 - `read_checked_ideas`
+- `get_trade_ideas`
 - `get_market_thesis`
 - `get_opportunities`
 - `list_authorized_accounts`
@@ -125,6 +126,11 @@ its author, the trader or Claude (Story 0297, ADR-114).
 
 `read_checked_ideas` lists these ideas with what happened next, in R, also when they never
 became a trade. It gives an average for each author only after 30 finished ideas.
+
+`get_trade_ideas` reads the ideas that Market Intelligence itself proposes (Story 0302, ADR-115). Three
+minutes after each hour, its rules look at the finished candles of EUR/USD and GBP/USD, when these
+markets are in `MARKET_WATCH_MARKETS`. Each idea has an entry, a stop and a target, and is followed
+until its end. No rule is proven, and an empty answer is normal.
 
 `start_market_scan` starts an account-scoped Market Intelligence scan through the
 public Gateway using an explicit bounded list of canonical market IDs. It

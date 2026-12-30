@@ -4,6 +4,7 @@ import com.hope.trading.market_intelligence.application.ideas.CheckedIdea;
 import com.hope.trading.market_intelligence.application.ideas.CheckedIdeaStore;
 import com.hope.trading.market_intelligence.domain.tradeplan.EntryType;
 import com.hope.trading.market_intelligence.domain.tradeplan.TradeDirection;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -14,7 +15,9 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -28,14 +31,46 @@ public class JdbcCheckedIdeaStore implements CheckedIdeaStore {
 
     @Override
     public void add(CheckedIdea idea) {
+        CheckedIdea.Proposal proposal = idea.proposal();
         jdbc.update("INSERT INTO checked_trade_ideas (idea_id, owner_user_id, origin, market_id, provider, symbol,"
                         + " checked_at, ends_at, direction, entry_type, entry_price, stop_loss, targets, spread,"
-                        + " usual_spread_ahead) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        + " usual_spread_ahead, rule_name, decided_at, facts)"
+                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 idea.ideaId(), idea.ownerId(), idea.origin().name(), idea.marketId(), idea.provider(), idea.symbol(),
                 at(idea.checkedAt()), at(idea.endsAt()), idea.direction().name(), idea.entryType().name(),
                 idea.entryPrice(), idea.stopLoss(),
                 idea.targets().stream().map(BigDecimal::toPlainString).collect(Collectors.joining(",")),
-                idea.spread(), idea.usualSpreadAhead());
+                idea.spread(), idea.usualSpreadAhead(), proposal == null ? null : proposal.rule(),
+                proposal == null ? null : at(proposal.decidedAt()),
+                proposal == null ? null : proposal.facts().entrySet().stream()
+                        .map(fact -> fact.getKey() + "=" + fact.getValue().toPlainString())
+                        .collect(Collectors.joining(",")));
+    }
+
+    @Override
+    public boolean propose(CheckedIdea idea) {
+        Integer known = jdbc.queryForObject("SELECT COUNT(*) FROM checked_trade_ideas WHERE rule_name = ?"
+                        + " AND market_id = ? AND decided_at = ?", Integer.class, idea.proposal().rule(),
+                idea.marketId(), at(idea.proposal().decidedAt()));
+        if (known != null && known > 0) return false;
+        try {
+            add(idea);
+            return true;
+        } catch (DuplicateKeyException exception) {
+            return false;
+        }
+    }
+
+    @Override
+    public List<CheckedIdea> openProposals(String rule, UUID marketId) {
+        return jdbc.query("SELECT * FROM checked_trade_ideas WHERE rule_name = ? AND market_id = ? AND outcome IS NULL"
+                + " ORDER BY decided_at", (row, index) -> idea(row), rule, marketId);
+    }
+
+    @Override
+    public List<CheckedIdea> proposals(String rule) {
+        return jdbc.query("SELECT * FROM checked_trade_ideas WHERE rule_name = ? ORDER BY decided_at, idea_id",
+                (row, index) -> idea(row), rule);
     }
 
     @Override
@@ -71,7 +106,18 @@ public class JdbcCheckedIdeaStore implements CheckedIdeaStore {
                 plain(row.getBigDecimal("spread")), plain(row.getBigDecimal("usual_spread_ahead")),
                 outcome == null ? null : new CheckedIdea.Result(CheckedIdea.Outcome.valueOf(outcome),
                         reason == null ? null : CheckedIdea.Reason.valueOf(reason), plain(row.getBigDecimal("result_r")),
-                        instant(row, "entered_at"), instant(row, "closed_at")));
+                        instant(row, "entered_at"), instant(row, "closed_at")), proposal(row));
+    }
+
+    private static CheckedIdea.Proposal proposal(ResultSet row) throws SQLException {
+        String rule = row.getString("rule_name");
+        if (rule == null) return null;
+        Map<String, BigDecimal> facts = new LinkedHashMap<>();
+        for (String fact : row.getString("facts").split(",")) {
+            int equals = fact.indexOf('=');
+            facts.put(fact.substring(0, equals), new BigDecimal(fact.substring(equals + 1)));
+        }
+        return new CheckedIdea.Proposal(rule, instant(row, "decided_at"), facts);
     }
 
     /** The database adds zeros. */

@@ -157,6 +157,8 @@ public class GatewayRouteConfig {
                 )
                 .route("markets-data-websocket", r -> r
                         .path("/ws/market-data")
+                        // The token is checked here. Behind the Gateway, the address can be logged.
+                        .filters(f -> f.removeRequestParameter("access_token"))
                         .uri(uriFor.apply("market-data-ws", "lb:ws://market-data"))
                 )
                 .route("news", r -> r

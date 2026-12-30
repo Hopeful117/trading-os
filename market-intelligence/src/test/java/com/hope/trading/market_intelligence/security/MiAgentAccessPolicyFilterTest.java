@@ -85,6 +85,7 @@ class MiAgentAccessPolicyFilterTest {
         assertThat(statusOf("GET", "/api/v1/intelligence/market-links")).isEqualTo(200);
         assertThat(statusOf("GET", "/api/v1/intelligence/range-forecasts/" + scopeId)).isEqualTo(200);
         assertThat(statusOf("GET", "/api/v1/intelligence/checked-ideas")).isEqualTo(200);
+        assertThat(statusOf("GET", "/api/v1/intelligence/trade-ideas")).isEqualTo(200);
         for (String methodAndPath : new String[]{
                 "POST /api/v1/intelligence/range-forecasts/" + scopeId,
                 "GET /api/v1/intelligence/range-forecasts",
@@ -92,6 +93,8 @@ class MiAgentAccessPolicyFilterTest {
                 "POST /api/v1/intelligence/market-links",
                 "POST /api/v1/intelligence/checked-ideas",
                 "DELETE /api/v1/intelligence/checked-ideas",
+                "POST /api/v1/intelligence/trade-ideas",
+                "GET /api/v1/intelligence/trade-ideas/anything",
                 "GET /api/v1/intelligence/market-links/anything",
                 "POST /api/v1/intelligence/market-watch",
                 "PUT /api/v1/intelligence/market-watch",
