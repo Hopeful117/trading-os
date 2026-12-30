@@ -428,7 +428,8 @@ public class RiskPersistence {
     /** Replaces the latest check of a challenge. It is a value to display, never evidence (ADR-112). */
     public void saveMonitoringState(UUID challengeId, UUID evaluationId, Instant evaluatedAt,
                                     RiskValidationResult result, BigDecimal dailyReferenceBalance,
-                                    RiskHeadroomProjection headroom, String signature, boolean recorded) {
+                                    RiskHeadroomProjection headroom,
+                                    java.math.BigDecimal estimatedEquity, String signature, boolean recorded) {
         ChallengeMonitoringStateEntity state = entityManager.find(ChallengeMonitoringStateEntity.class, challengeId);
         boolean first = state == null;
         if (first) {
@@ -448,6 +449,7 @@ public class RiskPersistence {
         state.totalDrawdownLimit = total == null ? null : total.limit().amount();
         state.totalDrawdownUsed = total == null ? null : total.used().amount();
         state.totalDrawdownRemaining = total == null ? null : total.remaining().amount();
+        state.estimatedEquity = estimatedEquity;
         state.resultPayload = write(result);
         if (recorded) {
             state.recordedSignature = signature;
@@ -498,7 +500,7 @@ public class RiskPersistence {
             return Optional.of(new AccountMonitoringEvaluation(e.evaluationId, accountId, e.evaluatedAt, e.status,
                     e.decision, e.dailyReferenceBalance, e.dailyLossLimit, e.dailyLossUsed,
                     e.dailyLossRemaining, e.totalDrawdownLimit, e.totalDrawdownUsed,
-                    e.totalDrawdownRemaining, read(e.resultPayload, RiskValidationResult.class)));
+                    e.totalDrawdownRemaining, read(e.resultPayload, RiskValidationResult.class), e.estimatedEquity));
         } catch (RuntimeException unreadable) {
             return Optional.empty();
         }
@@ -510,7 +512,7 @@ public class RiskPersistence {
                     e.decision, e.dailyReferenceBalance, e.dailyLossLimit, e.dailyLossUsed,
                     e.dailyLossRemaining, e.totalDrawdownLimit, e.totalDrawdownUsed,
                     e.totalDrawdownRemaining, read(e.resultPayload,
-                    com.hope.trading.risk.domain.RiskValidationResult.class)));
+                    com.hope.trading.risk.domain.RiskValidationResult.class), null));
         } catch (RuntimeException unreadable) {
             return Optional.empty();
         }
@@ -568,7 +570,9 @@ public class RiskPersistence {
                                               java.math.BigDecimal totalDrawdownLimit,
                                               java.math.BigDecimal totalDrawdownUsed,
                                               java.math.BigDecimal totalDrawdownRemaining,
-                                              com.hope.trading.risk.domain.RiskValidationResult result) { }
+                                              com.hope.trading.risk.domain.RiskValidationResult result,
+                                              /* Set only when the equity of the check is an estimate. */
+                                              java.math.BigDecimal estimatedEquity) { }
     public record AcknowledgmentDelivery(UUID evaluationId, UUID tradePlanId, long tradePlanVersion,
                                          String decision, Instant evaluatedAt, UUID claimToken) { }
     public record AccountConfiguration(UUID accountId, UUID brokerAccountId, String riskTimeZone,
@@ -742,6 +746,7 @@ class ChallengeMonitoringStateEntity {
     @Column(name="total_drawdown_limit", precision=30, scale=12) BigDecimal totalDrawdownLimit;
     @Column(name="total_drawdown_used", precision=30, scale=12) BigDecimal totalDrawdownUsed;
     @Column(name="total_drawdown_remaining", precision=30, scale=12) BigDecimal totalDrawdownRemaining;
+    @Column(name="estimated_equity", precision=30, scale=12) BigDecimal estimatedEquity;
     @Column(name="result_payload", nullable=false, columnDefinition="text") String resultPayload;
     @Column(name="recorded_signature", nullable=false, columnDefinition="text") String recordedSignature;
     @Column(name="recorded_at", nullable=false) Instant recordedAt;

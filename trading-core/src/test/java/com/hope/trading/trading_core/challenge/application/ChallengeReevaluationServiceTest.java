@@ -162,6 +162,35 @@ class ChallengeReevaluationServiceTest {
         verify(monitoring).evaluate(same(challenge), same(account), any());
     }
 
+    @Test
+    void anEstimatedEquityNeverEndsAChallenge() {
+        UUID accountId = UUID.randomUUID();
+        UUID policyId = UUID.randomUUID();
+        // The same balance passes the challenge when the equity is exact.
+        Account account = Account.builder().accountId(accountId).baseCurrency("USD").build();
+        account.addBalance(AccountBalance.builder().asset("USD").amount(new BigDecimal("11000")).build());
+        ChallengeDefinition definition = definition(policyId);
+        ChallengeInstance challenge = ChallengeInstance.start(UUID.randomUUID(), accountId, definition,
+                definition.startingCapital(), NOW);
+        ChallengeInstanceRepository instances = mock(ChallengeInstanceRepository.class);
+        ChallengeDefinitionRepository definitions = mock(ChallengeDefinitionRepository.class);
+        AccountRiskMonitoringService monitoring = mock(AccountRiskMonitoringService.class);
+        RiskValidationResult risk = risk(policyId);
+        when(instances.findByAccountIdAndStatus(accountId, ChallengeStatus.ACTIVE)).thenReturn(Optional.of(challenge));
+        when(definitions.findById(any())).thenReturn(Optional.of(definition));
+        when(monitoring.evaluate(same(challenge), same(account), any()))
+                .thenReturn(new AccountRiskMonitoringService.Evaluation(UUID.randomUUID(), risk,
+                        new BigDecimal("10000"), 1, null, true));
+        ChallengeReevaluationService service = new ChallengeReevaluationService(mock(AccountRepository.class),
+                mock(BrokerAccountRepository.class), definitions, instances, monitoring, new ChallengeEvaluator(),
+                Clock.fixed(NOW, ZoneOffset.UTC));
+
+        service.reevaluate(account);
+
+        assertThat(challenge.status()).isEqualTo(ChallengeStatus.ACTIVE);
+        verify(instances, never()).save(any());
+    }
+
     private ChallengeDefinition definition(UUID policyId) {
         return ChallengeDefinition.create(UUID.randomUUID(), "1.0.0", "TEST", "PAPER", "PLAN_A", "USD",
                 new BigDecimal("10000"), new BigDecimal("0.10"), ProgressionValueSource.BALANCE,
