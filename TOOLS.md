@@ -102,6 +102,16 @@ Outil manuel pour provoquer un refus de cTrader ou la perte de sa reponse, sur
 un seul ordre. Il n'est jamais lance par le demarrage normal. Mode d'emploi :
 [scripts/ctrader-drill-relay](scripts/ctrader-drill-relay/README.md).
 
+## Export de l'historique des prix
+
+`scripts/export-price-history.py` ecrit dans un nouveau fichier CSV les bougies
+closes d'un marche entre deux dates, lues chez cTrader par le service Market
+Data local. Il ne modifie rien dans Trading OS :
+
+```bash
+./scripts/export-price-history.py --market <uuid> --from 2026-07-01 --to 2026-12-30 --out histData/eurusd.csv
+```
+
 ## Outils Python
 
 ### AI Engine

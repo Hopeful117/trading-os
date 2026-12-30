@@ -15,6 +15,7 @@ import com.hope.trading.market_data.service.MarketSynchronization;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.math.BigDecimal;
@@ -27,6 +28,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -217,5 +219,39 @@ class MarketControllerTest {
                         .param("limit", "50"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].close").value(105));
+    }
+
+    @Test
+    void historyBetweenTwoDatesGivesOnlyClosedCandles() throws Exception {
+        Instant from = Instant.parse("2026-10-01T00:00:00Z");
+        Instant to = Instant.parse("2026-10-31T00:00:00Z");
+        when(historyService.findOhlcHistoryRange(marketId, OhlcInterval.ONE_HOUR, from, to, 720))
+                .thenReturn(List.of(hour(from, true), hour(from.plusSeconds(3600), false)));
+
+        mockMvc.perform(range("2026-10-01T00:00:00Z", "2026-10-31T00:00:00Z"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].high").value(1.2));
+    }
+
+    @Test
+    void historyRefusesALongReversedOrFuturePeriodBeforeAskingTheProvider() throws Exception {
+        mockMvc.perform(range("2026-10-01T00:00:00Z", "2026-10-31T01:00:00Z")).andExpect(status().isBadRequest());
+        mockMvc.perform(range("2026-10-02T00:00:00Z", "2026-10-01T00:00:00Z")).andExpect(status().isBadRequest());
+        String tomorrow = Instant.now().plusSeconds(86_400).toString();
+        mockMvc.perform(range(Instant.now().toString(), tomorrow)).andExpect(status().isBadRequest());
+
+        verifyNoInteractions(historyService);
+    }
+
+    private MockHttpServletRequestBuilder range(String from, String to) {
+        return get("/api/v1/markets/" + marketId + "/ohlc/range")
+                .param("interval", "ONE_HOUR").param("fromInclusive", from).param("toExclusive", to);
+    }
+
+    private OhlcEvent hour(Instant open, boolean closed) {
+        return new OhlcEvent(marketId, MarketProvider.CTRADER, "EUR/USD", OhlcInterval.ONE_HOUR,
+                open, open.plusSeconds(3600), new BigDecimal("1.1"), new BigDecimal("1.2"),
+                new BigDecimal("1.0"), new BigDecimal("1.15"), BigDecimal.TEN, null, null, closed, open);
     }
 }
