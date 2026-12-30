@@ -153,6 +153,8 @@ public final class Refusals {
         add("MARKET_ENTRY_PRICE_FORBIDDEN", CORRECT_REQUEST,
                 "Une entrée au marché ne doit pas avoir de prix d’entrée.");
         add("WATCH_START_IN_THE_FUTURE", CORRECT_REQUEST, "Le début de la période demandée est dans le futur.");
+        add("IDEA_ORIGIN_RESERVED", CORRECT_REQUEST,
+                "Seul le service Market Intelligence peut donner une idée à son nom.");
         add("STOP_LOSS_ON_WRONG_SIDE", CORRECT_REQUEST, "Le stop loss est du mauvais côté du prix d’entrée.");
         add("TAKE_PROFIT_ON_WRONG_SIDE", CORRECT_REQUEST, "Un take profit est du mauvais côté du prix d’entrée.");
         add("MARKET_NOT_FOUND", CORRECT_REQUEST, "Ce marché est introuvable.");

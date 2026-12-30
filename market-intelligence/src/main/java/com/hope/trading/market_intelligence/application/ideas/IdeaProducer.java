@@ -1,0 +1,217 @@
+package com.hope.trading.market_intelligence.application.ideas;
+
+import com.hope.trading.market_intelligence.adapter.marketdata.MarketDataClient;
+import com.hope.trading.market_intelligence.adapter.marketdata.MarketPriceSnapshotResponse;
+import com.hope.trading.market_intelligence.adapter.marketdata.MarketResponse;
+import com.hope.trading.market_intelligence.application.forecast.RangeForecastCalculator.Candle;
+import com.hope.trading.market_intelligence.application.forecast.RangeForecastService;
+import com.hope.trading.market_intelligence.application.ideas.CheckedIdea.Origin;
+import com.hope.trading.market_intelligence.application.ideas.CheckedIdea.Proposal;
+import com.hope.trading.market_intelligence.application.ideas.IdeaRule.Signal;
+import com.hope.trading.market_intelligence.application.ideas.ProposedIdeas.Answer;
+import com.hope.trading.market_intelligence.application.ideas.ProposedIdeas.Look;
+import com.hope.trading.market_intelligence.application.reading.MarketReadingService;
+import com.hope.trading.market_intelligence.application.watch.MarketWatchService;
+import com.hope.trading.market_intelligence.config.MarketWatchProperties;
+import com.hope.trading.market_intelligence.domain.tradeplan.EntryType;
+import com.hope.trading.market_intelligence.domain.tradeplan.TradeDirection;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.DayOfWeek;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Each hour, asks the rules for an idea on the watched markets, and keeps it with its later result (Story 0298,
+ * ADR-115). It creates no plan, no approval and no order. A missed hour is not made up for.
+ */
+@Service
+public class IdeaProducer {
+    private static final Logger log = LoggerFactory.getLogger(IdeaProducer.class);
+    static final Duration LATEST = Duration.ofMinutes(10);
+    private static final Duration PRICE_TIMEOUT = Duration.ofSeconds(5);
+    private static final Duration HOUR = Duration.ofHours(1);
+    private static final Duration LONGEST_WEEKEND = Duration.ofHours(51);
+    private static final ZoneId MARKET_ZONE = ZoneId.of("America/New_York");
+    private static final int CLOSE = 17;
+    /** The spread is very wide around the daily pause. */
+    private static final Set<Integer> PAUSE = Set.of(17, 18);
+    private static final int LAST_ENTRY_HOURS = 4;
+
+    private final List<IdeaRule> rules;
+    private final RangeForecastService candles;
+    private final MarketReadingService readings;
+    private final MarketDataClient marketData;
+    private final CheckedIdeaService ideas;
+    private final CheckedIdeaStore store;
+    private final MarketWatchProperties properties;
+    private final Clock clock;
+    private final AtomicBoolean running = new AtomicBoolean();
+    private final Map<String, Look> looks = new ConcurrentHashMap<>();
+
+    public IdeaProducer(List<IdeaRule> rules, RangeForecastService candles, MarketReadingService readings,
+                        MarketDataClient marketData, CheckedIdeaService ideas, CheckedIdeaStore store,
+                        MarketWatchProperties properties, Clock clock) {
+        this.rules = List.copyOf(rules);
+        this.candles = candles;
+        this.readings = readings;
+        this.marketData = marketData;
+        this.ideas = ideas;
+        this.store = store;
+        this.properties = properties;
+        this.clock = clock;
+    }
+
+    /** Three minutes after the hour, when the last candle is published. */
+    @Scheduled(cron = "${market-intelligence.ideas.cron:0 3 * * * *}", zone = "UTC")
+    public void start() {
+        if (properties.enabled()) Thread.ofVirtual().name("idea-producer").start(this::lookAtAll);
+    }
+
+    void lookAtAll() {
+        if (!running.compareAndSet(false, true)) return;
+        try {
+            List<MarketResponse> catalogue = marketData.findAllMarkets();
+            for (IdeaRule rule : rules) {
+                rule.markets().stream().filter(properties.markets()::contains)
+                        .forEach(symbol -> look(rule, symbol, catalogue));
+            }
+        } catch (RuntimeException exception) {
+            log.warn("Ideas not looked for", exception);
+        } finally {
+            running.set(false);
+        }
+    }
+
+    private void look(IdeaRule rule, String symbol, List<MarketResponse> catalogue) {
+        List<MarketResponse> found = MarketWatchService.named(properties.provider(), symbol, catalogue);
+        UUID marketId = found.size() == 1 ? found.getFirst().marketId() : null;
+        Answer answer;
+        try {
+            answer = marketId == null ? Answer.UNKNOWN_MARKET : look(rule, symbol, marketId);
+        } catch (RuntimeException exception) {
+            log.warn("Idea not looked for rule={} symbol={}", rule.name(), symbol, exception);
+            answer = Answer.UNAVAILABLE;
+        }
+        log.info("Idea rule={} symbol={} answer={}", rule.name(), symbol, answer);
+        looks.put(key(rule, symbol), new Look(symbol, marketId, clock.instant(), answer));
+    }
+
+    private Answer look(IdeaRule rule, String symbol, UUID marketId) {
+        // First, so that a finished idea is known even without a new one.
+        boolean open = false;
+        for (CheckedIdea idea : store.openProposals(rule.name(), marketId)) open |= !ideas.finishedEarly(idea);
+
+        RangeForecastService.History history = candles.history(marketId);
+        Instant decidedAt = history.end();
+        Duration late = Duration.between(decidedAt, clock.instant());
+        if (late.isNegative() || late.compareTo(LATEST) > 0) return Answer.OLD_CANDLES;
+        if (history.candles().size() < rule.neededCandles()) return Answer.NOT_ENOUGH_CANDLES;
+        if (hole(history.candles(), rule.candlesWithoutHole())) return Answer.MISSING_CANDLES;
+        Optional<Signal> signal = rule.read(history.candles());
+        if (signal.isEmpty()) return Answer.NO_SIGNAL;
+        if (open) return Answer.IDEA_STILL_OPEN;
+        if (PAUSE.contains(decidedAt.atZone(MARKET_ZONE).getHour())) return Answer.DAILY_PAUSE;
+        long left = hoursToTheWeekend(decidedAt);
+        if (left < LAST_ENTRY_HOURS) return Answer.WEEK_ENDS_SOON;
+
+        MarketPriceSnapshotResponse price = readings.prices(List.of(marketId), PRICE_TIMEOUT).get(marketId);
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+        if (!live(price, now)) return Answer.NO_LIVE_PRICE;
+        // The last hour before the weekend is left out, as in the test bench.
+        Instant endsAt = decidedAt.plus(Duration.ofHours(Math.min(24, left - 1)));
+        return store.propose(idea(rule, signal.get(), history, marketId, symbol, price, now, endsAt))
+                ? Answer.IDEA : Answer.IDEA_STILL_OPEN;
+    }
+
+    private static CheckedIdea idea(IdeaRule rule, Signal signal, RangeForecastService.History history, UUID marketId,
+                                    String symbol, MarketPriceSnapshotResponse price, Instant now, Instant endsAt) {
+        boolean buying = signal.direction() == TradeDirection.LONG;
+        BigDecimal entry = buying ? price.ask() : price.bid();
+        BigDecimal risk = rule.stopInAtr().multiply(BigDecimal.valueOf(signal.atr()))
+                .setScale(history.decimals(), RoundingMode.HALF_UP);
+        BigDecimal gain = risk.multiply(rule.targetInR()).setScale(history.decimals(), RoundingMode.HALF_UP);
+        Map<String, BigDecimal> facts = new LinkedHashMap<>();
+        signal.facts().forEach((name, value) -> facts.put(name,
+                BigDecimal.valueOf(value).setScale(history.decimals(), RoundingMode.HALF_UP)));
+        return new CheckedIdea(UUID.randomUUID(), null, Origin.MARKET_INTELLIGENCE, marketId, history.provider(), symbol,
+                now, endsAt, signal.direction(), EntryType.MARKET, entry,
+                buying ? entry.subtract(risk) : entry.add(risk),
+                List.of(buying ? entry.add(gain) : entry.subtract(gain)), price.ask().subtract(price.bid()), null, null,
+                new Proposal(rule.name(), history.end(), facts));
+    }
+
+    private static boolean live(MarketPriceSnapshotResponse price, Instant now) {
+        return price != null && price.bid() != null && price.ask() != null && price.bid().signum() > 0
+                && price.ask().compareTo(price.bid()) >= 0 && price.occurredAt() != null
+                && Duration.between(price.occurredAt(), now).toSeconds() <= CheckedIdeaService.OLDEST_LIVE_PRICE_SECONDS;
+    }
+
+    /** Before the close of Friday at 17:00 in New York. Zero or less during the weekend. */
+    static long hoursToTheWeekend(Instant at) {
+        ZonedDateTime local = at.atZone(MARKET_ZONE);
+        boolean sundayEvening = local.getDayOfWeek() == DayOfWeek.SUNDAY && local.getHour() >= CLOSE;
+        int days = DayOfWeek.FRIDAY.getValue() - (sundayEvening ? 0 : local.getDayOfWeek().getValue());
+        return days * 24L + CLOSE - local.getHour();
+    }
+
+    /** The weekend is the only normal hole. After a day off, the rule waits until its candles follow each other. */
+    static boolean hole(List<Candle> candles, int count) {
+        List<Candle> last = candles.subList(Math.max(0, candles.size() - count), candles.size());
+        for (int index = 1; index < last.size(); index++) {
+            Instant from = last.get(index - 1).openTime();
+            Instant to = last.get(index).openTime();
+            Duration between = Duration.between(from, to);
+            if (!between.equals(HOUR) && (between.compareTo(LONGEST_WEEKEND) > 0
+                    || from.atZone(MARKET_ZONE).getDayOfWeek() != DayOfWeek.FRIDAY
+                    || to.atZone(MARKET_ZONE).getDayOfWeek() != DayOfWeek.SUNDAY)) return true;
+        }
+        return false;
+    }
+
+    public ProposedIdeas read() {
+        return new ProposedIdeas(clock.instant(), rules.stream().map(this::read).toList(), CheckedIdeaService.MEASURED_WITH);
+    }
+
+    private ProposedIdeas.Rule read(IdeaRule rule) {
+        List<CheckedIdea> all = store.proposals(rule.name());
+        Instant now = clock.instant();
+        List<ProposedIdeas.Idea> open = all.reversed().stream()
+                .filter(idea -> idea.result() == null && now.isBefore(idea.endsAt())).map(IdeaProducer::shown).toList();
+        List<ProposedIdeas.Idea> over = all.reversed().stream()
+                .filter(idea -> idea.result() != null || !now.isBefore(idea.endsAt())).map(IdeaProducer::shown).toList();
+        List<ProposedIdeas.Idea> listed = over.subList(0, Math.min(over.size(), CheckedIdeaService.MAX_LISTED));
+        return new ProposedIdeas.Rule(rule.name(), ProposedIdeas.Proof.NOT_PROVEN, rule.stopInAtr(), rule.targetInR(),
+                rule.pastTest(), CheckedIdeaService.summary(Origin.MARKET_INTELLIGENCE, all, Set.of()),
+                rule.markets().stream().map(symbol -> looks.getOrDefault(key(rule, symbol), new Look(symbol, null, null,
+                        properties.markets().contains(symbol) ? Answer.NOT_LOOKED_YET : Answer.NOT_WATCHED))).toList(),
+                open, listed, over.size() - listed.size());
+    }
+
+    private static ProposedIdeas.Idea shown(CheckedIdea idea) {
+        return new ProposedIdeas.Idea(idea.ideaId(), idea.marketId(), idea.symbol(), idea.checkedAt(), idea.endsAt(),
+                idea.direction(), idea.entryPrice(), idea.stopLoss(), idea.targets().getFirst(), idea.spread(),
+                idea.proposal().facts(), idea.result());
+    }
+
+    private static String key(IdeaRule rule, String symbol) {
+        return rule.name() + "|" + symbol;
+    }
+}
