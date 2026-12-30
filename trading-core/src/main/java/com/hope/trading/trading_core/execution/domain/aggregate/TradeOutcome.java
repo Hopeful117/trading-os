@@ -115,6 +115,17 @@ public final class TradeOutcome {
                 status, createdAt, updatedAt);
     }
 
+    /** The trade opened by this order. It is known later than the order on a LIVE account, and never changes. */
+    public TradeOutcome attachedTo(UUID openedTradeId, Instant now) {
+        Objects.requireNonNull(openedTradeId);
+        if (tradeId != null && !tradeId.equals(openedTradeId)) {
+            throw new IllegalStateException("The outcome is already attached to another trade");
+        }
+        return new TradeOutcome(id, accountId, brokerAccountId, executionIntentId, openedTradeId, tradePlanId,
+                tradePlanVersion, provenance, instrument, side, quantity, entryPrice, stopLossPrice, takeProfitPrices,
+                expectedMonetaryRisk, riskRewardRatio, realizedPnl, actualFee, closedAt, status, createdAt, now);
+    }
+
     public UUID id() { return id; }
     public UUID accountId() { return accountId; }
     public UUID brokerAccountId() { return brokerAccountId; }

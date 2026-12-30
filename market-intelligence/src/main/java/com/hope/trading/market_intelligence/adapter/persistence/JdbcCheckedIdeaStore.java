@@ -14,7 +14,10 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -91,6 +94,17 @@ public class JdbcCheckedIdeaStore implements CheckedIdeaStore {
     public List<CheckedIdea> of(UUID ownerId, Instant since) {
         return jdbc.query("SELECT * FROM checked_trade_ideas WHERE owner_user_id = ? AND checked_at >= ?"
                 + " ORDER BY checked_at, idea_id", (row, index) -> idea(row), ownerId, at(since));
+    }
+
+    @Override
+    public List<CheckedIdea> find(UUID ownerId, Collection<UUID> ideaIds) {
+        if (ideaIds.isEmpty()) return List.of();
+        List<Object> values = new ArrayList<>(ideaIds);
+        values.add(ownerId);
+        return jdbc.query("SELECT * FROM checked_trade_ideas WHERE idea_id IN ("
+                + String.join(",", Collections.nCopies(ideaIds.size(), "?"))
+                + ") AND (owner_user_id = ? OR owner_user_id IS NULL) ORDER BY checked_at, idea_id",
+                (row, index) -> idea(row), values.toArray());
     }
 
     private static CheckedIdea idea(ResultSet row) throws SQLException {

@@ -80,6 +80,8 @@ class BrokerSynchronizationServiceImplTest {
             mock(ConnectedAccountPlanningProfileProvisioner.class);
 
     private final LiveOrderFillService orderFills = mock(LiveOrderFillService.class);
+    private final com.hope.trading.trading_core.tradereview.BrokerDealService brokerDeals =
+            mock(com.hope.trading.trading_core.tradereview.BrokerDealService.class);
 
     private BrokerSynchronizationServiceImpl service;
 
@@ -96,7 +98,7 @@ class BrokerSynchronizationServiceImplTest {
                 userRepository, accountRepository, tradeRepository,
                 new TradingCalculatorServiceImpl(), brokerApiClient, brokerAccountSnapshotV2Client,
                 accountMapper, brokerAccountRepository, financialContracts, liveCfdReconciliation,
-                transactionManager, planningProfiles, orderFills, positionCloses);
+                transactionManager, planningProfiles, orderFills, positionCloses, brokerDeals);
 
         user = new User();
         user.setUserId(userId);

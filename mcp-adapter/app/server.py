@@ -213,6 +213,7 @@ def check_trade_idea(
     Trading OS keeps the idea to measure later what happened next, for read_checked_ideas. idea_from says who had it: if
     you proposed the direction and the prices, it is CLAUDE, also when the trader agreed. If it is not clear, ask or use
     TRADER. An idea of MARKET_INTELLIGENCE is already kept by the service, so its check is not kept.
+    When the trader decides to prepare a plan from this idea, give the returned ideaId to prepare_trade_plan.
     Never check an idea only to fill this record, and never choose the origin from the expected result.
 
     It returns the distances in price and in ATR, the price levels before the stop and before each target, the
@@ -295,7 +296,7 @@ def get_trade_ideas() -> str:
     An open idea was given at proposedAt for a market order at entryPrice, and the price has moved since. The state open is
     checked once an hour, so the stop or the target may already be reached. Before the trader uses it, run
     check_trade_idea with its market, direction, stop and target: say how far the price is from entryPrice, and what is left
-    until endsAt. Use idea_from MARKET_INTELLIGENCE there. Give the times in the trader's time zone. Only the trader
+    until endsAt. Use idea_from MARKET_INTELLIGENCE there, and give the ideaId of this list to prepare_trade_plan. Give the times in the trader's time zone. Only the trader
     decides."""
     return _safe_get("/api/v1/intelligence/trade-ideas")
 

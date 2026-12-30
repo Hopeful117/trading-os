@@ -36,6 +36,7 @@ import com.hope.trading.trading_core.tradeplanning.application.ManualTradePlanEx
 import com.hope.trading.trading_core.tradeplanning.application.ManualTradePlanOrchestrationService;
 import com.hope.trading.trading_core.tradeplanning.application.OpportunityTradePlanOrchestrationService;
 import com.hope.trading.trading_core.tradeplanning.infrastructure.MarketIntelligenceTradePlanningClient.PlanTransport;
+import com.hope.trading.trading_core.tradereview.IdeaClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -83,9 +84,10 @@ class AgentPlanPreparationServiceTest {
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final PlanCalculator calculator = new PlanCalculator(markets, new InstrumentFinancialContractMapper(),
             valuation, priceAcquisition, new CfdRiskProjectionService(), positionLimits, clock);
+    private final IdeaClient ideas = mock(IdeaClient.class);
     private final AgentPlanPreparationService service = new AgentPlanPreparationService(preparations, authorization,
             mock(AgentIdentityRepository.class), brokerAccounts, accounts, calculator, manualPlans, plans,
-            new ObjectMapper(), clock);
+            ideas, new ObjectMapper(), clock);
     private final PlanSizesService sizes =
             new PlanSizesService(authorization, brokerAccounts, accounts, calculator);
 
@@ -509,7 +511,7 @@ class AgentPlanPreparationServiceTest {
     private static Request sized(Request from, BigDecimal quantity, BigDecimal riskAmount) {
         return new Request(from.brokerAccountId(), from.marketId(), from.direction(), from.entryType(),
                 from.entryPrice(), quantity, from.stopLoss(), from.stopRationale(), from.takeProfits(), from.thesis(),
-                from.confirmationConditions(), from.invalidationConditions(), from.managementRules(), riskAmount, null);
+                from.confirmationConditions(), from.invalidationConditions(), from.managementRules(), riskAmount, null, null);
     }
 
     private void limits(String loss, String value) {
@@ -539,6 +541,58 @@ class AgentPlanPreparationServiceTest {
     @Test
     void aRequestWithoutALimitKeepsTheDigestItHadBefore() throws Exception {
         assertThat(new ObjectMapper().writeValueAsString(shortAtMarket())).doesNotContain("entryPriceLimit");
+    }
+
+    @Test
+    void keepsTheIdeaBehindThePlan() {
+        UUID ideaId = UUID.randomUUID();
+        idea(ideaId, marketId, "SHORT", null, NOW.plusSeconds(3600));
+        Request request = from(shortAtMarket(), ideaId);
+        prepare(request);
+        assertThat(stored.getFirst().ideaId()).isEqualTo(ideaId);
+
+        // A retry finds the same plan, even after the end of the idea.
+        idea(ideaId, marketId, "SHORT", "STOP", NOW.minusSeconds(1));
+        assertThat(prepare(request).tradePlanId()).isEqualTo(planId);
+        assertThatThrownBy(() -> prepare(shortAtMarket())).hasMessage("IDEMPOTENCY_CONFLICT");
+    }
+
+    @Test
+    void refusesAnIdeaThatIsUnknownDifferentOrEnded() {
+        UUID ideaId = UUID.randomUUID();
+        Request request = from(shortAtMarket(), ideaId);
+        refuses(request, 422, "IDEA_NOT_FOUND");
+        idea(ideaId, UUID.randomUUID(), "SHORT", null, NOW.plusSeconds(3600));
+        refuses(request, 422, "IDEA_DOES_NOT_MATCH_PLAN");
+        idea(ideaId, marketId, "LONG", null, NOW.plusSeconds(3600));
+        refuses(request, 422, "IDEA_DOES_NOT_MATCH_PLAN");
+        idea(ideaId, marketId, "SHORT", null, NOW);
+        refuses(request, 422, "IDEA_ENDED");
+        idea(ideaId, marketId, "SHORT", "STOP", NOW.plusSeconds(3600));
+        refuses(request, 422, "IDEA_ENDED");
+        when(ideas.find(ownerId, List.of(ideaId))).thenThrow(new IllegalStateException("down"));
+        refuses(request, 503, "IDEA_UNAVAILABLE");
+        assertThat(stored).isEmpty();
+    }
+
+    @Test
+    void aRequestWithoutAnIdeaKeepsTheDigestItHadBefore() throws Exception {
+        assertThat(new ObjectMapper().writeValueAsString(shortAtMarket())).doesNotContain("ideaId");
+        prepare(shortAtMarket());
+        verifyNoInteractions(ideas);
+    }
+
+    private void idea(UUID ideaId, UUID market, String direction, String outcome, Instant endsAt) {
+        doReturn(List.of(new IdeaClient.Idea(ideaId, "CLAUDE", market, "EUR/USD", direction, NOW, endsAt,
+                new BigDecimal("1.0686"), new BigDecimal("1.0725"), new BigDecimal("1.0625"), false, outcome, null,
+                null))).when(ideas).find(ownerId, List.of(ideaId));
+    }
+
+    private static Request from(Request from, UUID ideaId) {
+        return new Request(from.brokerAccountId(), from.marketId(), from.direction(), from.entryType(),
+                from.entryPrice(), from.quantity(), from.stopLoss(), from.stopRationale(), from.takeProfits(),
+                from.thesis(), from.confirmationConditions(), from.invalidationConditions(),
+                from.managementRules(), null, null, ideaId);
     }
 
     private AgentPlanPreparationDtos.Prepared prepare(Request request) {
@@ -572,14 +626,14 @@ class AgentPlanPreparationServiceTest {
         return new Request(brokerAccount.id(), marketId, direction, type, entry == null ? null : new BigDecimal(entry),
                 new BigDecimal(quantity), new BigDecimal(stop), "Above the last high",
                 List.of(new Target(new BigDecimal(target), new BigDecimal("100"))), "Trend",
-                List.of("Close below 1.0680"), List.of("Close above 1.0725"), null, null, null);
+                List.of("Close below 1.0680"), List.of("Close above 1.0725"), null, null, null, null);
     }
 
     private Request limited(Request from, String limit) {
         return new Request(from.brokerAccountId(), from.marketId(), from.direction(), from.entryType(),
                 from.entryPrice(), from.quantity(), from.stopLoss(), from.stopRationale(), from.takeProfits(),
                 from.thesis(), from.confirmationConditions(), from.invalidationConditions(),
-                from.managementRules(), null, new BigDecimal(limit));
+                from.managementRules(), null, new BigDecimal(limit), null);
     }
 
     private void grant(boolean allowed) {

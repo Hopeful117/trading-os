@@ -27,6 +27,7 @@ import com.hope.trading.trading_core.tradeplanning.application.ManualTradePlanEx
 import com.hope.trading.trading_core.tradeplanning.application.ManualTradePlanOrchestrationService;
 import com.hope.trading.trading_core.tradeplanning.application.OpportunityTradePlanOrchestrationService;
 import com.hope.trading.trading_core.tradeplanning.infrastructure.MarketIntelligenceTradePlanningClient.PlanTransport;
+import com.hope.trading.trading_core.tradereview.IdeaClient;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
@@ -56,6 +57,7 @@ public class AgentPlanPreparationService {
     private final PlanCalculator calculator;
     private final ManualTradePlanOrchestrationService manualPlans;
     private final OpportunityTradePlanOrchestrationService plans;
+    private final IdeaClient ideas;
     private final ObjectMapper mapper;
     private final Clock clock;
 
@@ -63,7 +65,7 @@ public class AgentPlanPreparationService {
             AgentPlanPreparationRepository preparations, AgentAuthorizationService authorization,
             AgentIdentityRepository agents, BrokerAccountRepository brokerAccounts, AccountRepository accounts,
             PlanCalculator calculator, ManualTradePlanOrchestrationService manualPlans,
-            OpportunityTradePlanOrchestrationService plans, ObjectMapper mapper, Clock clock) {
+            OpportunityTradePlanOrchestrationService plans, IdeaClient ideas, ObjectMapper mapper, Clock clock) {
         this.preparations = preparations;
         this.authorization = authorization;
         this.agents = agents;
@@ -72,6 +74,7 @@ public class AgentPlanPreparationService {
         this.calculator = calculator;
         this.manualPlans = manualPlans;
         this.plans = plans;
+        this.ideas = ideas;
         this.mapper = mapper;
         this.clock = clock;
     }
@@ -96,6 +99,7 @@ public class AgentPlanPreparationService {
             return stored(agent, account, known);
         }
 
+        requireOpenIdea(request, agent.ownerUserId());
         Calculated calculated = calculate(request, account, agent.ownerUserId());
         UUID id = UUID.randomUUID();
         AgentPlanPreparationEntity preparation;
@@ -104,7 +108,7 @@ public class AgentPlanPreparationService {
                     expectedPlanId(agent.ownerUserId(), account.getAccountId(), id), agent.agentId(),
                     agent.credentialId(), grantId, agent.ownerUserId(), request.brokerAccountId(),
                     account.getAccountId(), idempotencyKey, digest, calculated.referencePrice(),
-                    calculated.monetaryRisk(), request.riskAmount(), calculated.quantity(), clock.instant()));
+                    calculated.monetaryRisk(), request.riskAmount(), calculated.quantity(), request.ideaId(), clock.instant()));
         } catch (DataIntegrityViolationException sameKey) {
             throw failure(409, "PLAN_PREPARATION_IN_PROGRESS");
         }
@@ -162,6 +166,22 @@ public class AgentPlanPreparationService {
                 : measure.sizing(request.stopLoss()).quantityFor(request.riskAmount(),
                 calculator.limits(account.getAccountId(), ownerId));
         return new Calculated(measure.entryPrice(), quantity, measure.plannedRisk(quantity, request.stopLoss()));
+    }
+
+    /** The idea comes before its result: a finished one can no longer be given to a plan. */
+    private void requireOpenIdea(Request request, UUID ownerId) {
+        if (request.ideaId() == null) return;
+        List<IdeaClient.Idea> found;
+        try {
+            found = ideas.find(ownerId, List.of(request.ideaId()));
+        } catch (RuntimeException unavailable) {
+            throw failure(503, "IDEA_UNAVAILABLE");
+        }
+        IdeaClient.Idea idea = found.stream().findFirst().orElseThrow(() -> failure(422, "IDEA_NOT_FOUND"));
+        if (!request.marketId().equals(idea.marketId()) || !request.direction().name().equals(idea.direction())) {
+            throw failure(422, "IDEA_DOES_NOT_MATCH_PLAN");
+        }
+        if (idea.outcome() != null || !clock.instant().isBefore(idea.endsAt())) throw failure(422, "IDEA_ENDED");
     }
 
     private static void requireAllowedQuantity(InstrumentFinancialContract contract, BigDecimal quantity) {
