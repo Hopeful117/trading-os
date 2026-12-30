@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class MarketThesisDomainTest {
@@ -31,11 +33,15 @@ class MarketThesisDomainTest {
 
     @Test
     void missingEvidenceIsRepresentedWithoutSupport() {
-        new MarketThesisEvidence(
+        MarketThesisEvidence evidence = new MarketThesisEvidence(
                 UUID.randomUUID(), MarketThesisEvidenceRole.MISSING,
                 MarketThesisAvailability.NOT_IMPLEMENTED, null,
                 "MARKET_INTELLIGENCE", "MOMENTUM", null,
                 "Momentum is not implemented", NOW, null);
+
+        assertEquals(MarketThesisEvidenceRole.MISSING, evidence.role());
+        assertEquals(MarketThesisAvailability.NOT_IMPLEMENTED, evidence.availability());
+        assertFalse(evidence.required());
     }
 
     @Test

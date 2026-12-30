@@ -72,13 +72,6 @@ public class OpportunityTradePlanGenerationService {
         this(opportunities, null, contexts, marketData, tradePlans, plans, clock, maximumPriceAge);
     }
 
-    public GenerationResponse generate(
-            UUID opportunityId, UUID actorId, UUID accountId, TradePlanningContext context) {
-        var opportunity = opportunities.findLatest(new OpportunityId(opportunityId))
-                .orElseThrow(() -> failure(HttpStatus.UNPROCESSABLE_ENTITY, "OPPORTUNITY_NOT_ELIGIBLE"));
-        return generate(opportunityId, actorId, opportunity.version().value(), accountId, context);
-    }
-
     @Transactional
     public GenerationResponse generate(
             UUID opportunityId, UUID actorId, long opportunityVersion,

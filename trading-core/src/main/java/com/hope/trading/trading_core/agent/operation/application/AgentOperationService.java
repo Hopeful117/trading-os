@@ -104,8 +104,11 @@ public class AgentOperationService {
         return AgentOperationDtos.Response.of(requests.findById(id).orElseThrow());
     }
 
-    @Transactional
-    void complete(UUID id, boolean success, String failureClassification) {
+    /**
+     * Saves the final status first and on its own. The audit event is written after it and may fail alone:
+     * in one shared transaction, an audit outage would also undo the status and leave the request EXECUTING.
+     */
+    private void complete(UUID id, boolean success, String failureClassification) {
         var request = requests.findById(id).orElseThrow(); Instant now = clock.instant();
         if (request.status() == AgentOperationStatus.EXECUTING) {
             if (success) request.succeeded(now); else if ("DETERMINISTIC".equals(failureClassification)) {
