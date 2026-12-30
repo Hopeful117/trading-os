@@ -217,7 +217,12 @@ def check_trade_idea(
     reward against the risk, the spread, the trend, the highs and lows of the previous day and week on the way, and
     the range the day would have if each target were reached, in percent of a usual day. A target can also be reached
     on a later day. Present them as facts calculated from past prices: they give
-    no verdict and no probability, so never say that a trade is good because of them. Tell the trader the source and
+    no verdict, so never say that a trade is good because of them.
+    chancesInFourHours gives the chance out of 100 that the stop and each target are touched in about four hours. Say
+    it as "46 times out of 100", with its trackRecord: until it is verified on this market, say so. Never say which
+    price is touched first, never compare the chances as if they were the chances to win or lose, and say that
+    announcements are not included. A limit order only has the chance of its entry. When missingReason is present,
+    say why there is no chance and give none of your own. Tell the trader the source and
     the age of the current price, what is old or missing, and that commissions and overnight fees are not included.
     No level in the way means none in the few candles of that timeframe; older levels are not known. The Trade Plan
     shows the ratio of its first target only.

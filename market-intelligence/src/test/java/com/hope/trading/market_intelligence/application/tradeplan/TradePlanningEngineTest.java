@@ -125,7 +125,8 @@ class TradePlanningEngineTest {
                 MarketReading.PriceSource.LAST_CLOSED_CANDLE, null, null, TradePlanTestFixtures.NOW, 0),
                 null, List.of(), List.of(), DayAndWeek.without(MarketReading.TimeframeStatus.MISSING)));
 
-        BigDecimal checked = new TradeIdeaService(readings, mock(SpreadAheadService.class)).check(new TradeIdea(market, TradeDirection.LONG,
+        BigDecimal checked = new TradeIdeaService(readings, mock(SpreadAheadService.class),
+                mock(com.hope.trading.market_intelligence.application.forecast.RangeForecastService.class)).check(new TradeIdea(market, TradeDirection.LONG,
                 EntryType.LIMIT, entry, stop, List.of(target))).targets().getFirst().riskReward();
 
         assertThat(environment.service().createManual(request))

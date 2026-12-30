@@ -1,9 +1,13 @@
 package com.hope.trading.market_intelligence.application.reading;
 
+import com.hope.trading.market_intelligence.application.forecast.RangeForecastService;
+import com.hope.trading.market_intelligence.application.forecast.TouchChances;
 import com.hope.trading.market_intelligence.application.reading.TradeIdeaCheck.*;
 import com.hope.trading.market_intelligence.domain.tradeplan.EntryType;
 import com.hope.trading.market_intelligence.domain.tradeplan.TradeDirection;
 import com.hope.trading.market_intelligence.domain.trendcontext.TrendDirection;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -18,14 +22,18 @@ import java.util.stream.Stream;
 /** Compares the prices of one idea with the reading of its market. It creates and stores nothing. */
 @Service
 public class TradeIdeaService {
+    private static final Logger log = LoggerFactory.getLogger(TradeIdeaService.class);
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     private final MarketReadingService readings;
     private final SpreadAheadService spreadsAhead;
+    private final RangeForecastService forecasts;
 
-    public TradeIdeaService(MarketReadingService readings, SpreadAheadService spreadsAhead) {
+    public TradeIdeaService(MarketReadingService readings, SpreadAheadService spreadsAhead,
+                            RangeForecastService forecasts) {
         this.readings = readings;
         this.spreadsAhead = spreadsAhead;
+        this.forecasts = forecasts;
     }
 
     public TradeIdeaCheck check(TradeIdea idea) {
@@ -47,7 +55,50 @@ public class TradeIdeaService {
                 new Stop(idea.stopLoss(), risk, percent(risk, entry)), targets, List.of(Cost.values()),
                 reading.timeframes().stream()
                         .map(timeframe -> timeframe(timeframe, idea, entry, risk, targets)).toList(),
-                dayAndWeek(reading.dayAndWeek(), idea, entry, targets), spreadsAhead.read(idea.marketId(), risk));
+                dayAndWeek(reading.dayAndWeek(), idea, entry, targets), spreadsAhead.read(idea.marketId(), risk),
+                chances(idea, reading.referencePrice(), buying));
+    }
+
+    /** A missing forecast never stops the check of the idea. */
+    private ChancesInFourHours chances(TradeIdea idea, MarketReading.ReferencePrice reference, boolean buying) {
+        boolean limit = idea.entryType() == EntryType.LIMIT;
+        int gainSide = buying ? 1 : -1;
+        // A purchase is filled at the ask and closed at the bid. A sale is the opposite.
+        BigDecimal opens = quoted(reference, buying);
+        BigDecimal closes = quoted(reference, !buying);
+        List<BigDecimal> distances = new ArrayList<>();
+        if (limit) {
+            distances.add(towards(opens, idea.entryPrice(), -gainSide));
+        } else {
+            distances.add(towards(closes, idea.stopLoss(), -gainSide));
+            idea.targets().forEach(target -> distances.add(towards(closes, target, gainSide)));
+        }
+        try {
+            TouchChances chances = forecasts.chances(idea.marketId(), distances);
+            List<Integer> values = chances.outOf100();
+            return new ChancesInFourHours(null, chances.startsAt(), chances.endsAt(), limit ? values.getFirst() : null,
+                    limit ? null : values.getFirst(), IntStream.range(1, values.size())
+                    .mapToObj(number -> new TargetChance(number, values.get(number))).toList(), chances.trackRecord());
+        } catch (MarketReadingException refusal) {
+            return withoutChances(refusal.code());
+        } catch (RuntimeException exception) {
+            log.warn("Trade idea chances unavailable market={}", idea.marketId(), exception);
+            return withoutChances("MARKET_READING_UNAVAILABLE");
+        }
+    }
+
+    private static ChancesInFourHours withoutChances(String reason) {
+        return new ChancesInFourHours(reason, null, null, null, null, List.of(), null);
+    }
+
+    private static BigDecimal quoted(MarketReading.ReferencePrice reference, boolean ask) {
+        BigDecimal value = ask ? reference.ask() : reference.bid();
+        return positive(value) ? value : reference.price();
+    }
+
+    /** Zero or less when the price is already there. */
+    private static BigDecimal towards(BigDecimal from, BigDecimal to, int side) {
+        return to.subtract(from).multiply(BigDecimal.valueOf(side));
     }
 
     private static DayAndWeekCheck dayAndWeek(DayAndWeek reading, TradeIdea idea, BigDecimal entry,

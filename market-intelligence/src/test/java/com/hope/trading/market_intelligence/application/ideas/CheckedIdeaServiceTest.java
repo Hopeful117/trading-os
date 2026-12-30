@@ -160,6 +160,6 @@ class CheckedIdeaServiceTest {
                 new TradeIdeaCheck.CurrentPrice(entry, TradeIdeaCheck.PriceSource.ASK, at, priceAge), null,
                 new TradeIdeaCheck.Spread(new BigDecimal("0.0001"), BigDecimal.TEN), null, List.of(), List.of(),
                 List.of(), null, new TradeIdeaCheck.SpreadAhead(TradeIdeaCheck.SpreadAheadStatus.AVAILABLE, 24, 24, at,
-                9, null, new BigDecimal("0.0016"), null, null, false));
+                9, null, new BigDecimal("0.0016"), null, null, false), null);
     }
 }

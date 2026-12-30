@@ -10,6 +10,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.DoubleStream;
 
 /**
  * Forecasts the distance between the high and the low of the next four hours (Story 0291). The same candles always
@@ -43,7 +44,28 @@ public final class RangeForecastCalculator {
     public record Candle(Instant openTime, double high, double low, double close) { }
 
     /** The values follow {@link #LEVELS}. The usual values are those of the same hour, without the regression. */
-    public record Result(Instant startsAt, Instant endsAt, double atr, double[] values, double[] usual, int windows) { }
+    public record Result(Instant startsAt, Instant endsAt, double atr, double[] values, double[] usual, int windows,
+                         Chances chances) { }
+
+    /**
+     * The past moves of four hours, up and down together, because the direction is not forecast (Story 0293). They are
+     * compared with the range expected at their time. The usual moves are those of the same hour.
+     */
+    public record Chances(double expectedRange, double[] pastMoves, double[] usualMoves) {
+        /** The chance, from 0 to 1, that the price moves at least this far to one side in the four hours. */
+        public double of(double distance) {
+            return share(pastMoves, distance / expectedRange);
+        }
+
+        /** How often it happened at this hour, whatever the state of the market. */
+        public double usual(double distance) {
+            return share(usualMoves, distance);
+        }
+
+        private static double share(double[] moves, double distance) {
+            return Arrays.stream(moves).filter(move -> move >= distance).count() / (double) moves.length;
+        }
+    }
 
     public enum Refusal { NOT_ENOUGH_CANDLES, MARKET_CLOSES }
 
@@ -60,7 +82,7 @@ public final class RangeForecastCalculator {
         }
     }
 
-    private record Window(int hour, double[] inputs, double range) { }
+    private record Window(int hour, double[] inputs, double range, double up, double down) { }
 
     /** The candles are finished, of one hour, from the oldest to the newest. The forecast starts after the last one. */
     public static Result forecast(List<Candle> candles) {
@@ -76,7 +98,8 @@ public final class RangeForecastCalculator {
             Double range = range(byTime, candles.get(index).openTime().plus(HOUR));
             double[] inputs = inputs(candles, trueRanges, index);
             if (range != null && range > 0 && inputs != null) {
-                windows.add(new Window(hour(candles, index), inputs, range));
+                double[] moves = moves(byTime, candles.get(index).openTime().plus(HOUR), candles.get(index).close());
+                windows.add(new Window(hour(candles, index), inputs, range, moves[0], moves[1]));
             }
         }
         double[] now = inputs(candles, trueRanges, last);
@@ -96,20 +119,31 @@ public final class RangeForecastCalculator {
         }
         double[] weights = fit(windows, centre, centreOfRange);
         double[] errors = new double[windows.size()];
+        double[] pastMoves = new double[2 * windows.size()];
         for (int index = 0; index < errors.length; index++) {
             Window window = windows.get(index);
-            errors[index] = Math.log(window.range()) - centreOfRange
-                    - predict(weights, window.hour(), window.inputs(), centre);
+            double forecast = centreOfRange + predict(weights, window.hour(), window.inputs(), centre);
+            errors[index] = Math.log(window.range()) - forecast;
+            pastMoves[2 * index] = window.up() / Math.exp(forecast);
+            pastMoves[2 * index + 1] = window.down() / Math.exp(forecast);
         }
         Arrays.sort(errors);
         double expected = centreOfRange + predict(weights, hour, now, centre);
         return new Result(start, start.plus(Duration.ofHours(HOURS)), Math.exp(now[0]),
                 LEVELS.stream().mapToDouble(level -> Math.exp(expected + quantile(errors, level / 100.0))).toArray(),
-                LEVELS.stream().mapToDouble(level -> quantile(sameHour, level / 100.0)).toArray(), windows.size());
+                LEVELS.stream().mapToDouble(level -> quantile(sameHour, level / 100.0)).toArray(), windows.size(),
+                new Chances(Math.exp(expected), pastMoves, windows.stream().filter(window -> window.hour() == hour)
+                        .flatMapToDouble(window -> DoubleStream.of(window.up(), window.down())).toArray()));
     }
 
     /** The real range of the four hours, or null when a candle is missing. */
     static Double range(Map<Instant, Candle> candles, Instant start) {
+        double[] moves = moves(candles, start, 0);
+        return moves == null ? null : moves[0] + moves[1];
+    }
+
+    /** How far the price went above and below this price in the four hours, or null when a candle is missing. */
+    static double[] moves(Map<Instant, Candle> candles, Instant start, double price) {
         double high = Double.NEGATIVE_INFINITY;
         double low = Double.POSITIVE_INFINITY;
         for (int hour = 0; hour < HOURS; hour++) {
@@ -118,7 +152,7 @@ public final class RangeForecastCalculator {
             high = Math.max(high, candle.high());
             low = Math.min(low, candle.low());
         }
-        return high - low;
+        return new double[]{high - price, price - low};
     }
 
     /** The cost of a forecast, lower is better: it rises with the distance and with wrongly stated chances. */

@@ -9,8 +9,14 @@ import java.util.UUID;
 public record RecordedForecast(
         UUID forecastId, UUID marketId, String symbol, String method, Instant startsAt, Instant endsAt,
         Instant recordedAt, List<BigDecimal> values, List<BigDecimal> usual, Status status, BigDecimal realRange,
-        Instant verifiedAt
+        Instant verifiedAt, List<Touch> touches
 ) {
+    /**
+     * The chance out of 100 to move this far, up or down, and what happened (Story 0293). The distance is a number of
+     * tenths of the ATR. The two results are null until the forecast is verified.
+     */
+    public record Touch(int tenthsOfAtr, BigDecimal distance, int chance, int usualChance, Boolean up, Boolean down) { }
+
     public enum Status {
         PENDING, VERIFIED,
         /** A candle is missing in the four hours, for example on a holiday. */
@@ -20,18 +26,19 @@ public record RecordedForecast(
     public RecordedForecast {
         values = List.copyOf(values);
         usual = List.copyOf(usual);
+        touches = List.copyOf(touches);
     }
 
-    RecordedForecast verified(BigDecimal range, Instant now) {
-        return with(Status.VERIFIED, range, now);
+    RecordedForecast verified(BigDecimal range, List<Touch> results, Instant now) {
+        return with(Status.VERIFIED, range, results, now);
     }
 
     RecordedForecast notVerifiable(Instant now) {
-        return with(Status.NOT_VERIFIABLE, null, now);
+        return with(Status.NOT_VERIFIABLE, null, touches, now);
     }
 
-    private RecordedForecast with(Status newStatus, BigDecimal range, Instant now) {
+    private RecordedForecast with(Status newStatus, BigDecimal range, List<Touch> results, Instant now) {
         return new RecordedForecast(forecastId, marketId, symbol, method, startsAt, endsAt, recordedAt, values, usual,
-                newStatus, range, now);
+                newStatus, range, now, results);
     }
 }

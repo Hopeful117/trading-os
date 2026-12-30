@@ -29,6 +29,62 @@ class RangeForecastFinalCheckTest {
         assertThat(problems).isEmpty();
     }
 
+    /** Story 0293: chances of 20 to 80 % are right within 5 points, and beat the usual frequency of the same hour. */
+    @Test
+    void statesTheRightChancesToTouchAPriceOnBothMarkets() throws IOException {
+        List<String> problems = new ArrayList<>();
+        for (String market : List.of("eurusd", "gbpusd")) checkTouches(market, problems);
+        assertThat(problems).isEmpty();
+    }
+
+    private static void checkTouches(String market, List<String> problems) throws IOException {
+        List<Candle> candles = hours(Path.of(System.getProperty("range.check.prices"), market));
+        Instant from = Instant.parse(System.getProperty("range.check.from"));
+        Map<Instant, Candle> byTime = new HashMap<>();
+        candles.forEach(candle -> byTime.put(candle.openTime(), candle));
+        double[] errors = new double[2];
+        double[][] tens = new double[10][3];
+        for (int last = RangeForecastCalculator.CANDLES - 1; last < candles.size(); last++) {
+            if (candles.get(last).openTime().plus(1, ChronoUnit.HOURS).isBefore(from)) continue;
+            Result result;
+            try {
+                result = RangeForecastCalculator.forecast(
+                        candles.subList(last + 1 - RangeForecastCalculator.CANDLES, last + 1));
+            } catch (Refused refusal) {
+                continue;
+            }
+            double[] moves = RangeForecastCalculator.moves(byTime, result.startsAt(), candles.get(last).close());
+            if (moves == null) continue;
+            for (int pips : new int[]{5, 10, 15, 20, 30, 40}) {
+                double distance = pips * 0.0001;
+                double chance = result.chances().of(distance);
+                double usual = result.chances().usual(distance);
+                for (double move : moves) {
+                    int seen = move >= distance ? 1 : 0;
+                    errors[0] += Math.pow(chance - seen, 2);
+                    errors[1] += Math.pow(usual - seen, 2);
+                    double[] ten = tens[Math.min(9, (int) (10 * chance))];
+                    ten[0]++;
+                    ten[1] += chance;
+                    ten[2] += seen;
+                }
+            }
+        }
+        double gain = 100 * (1 - errors[0] / errors[1]);
+        System.out.printf(Locale.ROOT, "TOUCH CHECK %s gain=%.1f%%%n", market, gain);
+        if (gain <= 0) problems.add(market + " does not beat the usual frequency: " + gain);
+        for (int index = 0; index < tens.length; index++) {
+            double[] ten = tens[index];
+            if (ten[0] == 0) continue;
+            double stated = 100 * ten[1] / ten[0];
+            double seen = 100 * ten[2] / ten[0];
+            System.out.printf(Locale.ROOT, "TOUCH CHECK %s stated=%.1f seen=%.1f cases=%.0f%n", market, stated, seen, ten[0]);
+            if (index >= 2 && index < 8 && Math.abs(stated - seen) > 5) {
+                problems.add(market + " stated " + stated + " and seen " + seen);
+            }
+        }
+    }
+
     private static void check(String market, List<String> problems) throws IOException {
         List<Candle> candles = hours(Path.of(System.getProperty("range.check.prices"), market));
         Instant from = Instant.parse(System.getProperty("range.check.from"));

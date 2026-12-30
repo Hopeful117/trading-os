@@ -4,6 +4,7 @@ import com.hope.trading.market_intelligence.adapter.marketdata.*;
 import com.hope.trading.market_intelligence.application.forecast.RangeForecast.TrackStatus;
 import com.hope.trading.market_intelligence.application.forecast.RangeForecastCalculator.Candle;
 import com.hope.trading.market_intelligence.application.forecast.RecordedForecast.Status;
+import com.hope.trading.market_intelligence.application.forecast.RecordedForecast.Touch;
 import com.hope.trading.market_intelligence.application.reading.MarketReadingException;
 import com.hope.trading.market_intelligence.config.MarketWatchProperties;
 import org.junit.jupiter.api.BeforeEach;
@@ -126,6 +127,16 @@ class RangeForecastServiceTest {
         assertThat(verified.status()).isEqualTo(Status.VERIFIED);
         assertThat(verified.realRange()).isEqualByComparingTo(price(high - low));
         assertThat(verified.values()).isEqualTo(recorded.values());
+
+        double before = ForecastCandles.candle(NOON.minus(Duration.ofHours(1))).close();
+        assertThat(verified.touches()).extracting(Touch::tenthsOfAtr).containsExactly(5, 10, 15);
+        for (int index = 0; index < 3; index++) {
+            Touch touch = verified.touches().get(index);
+            assertThat(recorded.touches().get(index).up()).isNull();
+            assertThat(touch.chance()).isEqualTo(recorded.touches().get(index).chance());
+            assertThat(touch.up()).isEqualTo(high - before >= touch.distance().doubleValue());
+            assertThat(touch.down()).isEqualTo(before - low >= touch.distance().doubleValue());
+        }
     }
 
     @Test
@@ -166,7 +177,7 @@ class RangeForecastServiceTest {
             Instant start = NOON.plus(Duration.ofHours(index));
             return new RecordedForecast(UUID.randomUUID(), MARKET, "EUR/USD", RangeForecastCalculator.METHOD, start,
                     start.plus(Duration.ofHours(4)), start, numbers(1, 2, 3, 4), numbers(6, 7, 8, 9), Status.VERIFIED,
-                    new BigDecimal(real), start.plus(Duration.ofHours(4)));
+                    new BigDecimal(real), start.plus(Duration.ofHours(4)), List.of());
         }).toList();
     }
 
@@ -181,5 +192,39 @@ class RangeForecastServiceTest {
         @Override public void addResult(RecordedForecast forecast) { values.put(forecast.startsAt(), forecast); }
         @Override public List<RecordedForecast> forecasts(UUID marketId, String method) { return List.copyOf(values.values()); }
         @Override public void deleteBefore(Instant limit) { values.keySet().removeIf(start -> start.isBefore(limit)); }
+    }
+
+    @Test
+    void givesTheChanceOfEachDistance() {
+        TouchChances chances = service.chances(MARKET, List.of(price(0.0003), price(0.0009), price(5), price(0), price(-1)));
+
+        assertThat(chances.startsAt()).isEqualTo(NOON);
+        assertThat(chances.outOf100().get(0)).isGreaterThan(chances.outOf100().get(1));
+        assertThat(chances.outOf100().subList(2, 5)).containsExactly(1, 100, 100);
+        assertThat(chances.trackRecord().status()).isEqualTo(TouchChances.Status.NOT_VERIFIED_YET);
+        assertThat(chances.trackRecord().seen()).isEmpty();
+    }
+
+    @Test
+    void comparesTheStatedChancesWithTheUsualFrequency() {
+        assertThat(RangeForecastService.touchRecord(touched(99, 50, 90)).status())
+                .isEqualTo(TouchChances.Status.NOT_VERIFIED_YET);
+        TouchChances.Record better = RangeForecastService.touchRecord(touched(100, 50, 90));
+        assertThat(better.status()).isEqualTo(TouchChances.Status.BETTER_THAN_USUAL);
+        assertThat(better.seen()).hasSize(3).allSatisfy(seen -> {
+            assertThat(seen.statedOutOf100()).isEqualByComparingTo("50");
+            assertThat(seen.seenOutOf100()).isEqualByComparingTo("50");
+        });
+        assertThat(RangeForecastService.touchRecord(touched(100, 90, 50)).status())
+                .isEqualTo(TouchChances.Status.NOT_BETTER_THAN_USUAL);
+        // The forecasts of Story 0291 have no chance of this kind.
+        assertThat(RangeForecastService.touchRecord(verified(100, "2")).verified()).isZero();
+    }
+
+    /** Each time, the price goes far enough up, and not down. */
+    private static List<RecordedForecast> touched(int count, int chance, int usual) {
+        return verified(count, "2").stream().map(value -> value.verified(value.realRange(),
+                java.util.stream.Stream.of(5, 10, 15).map(tenths -> new Touch(tenths, BigDecimal.ONE, chance, usual,
+                        true, false)).toList(), value.verifiedAt())).toList();
     }
 }

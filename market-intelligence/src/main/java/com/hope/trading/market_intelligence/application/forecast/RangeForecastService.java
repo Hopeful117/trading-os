@@ -4,6 +4,7 @@ import com.hope.trading.market_intelligence.adapter.marketdata.LiveOhlcEvidenceS
 import com.hope.trading.market_intelligence.adapter.marketdata.OhlcResponse;
 import com.hope.trading.market_intelligence.application.forecast.RangeForecast.*;
 import com.hope.trading.market_intelligence.application.forecast.RangeForecastCalculator.Candle;
+import com.hope.trading.market_intelligence.application.forecast.RecordedForecast.Touch;
 import com.hope.trading.market_intelligence.application.reading.MarketReadingException;
 import feign.FeignException;
 import org.slf4j.Logger;
@@ -18,6 +19,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.DoubleStream;
 import java.util.stream.IntStream;
 
 /** Gives the forecast of one market with its verified results (Story 0291). It never enters a risk decision. */
@@ -25,6 +27,8 @@ import java.util.stream.IntStream;
 public class RangeForecastService {
     private static final Logger log = LoggerFactory.getLogger(RangeForecastService.class);
     static final int NEEDED_TO_CONCLUDE = 100;
+    /** Half an ATR, one ATR, and one and a half. They follow the size of each market. */
+    private static final List<Integer> TENTHS_OF_ATR = List.of(5, 10, 15);
     private static final String INTERVAL = "ONE_HOUR";
     private static final Duration HOUR = Duration.ofHours(1);
     /** The provider can publish the last candle a little late. */
@@ -51,7 +55,7 @@ public class RangeForecastService {
 
     /** The values rounded as they are shown and kept. */
     record Calculated(RangeForecastCalculator.Result result, BigDecimal atr, List<BigDecimal> values,
-                      List<BigDecimal> usual) { }
+                      List<BigDecimal> usual, List<Touch> touches) { }
 
     public RangeForecast read(UUID marketId) {
         History history = history(marketId);
@@ -70,6 +74,70 @@ public class RangeForecastService {
                 trackRecord(store.forecasts(marketId, RangeForecastCalculator.METHOD)));
     }
 
+    /**
+     * The chances out of 100 that the price moves this far to one side in the next four hours (Story 0293). A distance
+     * of zero or less is already reached.
+     */
+    public TouchChances chances(UUID marketId, List<BigDecimal> distances) {
+        RangeForecastCalculator.Result result = calculate(history(marketId)).result();
+        return new TouchChances(result.startsAt(), result.endsAt(),
+                distances.stream().map(distance -> distance.signum() <= 0 ? 100
+                        : outOf100(result.chances().of(distance.doubleValue()))).toList(),
+                touchRecord(store.forecasts(marketId, RangeForecastCalculator.METHOD)));
+    }
+
+    /** Never 0 nor 100: a few hundred past moves cannot prove that something never happens. */
+    static int outOf100(double chance) {
+        return (int) Math.clamp(Math.round(100 * chance), 1, 99);
+    }
+
+    private static List<Touch> touches(RangeForecastCalculator.Result result, History history) {
+        return TENTHS_OF_ATR.stream().map(tenths -> {
+            BigDecimal distance = round(result.atr() * tenths / 10, history);
+            return new Touch(tenths, distance, outOf100(result.chances().of(distance.doubleValue())),
+                    outOf100(result.chances().usual(distance.doubleValue())), null, null);
+        }).toList();
+    }
+
+    private static List<Touch> touched(RecordedForecast forecast, Map<Instant, Candle> candles, double price,
+                                       History history) {
+        double[] moves = RangeForecastCalculator.moves(candles, forecast.startsAt(), price);
+        return forecast.touches().stream().map(touch -> new Touch(touch.tenthsOfAtr(), touch.distance(), touch.chance(),
+                touch.usualChance(), round(moves[0], history).compareTo(touch.distance()) >= 0,
+                round(moves[1], history).compareTo(touch.distance()) >= 0)).toList();
+    }
+
+    /** The stated chances against what happened, and against the usual frequency of the same hour. */
+    static TouchChances.Record touchRecord(List<RecordedForecast> forecasts) {
+        List<List<Touch>> verified = forecasts.stream()
+                .filter(value -> value.status() == RecordedForecast.Status.VERIFIED && !value.touches().isEmpty())
+                .map(RecordedForecast::touches).toList();
+        List<Touch> all = verified.stream().flatMap(List::stream).toList();
+        double error = all.stream().mapToDouble(touch -> error(touch, touch.chance())).sum();
+        double usual = all.stream().mapToDouble(touch -> error(touch, touch.usualChance())).sum();
+        boolean enough = verified.size() >= NEEDED_TO_CONCLUDE && usual > 0;
+        return new TouchChances.Record(!enough ? TouchChances.Status.NOT_VERIFIED_YET
+                : error < usual ? TouchChances.Status.BETTER_THAN_USUAL : TouchChances.Status.NOT_BETTER_THAN_USUAL,
+                verified.size(), NEEDED_TO_CONCLUDE, all.isEmpty() ? List.of() : TENTHS_OF_ATR.stream().map(tenths -> {
+                    List<Touch> same = all.stream().filter(touch -> touch.tenthsOfAtr() == tenths).toList();
+                    return new TouchChances.Seen(BigDecimal.valueOf(tenths, 1), average(same.stream()
+                            .mapToDouble(Touch::chance)), average(same.stream()
+                            .mapToDouble(touch -> 50.0 * (seen(touch.up()) + seen(touch.down())))));
+                }).toList());
+    }
+
+    private static double error(Touch touch, int chance) {
+        return Math.pow(chance / 100.0 - seen(touch.up()), 2) + Math.pow(chance / 100.0 - seen(touch.down()), 2);
+    }
+
+    private static int seen(boolean touched) {
+        return touched ? 1 : 0;
+    }
+
+    private static BigDecimal average(DoubleStream values) {
+        return BigDecimal.valueOf(values.average().orElse(0)).setScale(0, RoundingMode.HALF_UP);
+    }
+
     Calculated calculate(History history) {
         if (Duration.between(history.end(), clock.instant()).compareTo(HOUR.plus(PUBLICATION_DELAY)) >= 0) {
             throw new MarketReadingException("FORECAST_OLD_CANDLES", "The last finished candle is too old", 409);
@@ -77,7 +145,7 @@ public class RangeForecastService {
         try {
             RangeForecastCalculator.Result result = RangeForecastCalculator.forecast(history.candles());
             return new Calculated(result, round(result.atr(), history), rounded(result.values(), history),
-                    rounded(result.usual(), history));
+                    rounded(result.usual(), history), touches(result, history));
         } catch (RangeForecastCalculator.Refused refused) {
             throw switch (refused.reason()) {
                 case NOT_ENOUGH_CANDLES -> new MarketReadingException("FORECAST_NOT_ENOUGH_CANDLES",
@@ -131,7 +199,9 @@ public class RangeForecastService {
             // Before a later candle arrives, a missing one can still be published.
             if (forecast.status() != RecordedForecast.Status.PENDING || history.end().isBefore(forecast.endsAt())) continue;
             Double range = RangeForecastCalculator.range(candles, forecast.startsAt());
-            results.add(range == null ? forecast.notVerifiable(now) : forecast.verified(round(range, history), now));
+            Candle before = candles.get(forecast.startsAt().minus(HOUR));
+            results.add(range == null || before == null ? forecast.notVerifiable(now)
+                    : forecast.verified(round(range, history), touched(forecast, candles, before.close(), history), now));
         }
         return results;
     }

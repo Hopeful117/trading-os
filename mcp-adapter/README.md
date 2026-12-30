@@ -112,11 +112,12 @@ old or missing is marked as such.
 
 `check_trade_idea` compares an entry, a stop loss and one to five targets with that
 reading before a plan exists (Story 0275): distances in price and in ATR, price levels
-in the way, reward against risk, spread and trend. It also names the open hour of the next 24
-with the widest usual spread, and warns when this spread is at least half of the stop distance (Story 0295).
-It gives no verdict, needs no
-account or grant, and creates no plan. Trading OS keeps the idea with its author, the trader
-or Claude (Story 0297, ADR-114).
+in the way, reward against risk, spread and trend. It also gives the chance that the stop
+and each target are touched in about four hours, with its verified results (Story 0293).
+It names the open hour of the next 24 with the widest usual spread, and warns when this
+spread is at least half of the stop distance (Story 0295). It gives no verdict and no
+direction, needs no account or grant, and creates no plan. Trading OS keeps the idea with
+its author, the trader or Claude (Story 0297, ADR-114).
 
 `read_checked_ideas` lists these ideas with what happened next, in R, also when they never
 became a trade. It gives an average for each author only after 30 finished ideas.
