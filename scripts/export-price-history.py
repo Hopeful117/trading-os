@@ -69,7 +69,8 @@ def main():
         for candle in page:
             candles[moment(candle["openTime"])] = candle
         print(f"{iso(start)} to {iso(end)}: {len(page)} candles")
-        start = end
+        # The service only returns candles closed at the end of a page: the next page overlaps by one candle.
+        start = end - timedelta(minutes=INTERVALS[options.interval]) if end < options.end else end
         if start < options.end:
             time.sleep(PAUSE_SECONDS)
     if not candles:
