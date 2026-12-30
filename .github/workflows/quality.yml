@@ -39,6 +39,14 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+          # One cache per module. With the default key every job shared a single
+          # cache, saved by whichever module finished first (the smallest), so
+          # the others downloaded their dependencies again on every run.
+          cache-dependency-path: |
+            ${{ matrix.module }}/pom.xml
+            ${{ matrix.module == 'trading-core' && 'risk-domain/pom.xml' || '' }}
+            ${{ (matrix.module == 'broker-service' || matrix.module == 'market-data') && 'secret-crypto/pom.xml' || '' }}
+            ${{ (matrix.module == 'broker-service' || matrix.module == 'market-data') && 'ctrader-openapi-technical/pom.xml' || '' }}
 
       # trading-core depends on the local risk-domain module, which is not
       # published to any repository. Provision it into the local Maven
@@ -95,16 +103,9 @@ jobs:
               MVN="../trading-core/mvnw"
             fi
           fi
-          for attempt in 1 2 3; do
-            if $MVN -B -Dmaven.wagon.http.retryHandler.count=5 clean verify; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              echo "Maven verification failed on attempt $attempt; retrying after a transient dependency or repository failure."
-              sleep 10
-            fi
-          done
-          exit 1
+          # Retries download failures only; a failing test stops the job at once.
+          ../scripts/ci-verify-module.sh \
+            "$MVN" -B -Dmaven.wagon.http.retryHandler.count=5 clean verify
 
       - name: Upload test results (${{ matrix.module }})
         if: always()
@@ -230,13 +231,39 @@ jobs:
             echo "Frontend coverage artifact not available (frontend job failed or produced no output)."
           fi
 
+  # Fails once, quickly, when the local SonarQube server is not reachable,
+  # instead of failing nine queued jobs one after the other. The analysis stays
+  # fail-closed: an unavailable server still fails the run.
+  sonar-availability:
+    name: SonarQube Availability
+    runs-on: [self-hosted, linux, x64, engineering, sonarqube, trading-os]
+    if: >
+      github.event_name == 'push' && github.ref == 'refs/heads/main' ||
+      github.event_name == 'workflow_dispatch'
+    needs: [backend-quality, frontend-quality]
+    timeout-minutes: 5
+    steps:
+      - name: Check that the SonarQube server is up
+        env:
+          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL || 'http://localhost:9000' }}
+        run: |
+          for attempt in 1 2 3; do
+            if curl -fsS --max-time 10 "$SONAR_HOST_URL/api/system/status" | grep -q '"status":"UP"'; then
+              echo "SonarQube is up."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::SonarQube is not reachable. Start the local server, then re-run the failed jobs."
+          exit 1
+
   sonar-quality:
     name: SonarQube Quality — ${{ matrix.project }}
     runs-on: [self-hosted, linux, x64, engineering, sonarqube, trading-os]
     if: >
       github.event_name == 'push' && github.ref == 'refs/heads/main' ||
       github.event_name == 'workflow_dispatch'
-    needs: [backend-quality, frontend-quality]
+    needs: [backend-quality, frontend-quality, sonar-availability]
     strategy:
       fail-fast: false
       matrix:
@@ -298,6 +325,20 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: trading-os-web/package-lock.json
+
+      # The scanner resolves the module's dependencies, including the local
+      # modules that are not published to any Maven repository.
+      - name: Provision local shared artifacts
+        if: contains(fromJSON('["trading-core", "broker-service", "market-data"]'), matrix.module)
+        run: |
+          if [ "${{ matrix.module }}" = "trading-core" ]; then
+            shared="risk-domain"
+          else
+            shared="secret-crypto ctrader-openapi-technical"
+          fi
+          for module in $shared; do
+            mvn -B -DskipTests -f "$module/pom.xml" install
+          done
 
       - name: Download JaCoCo reports (${{ matrix.module }})
         if: matrix.type == 'backend'
