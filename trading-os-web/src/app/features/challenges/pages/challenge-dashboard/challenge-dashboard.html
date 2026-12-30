@@ -90,6 +90,12 @@
                 changer.</strong
               >
             }
+            @if (progress.followUp?.marginsOutdated) {
+              <strong class="old-reading"
+                >Les marges n’ont pas pu être recalculées depuis la dernière lecture du compte.
+                Elles datent du {{ progress.evaluatedAt | date: 'dd/MM/yyyy HH:mm' }}.</strong
+              >
+            }
           </section>
         }
 
@@ -232,6 +238,22 @@
                 [class.available]="progress.totalDrawdownRemaining !== null"
               ></span>
             </div>
+            @if (progress.followUp?.estimatedEquity != null) {
+              <p class="muted note">
+                Équité estimée :
+                {{
+                  progress.followUp?.estimatedEquity
+                    | currency: vm.selectedDefinition?.capitalCurrency ?? undefined
+                }}. Elle compte le résultat de vos positions ouvertes à la dernière lecture du
+                compte, sans la commission de clôture.
+              </p>
+              @if (progress.dailyLossRemaining === 0 || progress.totalDrawdownRemaining === 0) {
+                <p class="note old-reading" role="alert">
+                  D’après cette estimation, une limite est atteinte. Vérifiez dans l’espace client
+                  {{ vm.selectedDefinition?.provider ?? 'du fournisseur' }}.
+                </p>
+              }
+            }
             @if (progress.dailyLossRemaining === null || progress.totalDrawdownRemaining === null) {
               <p class="muted note">
                 {{

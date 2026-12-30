@@ -259,6 +259,37 @@ describe('ChallengeDashboard', () => {
     expect(text()).toContain('après une prochaine lecture du compte');
   });
 
+  it('says that the equity is estimated and warns when the estimate reaches a limit', async () => {
+    const open = brokerProgress('ACTIVE');
+    challengeService.findCatalog.mockReturnValue(of([freeTrialDefinition()]));
+    challengeService.findProgress.mockReturnValue(
+      of({ ...open, followUp: { ...open.followUp!, estimatedEquity: 99550.25 } }),
+    );
+    await create();
+    expect(text()).toMatch(/Équité estimée :\s+\$99,550.25/);
+    expect(text()).not.toContain('une limite est atteinte');
+
+    challengeService.findProgress.mockReturnValue(
+      of({
+        ...open,
+        dailyLossRemaining: 0,
+        followUp: { ...open.followUp!, estimatedEquity: 96000 },
+      }),
+    );
+    await reconfigure({ getAccounts: () => accounts });
+    expect(text()).toContain('une limite est atteinte');
+  });
+
+  it('says when the margins are older than the last account reading', async () => {
+    const late = brokerProgress('ACTIVE');
+    challengeService.findProgress.mockReturnValue(
+      of({ ...late, followUp: { ...late.followUp!, marginsOutdated: true } }),
+    );
+    await create();
+
+    expect(text()).toContain('Les marges n’ont pas pu être recalculées');
+  });
+
   it('stops the follow-up with a reason, then offers another start', async () => {
     challengeService.findProgress.mockReturnValue(of(brokerProgress('ACTIVE')));
     await create();

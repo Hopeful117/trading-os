@@ -142,9 +142,10 @@ public final class ModeAwareRiskFactsProvider implements RiskFactsProvider {
                     dealAvailability(snapshot.dealAvailability(), snapshot.deals()));
         }
 
-        RiskFactsProvider.EquityFact equityFact = equityFact(account.equityFact(), snapshot);
+        RiskFactsProvider.EquityFact equityFact = equityFact(snapshot, requirements);
+        BigDecimal equity = numericEquity(account, equityFact);
         if (requirements != null && requirements.equity()
-                && !equityAdmissible(equityFact, requirements, account.equity(), account.valuationAsset())) {
+                && !equityAdmissible(equityFact, requirements, equity, account.valuationAsset())) {
             reasons.add(equityFact.reasons().isEmpty()
                     ? "EQUITY_PROVENANCE_UNAVAILABLE" : equityFact.reasons().getFirst());
         }
@@ -186,13 +187,48 @@ public final class ModeAwareRiskFactsProvider implements RiskFactsProvider {
         long sourceVersion = snapshot.completedAt() == null ? 0 : snapshot.completedAt().toEpochMilli();
         return new RiskFactsProvider.Snapshot(snapshot.brokerAccountId(), sourceVersion, snapshot.observedAt(),
                 complete, List.copyOf(new java.util.LinkedHashSet<>(reasons)), snapshot.balances(),
-                new RiskFactsProvider.Account(account.valuationAsset(), account.balance(), account.equity(),
+                new RiskFactsProvider.Account(account.valuationAsset(), account.balance(), equity,
                         account.usedMargin(), null, equityFact), positions, closedTrades, List.of(), writePayload(snapshot),
                 dealAvailability(snapshot.dealAvailability(), snapshot.deals()));
     }
 
-    private RiskFactsProvider.EquityFact equityFact(
-            BrokerAccountFactsV2Dto.EquityFactDto value, BrokerAccountSnapshotV2Dto snapshot) {
+    /** The equity given by the broker service or, only where the requirements admit it, its estimate. */
+    private RiskFactsProvider.EquityFact equityFact(BrokerAccountSnapshotV2Dto snapshot,
+                                                    RiskFactRequirements requirements) {
+        RiskFactsProvider.EquityFact equity = equityFact(snapshot.account().equityFact());
+        if ("AVAILABLE".equals(equity.availability()) || requirements == null
+                || !requirements.admissibleEquityProvenances()
+                .contains(RiskFactRequirements.EquityProvenance.BROKER_ESTIMATED)) return equity;
+        return estimatedEquity(snapshot.account()).orElse(equity);
+    }
+
+    /** Balance and net result of the open positions, read together. A bonus would make this sum wrong. */
+    private java.util.Optional<RiskFactsProvider.EquityFact> estimatedEquity(BrokerAccountFactsV2Dto account) {
+        var derived = account.derivedEquityFact();
+        var bonus = account.bonusFacts();
+        if (derived == null || !"BROKER_DERIVED".equals(derived.provenance())
+                || !"CONSISTENT_WITH_OBSERVATIONS".equals(derived.consistencyStatus())
+                || active(bonus.managerBonus()) || active(bonus.ibBonus())
+                || active(bonus.nonWithdrawableBonus())) return java.util.Optional.empty();
+        return java.util.Optional.of(new RiskFactsProvider.EquityFact(derived.value(), derived.currency(),
+                RiskFactRequirements.EquityProvenance.BROKER_ESTIMATED, "AVAILABLE", derived.observedAt(),
+                derived.capturedAt(), true, true, true, derived.calculationVersion(), derived.hypothesis(),
+                derived.reasons()));
+    }
+
+    private static boolean active(BigDecimal bonus) {
+        return bonus != null && bonus.signum() != 0;
+    }
+
+    private static BigDecimal numericEquity(BrokerAccountFactsV2Dto account, RiskFactsProvider.EquityFact equity) {
+        return estimated(equity) ? equity.value() : account.equity();
+    }
+
+    private static boolean estimated(RiskFactsProvider.EquityFact equity) {
+        return equity.provenance() == RiskFactRequirements.EquityProvenance.BROKER_ESTIMATED;
+    }
+
+    private RiskFactsProvider.EquityFact equityFact(BrokerAccountFactsV2Dto.EquityFactDto value) {
         if (value == null || value.provenance() == null || value.availability() == null) {
             return RiskFactsProvider.EquityFact.unavailable("EQUITY_PROVENANCE_UNAVAILABLE");
         }
@@ -221,10 +257,12 @@ public final class ModeAwareRiskFactsProvider implements RiskFactsProvider {
         if (requirements == null) return "COMPLETE".equals(snapshot.completeness());
 
         var account = snapshot.account();
-        if (requirements.equity() && !equityAdmissible(equityFact(account.equityFact(), snapshot), requirements,
-                account.equity(), account.valuationAsset())) return false;
+        RiskFactsProvider.EquityFact equityFact = equityFact(snapshot, requirements);
+        BigDecimal equity = numericEquity(account, equityFact);
+        if (requirements.equity() && !equityAdmissible(equityFact, requirements, equity,
+                account.valuationAsset())) return false;
         if (requirements.balance() && account.balance() == null) return false;
-        if (requirements.equity() && account.equity() == null) return false;
+        if (requirements.equity() && equity == null) return false;
         if (requirements.usedMargin() && account.usedMargin() == null) return false;
         if (requirements.freeMargin() && account.freeMargin() == null) return false;
         if (requirements.positions()
@@ -242,7 +280,10 @@ public final class ModeAwareRiskFactsProvider implements RiskFactsProvider {
             return false;
         }
         return snapshot.unavailabilityReasons() == null
-                || snapshot.unavailabilityReasons().stream().allMatch(reason -> optionalOrRequiredReason(reason, requirements));
+                || snapshot.unavailabilityReasons().stream().allMatch(reason ->
+                optionalOrRequiredReason(reason, requirements)
+                        // The equity of the broker is missing, and its admitted estimate replaces it.
+                        || "EQUITY_UNAVAILABLE".equals(reason) && estimated(equityFact));
     }
 
     private boolean equityAdmissible(RiskFactsProvider.EquityFact equity,
