@@ -47,8 +47,8 @@ public class RangeForecastService {
     }
 
     /** The finished candles of one hour, from the oldest to the newest. */
-    record History(String provider, String symbol, int decimals, List<Candle> candles) {
-        Instant end() {
+    public record History(String provider, String symbol, int decimals, List<Candle> candles) {
+        public Instant end() {
             return candles.getLast().openTime().plus(HOUR);
         }
     }
@@ -157,7 +157,7 @@ public class RangeForecastService {
     }
 
     /** Kept until the next candle, so that several questions ask the provider once per hour. */
-    History history(UUID marketId) {
+    public History history(UUID marketId) {
         Instant now = clock.instant();
         kept.values().removeIf(value -> !now.isBefore(value.end().plus(HOUR)));
         History current = kept.get(marketId);

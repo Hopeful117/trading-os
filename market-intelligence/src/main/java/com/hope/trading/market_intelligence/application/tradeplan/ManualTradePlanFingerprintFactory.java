@@ -1,5 +1,6 @@
 package com.hope.trading.market_intelligence.application.tradeplan;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.security.MessageDigest;
@@ -24,7 +25,8 @@ public final class ManualTradePlanFingerprintFactory {
                 request.stopLoss(), request.takeProfits(), request.positionSizing(),
                 request.referencePrice(), request.expirationPolicy(),
                 request.thesis(), new TreeSet<>(request.confirmationConditions()),
-                new TreeSet<>(request.invalidationConditions()), new TreeSet<>(request.managementRules()));
+                new TreeSet<>(request.invalidationConditions()), new TreeSet<>(request.managementRules()),
+                request.entryPriceLimit());
         try {
             return sha256(mapper.writeValueAsBytes(payload));
         } catch (JsonProcessingException exception) {
@@ -48,5 +50,7 @@ public final class ManualTradePlanFingerprintFactory {
                            Object positionSizing, Object referencePrice,
                            String expirationPolicy,
                            String thesis, TreeSet<String> confirmations,
-                           TreeSet<String> invalidations, TreeSet<String> management) { }
+                           TreeSet<String> invalidations, TreeSet<String> management,
+                           // Absent when unused, so that a request stored before ADR-116 can be repeated.
+                           @JsonInclude(JsonInclude.Include.NON_NULL) Object entryPriceLimit) { }
 }

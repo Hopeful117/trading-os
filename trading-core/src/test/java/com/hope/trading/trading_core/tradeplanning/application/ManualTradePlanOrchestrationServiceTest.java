@@ -109,6 +109,25 @@ class ManualTradePlanOrchestrationServiceTest {
     }
 
     @Test
+    void sendsTheEntryPriceLimitAndRefusesOneAlreadyPassed() {
+        service.create(actorId, limited(new BigDecimal("101")), "key-1");
+        verify(marketIntelligence).createManual(eq("key-1"), org.mockito.ArgumentMatchers.argThat(
+                value -> value.entryPriceLimit().compareTo(new BigDecimal("101")) == 0));
+
+        assertThatThrownBy(() -> service.create(actorId, limited(new BigDecimal("99")), "key-2"))
+                .isInstanceOf(ManualTradePlanException.class)
+                .extracting("code").isEqualTo("ENTRY_PRICE_LIMIT_ALREADY_PASSED");
+    }
+
+    private com.hope.trading.trading_core.tradeplanning.api.ManualTradePlanRequest limited(BigDecimal limit) {
+        var base = request(null, "MARKET");
+        return new com.hope.trading.trading_core.tradeplanning.api.ManualTradePlanRequest(base.accountId(),
+                base.marketId(), base.direction(), base.entryType(), null, base.referencePrice(), base.stopLoss(),
+                base.stopRationale(), base.takeProfits(), base.quantity(), base.monetaryRisk(), base.thesis(),
+                base.confirmationConditions(), base.invalidationConditions(), base.managementRules(), limit);
+    }
+
+    @Test
     void rejectsForeignAccount() {
         when(accounts.findById(accountId)).thenReturn(Optional.of(account(UUID.randomUUID())));
 

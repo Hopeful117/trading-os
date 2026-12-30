@@ -1,5 +1,6 @@
 package com.hope.trading.trading_core.tradeplanning.application;
 
+import com.hope.trading.trading_core.shared.domain.model.EntryPriceLimit;
 import com.hope.trading.trading_core.repository.AccountRepository;
 import com.hope.trading.trading_core.tradeplanning.api.ManualTradePlanRequest;
 import com.hope.trading.trading_core.tradeplanning.domain.TradePlanningProfile;
@@ -82,6 +83,11 @@ public final class ManualTradePlanOrchestrationService {
             throw failure(HttpStatus.UNPROCESSABLE_ENTITY,
                     "MARKET_ENTRY_PRICE_FORBIDDEN", "MARKET entries must not provide a limit price");
         }
+        EntryPriceLimit.problem(request.entryPriceLimit(), entryType.equals("MARKET"), direction.equals("LONG"),
+                request.referencePrice(), request.takeProfits().stream()
+                        .map(ManualTradePlanRequest.TakeProfit::price).toList()).ifPresent(code -> {
+            throw failure(HttpStatus.UNPROCESSABLE_ENTITY, code, "The entry price limit does not fit the plan");
+        });
         if (request.stopLoss() != null && (request.stopRationale() == null || request.stopRationale().isBlank())) {
             throw failure(HttpStatus.UNPROCESSABLE_ENTITY,
                     "STOP_RATIONALE_REQUIRED", "A stop rationale is required when a stop-loss is provided");
@@ -111,7 +117,8 @@ public final class ManualTradePlanOrchestrationService {
                             request.quantity(), notional, request.monetaryRisk(),
                             clock.instant().plus(profile.preferences().validity()), "PROFILE_VALIDITY", request.thesis(),
                             request.confirmationConditions(), request.invalidationConditions(),
-                            request.managementRules() == null ? java.util.Set.of() : request.managementRules()));
+                            request.managementRules() == null ? java.util.Set.of() : request.managementRules(),
+                            request.entryPriceLimit()));
             return new Response(response.id(), response.version());
         } catch (FeignException exception) {
             int status = exception.status() > 0 ? exception.status() : HttpStatus.SERVICE_UNAVAILABLE.value();

@@ -66,7 +66,7 @@ public interface MarketIntelligenceTradePlanningClient {
                          Instant expiresAt, String expirationPolicy, String thesis,
                          java.util.Set<String> confirmationConditions,
                          java.util.Set<String> invalidationConditions,
-                         java.util.Set<String> managementRules) { }
+                         java.util.Set<String> managementRules, BigDecimal entryPriceLimit) { }
     record TakeProfit(BigDecimal price, BigDecimal allocationPercent) { }
     record Context(UUID id, long version, Instant capturedAt, UUID ownerId,
                    UUID tradingAccountId, String accountCurrency,
@@ -95,7 +95,7 @@ public interface MarketIntelligenceTradePlanningClient {
                           java.util.Set<String> confirmationConditions,
                            java.util.Set<String> invalidationConditions,
                            java.util.Set<String> managementRules, Instant createdAt, UUID tradingAccountId,
-                           OriginContextTransport originContext) {
+                           OriginContextTransport originContext, BigDecimal entryPriceLimit) {
         public PlanTransport(UUID id, long version, Long previousVersion, String status,
                              String origin, UUID authorId, UUID planningContextId,
                              long planningContextVersion, Instant contextCapturedAt,
@@ -114,7 +114,7 @@ public interface MarketIntelligenceTradePlanningClient {
                     null, null, entryPrice, stopLoss, takeProfits, quantity, notional,
                     monetaryRisk, riskReward, expiresAt, thesis, opportunityIds, observationIds,
                     aiAnalysisIds, confirmationConditions, invalidationConditions, managementRules,
-                    createdAt, tradingAccountId, null);
+                    createdAt, tradingAccountId, null, null);
         }
     }
 

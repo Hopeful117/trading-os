@@ -57,6 +57,7 @@ async def test_server_exposes_bounded_tools(fake_client):
         "read_market",
         "check_trade_idea",
         "read_checked_ideas",
+        "get_trade_ideas",
         "read_economic_calendar",
         "get_market_thesis",
         "get_opportunities",
@@ -449,6 +450,23 @@ async def test_read_checked_ideas_changes_nothing_and_names_its_limits(fake_clie
     assert fake_client.post_calls == []
 
 
+@pytest.mark.asyncio
+async def test_get_trade_ideas_never_replaces_the_service(fake_client):
+    async with Client(server.mcp, raise_exceptions=True) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        result = await client.call_tool("get_trade_ideas", {})
+
+        await client.call_tool("check_trade_idea", {**IDEA, "idea_from": "MARKET_INTELLIGENCE"})
+
+    description = " ".join(tools["get_trade_ideas"].description.split())
+    assert "do not replace it with an idea of your own" in description
+    assert "always say that the rule is not proven" in description
+    assert result.content[0].text == fake_client.response
+    assert fake_client.calls[0] == ("/api/v1/intelligence/trade-ideas", None)
+    assert "origin" not in fake_client.calls[1][1], "already kept by the service"
+    assert fake_client.post_calls == []
+
+
 IDEA = {"market_id": "00000000-0000-0000-0000-000000000001", "direction": "LONG", "entry_type": "MARKET",
         "stop_loss": "1.0960", "targets": ["1.1060", "1.1120"]}
 
@@ -677,6 +695,7 @@ async def test_server_starts_over_stdio():
             "read_market",
             "check_trade_idea",
             "read_checked_ideas",
+            "get_trade_ideas",
         "read_economic_calendar",
             "get_market_thesis",
             "get_opportunities",

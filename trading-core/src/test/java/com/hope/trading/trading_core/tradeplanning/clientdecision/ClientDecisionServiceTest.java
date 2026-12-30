@@ -323,7 +323,7 @@ class ClientDecisionServiceTest {
                 new BigDecimal(stopLoss), List.of(new BigDecimal("1.06250000")), new BigDecimal("1000.0000"),
                 new BigDecimal("1068.6"), new BigDecimal("3.90"), new BigDecimal("1.56"),
                 NOW.plus(Duration.ofHours(1)), "Trend", Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), Set.of(),
-                NOW, tradingAccountId, null);
+                NOW, tradingAccountId, null, null);
     }
 
     private RiskEvaluationModels.Response evaluation(boolean approved, String code) {

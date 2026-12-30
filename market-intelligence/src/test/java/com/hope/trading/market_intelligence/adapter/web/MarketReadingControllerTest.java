@@ -94,6 +94,10 @@ class MarketReadingControllerTest {
         var request = get(PATH + "/trade-idea", marketId).param("direction", "LONG").param("entryType", "MARKET")
                 .param("stopLoss", "1.09").param("targets", "1.13").principal(agent);
 
+        mvc.perform(get(PATH + "/trade-idea", marketId).param("direction", "LONG").param("entryType", "MARKET")
+                        .param("stopLoss", "1.09").param("targets", "1.13").param("origin", "MARKET_INTELLIGENCE")
+                        .principal(agent)).andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("IDEA_ORIGIN_RESERVED"));
         mvc.perform(request).andExpect(status().isOk());
         verifyNoInteractions(checkedIdeas);
         mvc.perform(request.param("origin", "CLAUDE")).andExpect(status().isOk());

@@ -399,6 +399,71 @@ class ExecutionTimeRiskRevalidationServiceTest {
                 any(), eq("COMPLETED"), eq("APPROVED"), isNull(), eq(1), any(), any(), any());
     }
 
+    /** The price of the check is 50000. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "LONG, 49999.99, false", "LONG, 50000, true", "LONG, 50000.01, true",
+            "SHORT, 50000.01, false", "SHORT, 50000, true", "SHORT, 49999.99, true"})
+    void anOrderBeyondTheEntryPriceLimitIsRefusedForGood(String direction, BigDecimal limit, boolean accepted) {
+        var limitedService = completePaperService(List.of());
+        when(tradePlans.loadReady(tradePlanId, 1)).thenReturn(readyPlan(direction, limit));
+
+        var outcome = limitedService.evaluateAndPersist(intent, now);
+
+        assertThat(outcome.approved()).isEqualTo(accepted);
+        if (accepted) return;
+        assertThat(outcome.decision()).isEqualTo(com.hope.trading.risk.domain.RiskTypes.RiskDecision.REJECTED);
+        verify(lifecycle).riskRejected(intent, outcome.t1EvaluationId(), now);
+        ArgumentCaptor<Object> result = ArgumentCaptor.forClass(Object.class);
+        verify(persistence).t1Evaluation(eq(outcome.t1EvaluationId()), eq(intent.id().value()), eq(evaluationId),
+                eq(accountId), any(), eq("COMPLETED"), eq("REJECTED"), isNull(), eq(1), result.capture(), any(), any());
+        var reason = ((com.hope.trading.trading_core.risk.application.RiskEvaluationModels.Response) result.getValue())
+                .reasons().getFirst();
+        assertThat(reason.code()).isEqualTo("ENTRY_PRICE_LIMIT_EXCEEDED");
+        assertThat(reason.detail()).contains("50000", limit.toPlainString(),
+                "LONG".equals(direction) ? "prix d’achat" : "prix de vente");
+    }
+
+    @Test
+    void aMissingOrOldPriceSendsNothingButCanBeTriedAgain() {
+        var limitedService = completePaperService(List.of());
+        when(tradePlans.loadReady(tradePlanId, 1)).thenReturn(readyPlan("LONG", new BigDecimal("50001")));
+        doAnswer(call -> {
+            List<MarketValuationPort.Instrument> instruments = call.getArgument(2);
+            List<MarketValuationPort.Asset> assets = call.getArgument(3);
+            List<MarketValuationPort.Fact> found = new ArrayList<>();
+            assets.forEach(asset -> found.add(new MarketValuationPort.Fact("ASSET", asset.id(), null, asset.currency(),
+                    null, BigDecimal.ONE, null, BigDecimal.ONE, "AVAILABLE", "identity")));
+            instruments.forEach(instrument -> found.add(new MarketValuationPort.Fact("INSTRUMENT", instrument.id(),
+                    UUID.randomUUID(), null, instrument.priceUse(), null, null, BigDecimal.ONE, "STALE", "market")));
+            return new MarketValuationPort.Snapshot(UUID.randomUUID(), 1, "USD", call.getArgument(1), now,
+                    "policy", "PT5M", false, found, "valuation");
+        }).when(market).value(any(), any(), any(), any(), any());
+
+        var outcome = limitedService.evaluateAndPersist(intent, now);
+
+        assertThat(outcome.approved()).isFalse();
+        assertThat(outcome.reasonCode()).isEqualTo("CURRENT_MARKET_VALUATION_UNAVAILABLE");
+        verify(lifecycle, org.mockito.Mockito.never()).riskRejected(any(), any(), any());
+    }
+
+    @Test
+    void aRefusalAfterAnUnavailableCheckIsFinalToo() {
+        var limitedService = completePaperService(List.of());
+        when(tradePlans.loadReady(tradePlanId, 1)).thenReturn(readyPlan("LONG", new BigDecimal("49000")));
+        var states = new ExecutionLifecycleService();
+        states.validate(intent, now);
+        states.riskUnavailable(intent, UUID.randomUUID(), "CURRENT_MARKET_VALUATION_UNAVAILABLE", now);
+        doAnswer(call -> { states.validate(intent, now); return null; }).when(lifecycle).validate(any(), any());
+        doAnswer(call -> { states.riskRejected(intent, call.getArgument(1), now); return null; })
+                .when(lifecycle).riskRejected(any(), any(), any());
+
+        limitedService.evaluateAndPersist(intent, now);
+
+        assertThat(intent.status()).isEqualTo(
+                com.hope.trading.trading_core.execution.domain.valueobject.ExecutionStatus.RISK_REVALIDATION_REJECTED);
+    }
+
     @Test
     void paperT1FailsClosedWhenMarketValueHasNoSourcePrice() {
         RiskFactsProvider facts = mock(RiskFactsProvider.class);
@@ -592,10 +657,15 @@ class ExecutionTimeRiskRevalidationServiceTest {
     }
 
     private TradePlanRiskPort.Snapshot readyPlan() {
+        return readyPlan("LONG", null);
+    }
+
+    private TradePlanRiskPort.Snapshot readyPlan(String direction, BigDecimal entryPriceLimit) {
         return new TradePlanRiskPort.Snapshot(tradePlanId, 1, "READY_TO_EXECUTE", now, UUID.randomUUID(), 1,
                 now, intent.initiatorId(), accountId, "USD", UUID.randomUUID(), 1, UUID.randomUUID(), 1,
-                "BTC/USD", "LONG", new com.hope.trading.trading_core.shared.domain.model.EntryIntent(
-                com.hope.trading.trading_core.shared.domain.model.EntryIntent.OrderType.MARKET, null),
+                "BTC/USD", direction, new com.hope.trading.trading_core.shared.domain.model.EntryIntent(
+                com.hope.trading.trading_core.shared.domain.model.EntryIntent.OrderType.MARKET, null, null,
+                entryPriceLimit),
                 BigDecimal.ONE, new BigDecimal("50000"), new BigDecimal("0.1"), BigDecimal.ONE,
                 new BigDecimal("0.00001"), "USD", "plan");
     }
