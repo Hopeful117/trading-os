@@ -125,6 +125,7 @@
             [plan]="view.plan"
             [live]="livePrice(view.plan) | async"
             [referencePrice]="(agentPreparation$ | async)?.referencePrice"
+            [keepsDistances]="keepsDistances(view.plan) | async"
           />
           <section class="facts-grid">
             <div class="fact">
@@ -494,6 +495,7 @@
             [plan]="view.plan"
             [live]="livePrice(view.plan) | async"
             [referencePrice]="(agentPreparation$ | async)?.referencePrice"
+            [keepsDistances]="keepsDistances(view.plan) | async"
           />
           @if (view.decision.reasons.length > 0) {
             <section class="risk-details">
@@ -586,6 +588,7 @@
             [plan]="view.plan"
             [live]="livePrice(view.plan) | async"
             [referencePrice]="(agentPreparation$ | async)?.referencePrice"
+            [keepsDistances]="keepsDistances(view.plan) | async"
           />
           <ng-container
             [ngTemplateOutlet]="orderReadback"

@@ -95,7 +95,8 @@ public interface MarketIntelligenceTradePlanningClient {
                           java.util.Set<String> confirmationConditions,
                            java.util.Set<String> invalidationConditions,
                            java.util.Set<String> managementRules, Instant createdAt, UUID tradingAccountId,
-                           OriginContextTransport originContext, BigDecimal entryPriceLimit) {
+                           OriginContextTransport originContext, BigDecimal entryPriceLimit,
+                           BigDecimal referencePrice) {
         public PlanTransport(UUID id, long version, Long previousVersion, String status,
                              String origin, UUID authorId, UUID planningContextId,
                              long planningContextVersion, Instant contextCapturedAt,
@@ -114,7 +115,7 @@ public interface MarketIntelligenceTradePlanningClient {
                     null, null, entryPrice, stopLoss, takeProfits, quantity, notional,
                     monetaryRisk, riskReward, expiresAt, thesis, opportunityIds, observationIds,
                     aiAnalysisIds, confirmationConditions, invalidationConditions, managementRules,
-                    createdAt, tradingAccountId, null, null);
+                    createdAt, tradingAccountId, null, null, null);
         }
     }
 
