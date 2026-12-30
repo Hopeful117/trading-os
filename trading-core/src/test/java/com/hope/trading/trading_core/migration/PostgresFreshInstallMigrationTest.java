@@ -51,7 +51,7 @@ class PostgresFreshInstallMigrationTest {
         flyway.migrate();
 
         assertSchemaContract();
-        assertMigrationHistory(83);
+        assertMigrationHistory(84);
         assertCfdProjectionSchema();
         assertDailyDrawdownBoundarySchema();
         assertTradeExecutionProvenanceConstraints();
@@ -182,7 +182,7 @@ class PostgresFreshInstallMigrationTest {
                 .isEqualTo("public");
         assertThat(productionJdbc.queryForObject(
                 "select count(*) from public.flyway_schema_history where success = true",
-                 Integer.class)).isEqualTo(83);
+                 Integer.class)).isEqualTo(84);
         assertThat(productionJdbc.queryForObject(
                 "select to_regclass('public.risk_evaluation_t1')::text", String.class))
                 .isEqualTo("risk_evaluation_t1");
@@ -257,7 +257,7 @@ class PostgresFreshInstallMigrationTest {
         current.migrate();
         current.migrate();
 
-             assertMigrationHistory(83);
+             assertMigrationHistory(84);
         assertDailyDrawdownBoundarySchema();
         assertBrokerPositionReconciliationSchema();
         assertMarginPolicySchema();

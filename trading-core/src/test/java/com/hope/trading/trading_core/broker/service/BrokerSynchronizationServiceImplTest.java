@@ -52,6 +52,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -557,6 +558,8 @@ class BrokerSynchronizationServiceImplTest {
         assertThat(trade.getQuantity()).isEqualByComparingTo("1");
         assertThat(trade.getRealizedPnl()).isEqualByComparingTo("5");
         assertThat(trade.getClosedAt()).isNull();
+        verify(brokerDeals).record(eq(context.brokerAccount.id()), eq(context.account.getAccountId()), eq(List.of(deal)),
+                any());
     }
 
     @Test
