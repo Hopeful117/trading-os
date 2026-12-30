@@ -1,6 +1,6 @@
 # Story 0293: The Chance That the Stop or the Target Is Touched in Four Hours
 
-**Status:** Approved on 2026-12-30, developed, waiting for the final check, the review and the real trial
+**Status:** Approved on 2026-12-30, developed, final check passed, waiting for the review and the real trial
 **Primary modules:** `market-intelligence`, `mcp-adapter`
 **Depends on:** Story 0291 (range of the next four hours)
 
@@ -41,7 +41,7 @@ and 2.7 % [1.7 ; 3.9] on GBP/USD. The main value is a right number for any price
 
 ## Acceptance Criteria
 
-- [ ] **Final check, once, on October to December 2026, EUR/USD and GBP/USD.** Written before these prices were opened. With the code of
+- [x] **Final check, once, on October to December 2026, EUR/USD and GBP/USD.** Written before these prices were opened. With the code of
       this Story, on each market: the gain over the usual frequency of the same distance and hour is positive, and for stated chances
       from 20 to 80 %, in groups of 10, the difference with what happened is at most 5 points. If not, the tool is not delivered.
 - [x] A farther price never has a greater chance than a nearer one.
@@ -60,10 +60,13 @@ and 2.7 % [1.7 ; 3.9] on GBP/USD. The main value is a right number for any price
 - **Limits of the numbers.** A chance is between 1 and 99: a few hundred past moves cannot prove that something never happens.
 - **The code on the prices of the study.** Gain of 3.8 % on EUR/USD and 2.3 % on GBP/USD, and at most 2.3 points between the stated and
   the seen chances from 20 to 80 %. These prices were already known, so this only shows that the code does what the study did.
-- **Final check.** `RangeForecastFinalCheckTest`, with the one of Story 0291 and the same prices.
+- **Final check.** It ran once, on 2026-12-30, with the one of Story 0291 and the same cTrader prices, from October to December 2026.
+  Gain of 1.8 % on EUR/USD and 1.3 % on GBP/USD. From 20 to 80 %, the largest difference between the stated and the seen chance is
+  1.9 points on EUR/USD and 1.4 points on GBP/USD, for 5 points allowed. Both markets pass. The gain is small: the value of the tool is a
+  right number for any price, not an advantage to win.
 - **ADR-113.** Its first version said that no V1 tool shows a forecast. This Story adds one to `check_trade_idea`, so the first point
   of the decision changes with it, and is accepted with the merge.
-- **Migration.** `V36__touch_forecasts.sql`.
+- **Migration.** `V37__touch_forecasts.sql`.
 
 ## Limits
 
