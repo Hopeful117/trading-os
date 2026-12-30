@@ -124,7 +124,7 @@ class ClientDecisionServiceTest {
 
     @Test
     void namesTheAgentThatPreparedThePlan() {
-        when(preparations.recordOf(ownerId, planId)).thenReturn(Optional.of(new PreparationRecord("Claude", NOW)));
+        when(preparations.recordOf(ownerId, planId)).thenReturn(Optional.of(new PreparationRecord("Claude", NOW, "1.0686")));
         assertThat(open().content().preparedBy()).isEqualTo("Claude");
     }
 

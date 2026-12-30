@@ -75,6 +75,6 @@ public final class AgentPlanPreparationDtos {
     }
 
     /** What the web interface and the decision form show about a plan prepared by an agent. */
-    public record PreparationRecord(String agentName, Instant preparedAt) {
+    public record PreparationRecord(String agentName, Instant preparedAt, String referencePrice) {
     }
 }

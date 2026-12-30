@@ -43,7 +43,9 @@ export class TokenService {
     }
   }
 
+  /** The service refuses a token after its end, so an ended session asks to sign in at once. */
   isLoggedIn(): boolean {
-    return this.getToken() !== null;
+    const endsAt = this.getExpiresAt();
+    return this.getToken() !== null && (endsAt === null || endsAt > Date.now());
   }
 }
