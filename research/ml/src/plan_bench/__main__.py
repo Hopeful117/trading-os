@@ -22,7 +22,7 @@ def _line(rule: dict) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="plan_bench", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("run", "judge"):
+    for name in ("run", "filter", "judge"):
         command = commands.add_parser(name)
         command.add_argument("--rules", required=True, help="JSON file, written before the results are known")
         command.add_argument("--prices", required=True, help="folder with eurusd*.csv or eurusd/*.csv")
@@ -38,6 +38,8 @@ def main(argv: list[str] | None = None) -> int:
         journal = Journal(options.journal)
         if options.command == "run":
             entry = bench.run(rules, candles, journal, by_hour)
+        elif options.command == "filter":
+            entry = bench.run_filters(rules, candles, journal, by_hour)
         else:
             entry = bench.judge(rules, options.rule, candles, journal, by_hour)
     except (OSError, ValueError, KeyError) as error:
@@ -46,10 +48,13 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{entry['experiment']} : prix du {entry['from'][:10]} au {entry['to'][:10]}, frais en pips {entry['costPips']}"
           + (", plus le spread habituel de chaque heure" if by_hour else ""))
     print("Résultat moyen par trade en R (1 R = la somme risquée), frais compris, avec son intervalle à 95 %.")
-    listed = sorted(entry["rules"], key=lambda rule: -(rule["net"] or -9)) if options.command == "run" else [entry["rule"]]
+    listed = sorted(entry["rules"], key=lambda rule: -(rule["net"] or -9)) if "rules" in entry else [entry["rule"]]
     for rule in listed:
         print(_line(rule))
-    if options.command == "run":
+        if options.command == "filter":
+            print(f"    Trades gardés sur {rule['allTrades']}. Moyenne sans filtre : {_number(rule['allNet'])} R. "
+                  f"Un modèle qui apprend sur des données mélangées fait aussi bien {rule['chanceWithMixedFacts']:.0%} du temps.")
+    if "rules" in entry:
         print(f"Le verdict tient compte des {entry['attempts']} règles essayées jusqu'ici.")
     return 0
 
