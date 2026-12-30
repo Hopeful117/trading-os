@@ -90,6 +90,8 @@ on push to `main`:
 
 1. **Backend Quality** (matrix): JDK 21 `clean verify` per Maven module with
    Surefire, JaCoCo, and compiled-classes artifacts uploaded per module.
+   Each module has its own Maven cache. `scripts/ci-verify-module.sh` retries
+   download failures only; a failing test is reported after one run.
 2. **Frontend Quality**: Node 22, `npm ci`, Prettier check (blocking),
    Vitest coverage (LINE >=80%), production build, coverage artifact.
 3. **Coverage Summary**: per-module INSTRUCTION/LINE/BRANCH/COMPLEXITY/METHOD/
@@ -99,7 +101,9 @@ on push to `main`:
 
 ### Push/dispatch runs (self-hosted, Sonar analysis)
 
-5. **SonarQube Quality** (matrix): Self-hosted runner scans 9 projects in
+5. **SonarQube Availability**: one quick check that the local server answers.
+   When it does not, the run fails here and the analyses are not started.
+6. **SonarQube Quality** (matrix): Self-hosted runner scans 9 projects in
    parallel. Downloads artifacts from GitHub-hosted jobs. Each scanner waits
    for its Quality Gate (`-Dsonar.qualitygate.wait=true`). All failure modes
    are fail-closed.
