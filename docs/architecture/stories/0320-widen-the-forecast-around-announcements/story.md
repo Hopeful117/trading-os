@@ -29,6 +29,17 @@ of the time (Story 0317). `RANGE_4H_V2` gives wider values for these windows, an
 4. **Check, once.**
 5. **Display,** only if the check passes, in the same Story.
 
+**Change of source, approved by the human engineer on 2026-12-31, before any price of 2016 to 2020 was read.** cTrader has
+no candle of one hour or 15 minutes before April 2020, and Dukascopy refused the download (HTTP 403). Step 2 uses the
+public candles of one hour of FXCM (bid, UTC, `github.com/fxcm/MarketData`, for personal use). The V1 replay only needs
+hours. Before the filter, FXCM is compared once with cTrader on the year 2021, with the limits of Story 0291, on each pair:
+
+- correlation of the hourly ranges of at least 0.95;
+- the highest correlation without any time shift;
+- average range between 90 % and 110 % of the cTrader one.
+
+If a pair fails, the filter is not run.
+
 ## New Prices
 
 - Start: the later of 1 January 2027 and the day the table is merged.
