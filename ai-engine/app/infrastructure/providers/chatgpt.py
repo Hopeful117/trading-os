@@ -10,6 +10,7 @@ from openai.lib._pydantic import to_strict_json_schema
 from app.config import Settings
 from app.domain.conditions import CLAIMS, ConditionDraft, ConditionRequest
 from app.domain.models import InterpretationDraft, InterpretationRequest, SentExchange
+from app.message_format import render
 from app.infrastructure.credential_store import EncryptedCredentialStore
 from app.infrastructure.oauth import ChatGptOAuthService, OAuthError
 
@@ -33,6 +34,7 @@ class ChatGptOAuthProvider:
         self._oauth = ChatGptOAuthService(config, self._credentials)
 
     def exchange(self, request: InterpretationRequest) -> SentExchange:
+        message, notes = render(request.model_dump(mode="json", exclude={"policy", "trace"}))
         instruction = (
             ("Interpret the supplied deterministic Market Thesis. "
              if request.thesis is not None
@@ -41,10 +43,11 @@ class ChatGptOAuthProvider:
               "For HYPOTHESIS_DISCOVERY return complete hypothesis_proposals items only when supported by authorized evidence; otherwise return an empty list. "
               "Evidence references must be copied exactly from this authorized list: "
             + json.dumps(self._authorized_evidence_ids(request))
+            + "".join(" " + note for note in notes)
         )
         return SentExchange(
             provider=self.name, model=self.model, instruction=instruction,
-            message=json.dumps(request.model_dump(mode="json", exclude={"policy", "trace"})),
+            message=message,
             output_schema="trading_research_output",
             max_output_tokens=min(request.policy.max_output_tokens, self._config.max_output_tokens),
         )

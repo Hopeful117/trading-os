@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
+from app.message_format import expand
 from app.application.service import InterpretationService, InvalidInterpretation
 from app.config import Settings
 from app.domain.models import Argument
@@ -33,7 +34,7 @@ def draft_json(request) -> str:
     return MockLLMProvider().interpret(request).model_dump_json()
 
 
-def test_chatgpt_reports_exactly_what_it_sends_and_the_text_is_unchanged():
+def test_chatgpt_reports_exactly_what_it_sends():
     item = evidence()
     request = request_with([item])
     provider, called = chatgpt(draft_json(request))
@@ -49,7 +50,7 @@ def test_chatgpt_reports_exactly_what_it_sends_and_the_text_is_unchanged():
         "Return only JSON matching the requested schema. Never invent evidence or market facts. "
         + RULES + "Evidence references must be copied exactly from this authorized list: "
         + json.dumps([str(item.evidence_id)]))
-    assert sent.message == json.dumps(request.model_dump(mode="json", exclude={"policy", "trace"}))
+    assert expand(json.loads(sent.message)) == request.model_dump(mode="json", exclude={"policy", "trace"})
     assert "token-never-recorded" not in sent.model_dump_json()
 
 

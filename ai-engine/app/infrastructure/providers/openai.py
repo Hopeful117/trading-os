@@ -6,6 +6,7 @@ from openai import OpenAI
 
 from app.config import Settings
 from app.domain.models import InterpretationDraft, InterpretationRequest, SentExchange
+from app.message_format import render
 
 
 class OpenAILLMProvider:
@@ -23,7 +24,7 @@ class OpenAILLMProvider:
         )
 
     def exchange(self, request: InterpretationRequest) -> SentExchange:
-        payload = request.model_dump(mode="json", exclude={"policy", "trace"})
+        message, notes = render(request.model_dump(mode="json", exclude={"policy", "trace"}))
         evidence_ids = ({str(item.evidence_id) for item in request.thesis.evidence}
                         if request.thesis is not None else set())
         if request.synthesis_context is not None:
@@ -39,9 +40,10 @@ class OpenAILLMProvider:
             "Never invent prices, orders, risk decisions or evidence references. "
             "For HYPOTHESIS_DISCOVERY return complete hypothesis_proposals items only when supported by authorized evidence; otherwise return an empty list. "
             f"Use only these authorized evidence references: {sorted(evidence_ids)}"
+            + "".join(" " + note for note in notes)
         )
         return SentExchange(
-            provider=self.name, model=self.model, instruction=instruction, message=json.dumps(payload),
+            provider=self.name, model=self.model, instruction=instruction, message=message,
             output_schema="json_object", max_output_tokens=request.policy.max_output_tokens,
         )
 

@@ -9,11 +9,13 @@ import json
 import sys
 from pathlib import Path
 
+from app.message_format import expand
+
 OBJECTIVE = "Research objective removed from the case."
 
 
 def case_from(record: dict) -> dict:
-    request = json.loads(record["message"])
+    request = expand(json.loads(record["message"]))
     context = request["authorized_context"]
     sections = context.get("sections") or {}
     private = sorted(name for name, section in sections.items() if section.get("sensitivity") != "PUBLIC")
