@@ -9,11 +9,10 @@ cTrader candles and ``--other`` the FXCM hours of the same year. The limits are 
 from __future__ import annotations
 
 import argparse
-import io
 import gzip
+import io
+import subprocess
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 import pandas as pd
@@ -40,13 +39,15 @@ def weekly(raw: Path, market: str, year: int, week: int) -> bytes | None:
     """One file, kept on disk so that it is asked only once. None when FXCM has no such week."""
     path = raw / f"{market.upper()}-{year}-{week}.csv.gz"
     if not path.exists():
-        try:
-            with urllib.request.urlopen(URL.format(pair=market.upper(), year=year, week=week), timeout=60) as answer:
-                path.write_bytes(answer.read())
-        except urllib.error.HTTPError as error:
-            if error.code == 404:
+        # curl, as in the first trials: the server refuses the default client of Python.
+        answer = subprocess.run(["curl", "-sS", "--max-time", "60", "-w", "%{http_code}", "-o", str(path),
+                                 URL.format(pair=market.upper(), year=year, week=week)],
+                                check=True, capture_output=True, text=True).stdout
+        if answer != "200":
+            path.unlink(missing_ok=True)
+            if answer == "404":
                 return None
-            raise
+            raise RuntimeError(f"FXCM answered {answer} for {market} {year}/{week}")
         time.sleep(0.5)
     return path.read_bytes()
 
