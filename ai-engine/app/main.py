@@ -4,8 +4,10 @@ import base64
 from fastapi import Depends, FastAPI, Header, HTTPException, Response, status
 import jwt
 
+from app.application.conditions import discover
 from app.application.service import InterpretationService
 from app.config import Settings, settings
+from app.domain.conditions import ConditionRequest, ConditionResult
 from app.domain.models import InterpretationRequest
 from app.infrastructure.execution_store import ExecutionStore
 from app.infrastructure.provider_registry import build_provider
@@ -94,6 +96,22 @@ def create_app(config: Settings | None = None) -> FastAPI:
             "status": record.status,
             "acceptedAt": record.accepted_at,
         }
+
+    @app.post("/internal/v1/condition-discovery", response_model=ConditionResult)
+    def condition_discovery(
+        request: ConditionRequest,
+        _: None = Depends(authorize_service),
+    ) -> ConditionResult:
+        if not config.enabled:
+            raise HTTPException(status_code=503, detail="AI Engine is disabled")
+        if not config.shadow_mode:
+            raise HTTPException(status_code=503, detail="Only shadow mode is supported")
+        if not hasattr(provider, "propose_conditions"):
+            raise HTTPException(status_code=503, detail="This provider cannot discover conditions")
+        try:
+            return discover(provider, request)
+        except (RuntimeError, ValueError) as error:
+            raise HTTPException(status_code=502, detail=str(error)[:500]) from error
 
     @app.get("/internal/v1/analyses/{execution_id}")
     def progress(

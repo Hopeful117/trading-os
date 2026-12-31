@@ -1,3 +1,4 @@
+from app.domain.conditions import Condition, ConditionDraft, ConditionRequest
 from app.domain.models import (
     Argument,
     InterpretationDraft,
@@ -80,4 +81,11 @@ class MockLLMProvider:
                 else None
             ),
             reconciliations=reconciliations,
+        )
+
+    def propose_conditions(self, instruction: str, request: ConditionRequest) -> ConditionDraft:
+        return ConditionDraft(
+            hypotheses=[Condition(id=f"H{index + 1:02}", facts=[fact], claim="WIDER", mechanism="Fixture.")
+                        for index, fact in enumerate(request.facts[:request.count])],
+            wishlist=[],
         )

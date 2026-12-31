@@ -1,5 +1,6 @@
 package com.hope.trading.market_intelligence.adapter.ai;
 
+import com.hope.trading.market_intelligence.application.port.ConditionDiscoveryPort;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.*;
 
@@ -19,4 +20,7 @@ interface AiEngineClient {
 
     @PostMapping("/internal/v1/analyses/{executionId}/cancel")
     void cancel(@PathVariable UUID executionId);
+
+    @PostMapping("/internal/v1/condition-discovery")
+    ConditionDiscoveryPort.Answer discoverConditions(@RequestBody ConditionDiscoveryPort.Question question);
 }

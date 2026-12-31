@@ -183,6 +183,23 @@ The spreads are those of today, also for older prices, because candles do not co
 A verdict is exploratory. It is not the validation evidence of ADR-038 and ADR-101, it enables no strategy, and only the
 human engineer decides. Swaps, announcements and fills worse than the stop inside one candle are not included.
 
+## Hypotheses of an LLM
+
+`plan_bench.conditions` judges claims "when these facts are true, the next four hours move more (or less) than
+`RANGE_4H_V1` says" (Story 0321). `plans/conditions-dossier.md` is all that the LLM receives, and
+`plans/conditions-obvious.json` holds the obvious ideas that it must beat. The search and the confirmation run once each.
+
+The LLM is asked through Trading OS, once, by a command of Market Intelligence. It sends the dossier and the facts of
+`plans/conditions-facts.json` to the AI Engine (`POST /internal/v1/condition-discovery`) and writes the answer:
+
+```text
+--research.conditions.discovery.enabled=true
+--research.conditions.discovery.dossier=plans/conditions-dossier.md
+--research.conditions.discovery.facts=plans/conditions-facts.json
+--research.conditions.discovery.model=gpt-5.6-luna
+--research.conditions.discovery.output=plans/conditions-llm.json
+```
+
 ## Economic Announcements
 
 `plan_bench.announcements` measures what surrounds a release and whether its time improves the four-hour forecast

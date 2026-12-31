@@ -8,6 +8,7 @@ import httpx
 from openai.lib._pydantic import to_strict_json_schema
 
 from app.config import Settings
+from app.domain.conditions import CLAIMS, ConditionDraft, ConditionRequest
 from app.domain.models import InterpretationDraft, InterpretationRequest
 from app.infrastructure.credential_store import EncryptedCredentialStore
 from app.infrastructure.oauth import ChatGptOAuthService, OAuthError
@@ -32,13 +33,8 @@ class ChatGptOAuthProvider:
         self._oauth = ChatGptOAuthService(config, self._credentials)
 
     def interpret(self, request: InterpretationRequest) -> InterpretationDraft:
-        started = datetime.now(timezone.utc)
         try:
-            credential = self._credentials.get(self._config.chatgpt_credential_handle, "chatgpt")
-            if credential.expires_at and credential.expires_at <= started:
-                credential = self._oauth.refresh(credential)
-            if not {"resource.invoke", "chatgpt.tokens.use.direct"}.issubset(set(credential.scopes.split())):
-                raise ChatGptProviderError("ChatGPT plan authorization is incomplete")
+            access_token = self._access_token()
             evidence_ids = self._authorized_evidence_ids(request)
             body = {
                 "model": self.model,
@@ -60,12 +56,44 @@ class ChatGptOAuthProvider:
                 "text": {"format": {"type": "json_schema", "name": "trading_research_output",
                                      "strict": True, "schema": to_strict_json_schema(InterpretationDraft)}},
             }
-            content = self._stream(credential.access_token, body)
+            content = self._stream(access_token, body)
             return InterpretationDraft.model_validate_json(content)
         except OAuthError as error:
             raise ChatGptProviderError(str(error)) from error
         except (httpx.HTTPError, ValueError, KeyError, json.JSONDecodeError) as error:
             raise ChatGptProviderError("ChatGPT provider request failed") from error
+
+    def propose_conditions(self, instruction: str, request: ConditionRequest) -> ConditionDraft:
+        schema = to_strict_json_schema(ConditionDraft)
+        condition = schema["$defs"]["Condition"]["properties"]
+        condition["facts"]["items"] = {"type": "string", "enum": request.facts}
+        condition["claim"] = {"type": "string", "enum": list(CLAIMS)}
+        try:
+            body = {
+                "model": self.model,
+                "store": False,
+                "stream": True,
+                "max_output_tokens": self._config.max_output_tokens,
+                "input": [
+                    {"role": "system", "content": instruction},
+                    {"role": "user", "content": request.context},
+                ],
+                "text": {"format": {"type": "json_schema", "name": "condition_discovery",
+                                     "strict": True, "schema": schema}},
+            }
+            return ConditionDraft.model_validate_json(self._stream(self._access_token(), body))
+        except OAuthError as error:
+            raise ChatGptProviderError(str(error)) from error
+        except (httpx.HTTPError, ValueError, KeyError, json.JSONDecodeError) as error:
+            raise ChatGptProviderError("ChatGPT provider request failed") from error
+
+    def _access_token(self) -> str:
+        credential = self._credentials.get(self._config.chatgpt_credential_handle, "chatgpt")
+        if credential.expires_at and credential.expires_at <= datetime.now(timezone.utc):
+            credential = self._oauth.refresh(credential)
+        if not {"resource.invoke", "chatgpt.tokens.use.direct"}.issubset(set(credential.scopes.split())):
+            raise ChatGptProviderError("ChatGPT plan authorization is incomplete")
+        return credential.access_token
 
     @staticmethod
     def _authorized_evidence_ids(request: InterpretationRequest) -> list[str]:

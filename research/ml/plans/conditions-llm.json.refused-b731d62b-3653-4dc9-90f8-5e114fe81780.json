@@ -1,0 +1,6 @@
+{
+  "executionId" : "b731d62b-3653-4dc9-90f8-5e114fe81780",
+  "contextDigest" : "15b9de32aae28f0f9e5e5361fcd68e3bbb63f9d2317b1a5038b176832cc0a04f",
+  "facts" : [ "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "MONTH_END", "MONTH_START", "QUARTER_END", "YEAR_END", "US_HOLIDAY", "DAY_BEFORE_US_HOLIDAY", "CLOCKS_APART", "ASIA", "LONDON_MORNING", "NEW_YORK_MORNING", "NEW_YORK_AFTERNOON", "LAST_4H_WIDE", "LAST_4H_CALM", "LAST_DAY_WIDE", "LAST_DAY_QUIET", "LARGE_LAST_HOUR", "STRONG_MOVE_24H", "BROKE_THE_DAY", "NEAR_DAY_LEVEL", "NEAR_WEEK_LEVEL", "OTHER_PAIR_WIDE", "OTHER_PAIR_CALM", "PAIRS_DIVERGE", "RELEASE_JUST_PASSED", "RELEASE_YESTERDAY", "RELEASE_COMING", "FED_JUST_PASSED", "FED_COMING" ],
+  "failure" : "BadGateway: [502 Bad Gateway] during [POST] to [http://ai-engine:8086/internal/v1/condition-discovery] [AiEngineClient#discoverConditions(Question)]: [{\"detail\":\"ChatGPT credential requires reauthorization\"}]"
+}
