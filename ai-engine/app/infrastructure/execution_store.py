@@ -15,6 +15,7 @@ from app.domain.models import (
     InterpretationResult,
     ProgressResponse,
     ProvenanceClassification,
+    SentExchange,
 )
 
 
@@ -32,6 +33,7 @@ class ExecutionRecord:
     result: InterpretationResult | None = None
     request_fingerprint: str = ""
     cancel_requested: Event | None = None
+    sent: SentExchange | None = None
 
 
 class ExecutionStore:
@@ -55,10 +57,21 @@ class ExecutionStore:
             accepted = now()
             record = ExecutionRecord(
                 request, ExecutionStatus.ACCEPTED, accepted, accepted,
-                request_fingerprint=self._fingerprint(request), cancel_requested=Event())
+                request_fingerprint=self._fingerprint(request), cancel_requested=Event(),
+                sent=self._exchange(request))
             self._records[request.execution_id] = record
             record.future = self._executor.submit(self._run, record)
             return record
+
+    def _exchange(self, request: InterpretationRequest) -> SentExchange | None:
+        """Reporting what is sent must never stop the analysis."""
+        build = getattr(self._service.provider, "exchange", None)
+        if build is None:
+            return None
+        try:
+            return build(request)
+        except Exception:
+            return None
 
     def _run(self, record: ExecutionRecord) -> None:
         with self._lock:
@@ -94,6 +107,7 @@ class ExecutionStore:
                 status=status,
                 error_type=error_type,
                 error_message=str(error)[:500],
+                raw_output=(getattr(error, "raw_output", None) or "")[:20_000] or None,
                 provider=self._service.provider.name,
                 model=self._service.provider.model,
                 accepted_at=record.accepted_at,

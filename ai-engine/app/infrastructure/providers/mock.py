@@ -4,6 +4,7 @@ from app.domain.models import (
     InterpretationDraft,
     InterpretationPhase,
     InterpretationRequest,
+    SentExchange,
     SuggestedDecision,
 )
 
@@ -12,6 +13,13 @@ class MockLLMProvider:
     name = "mock"
     model = "deterministic-fixture"
     provenance_classification = "MOCK"
+
+    def exchange(self, request: InterpretationRequest) -> SentExchange:
+        return SentExchange(
+            provider=self.name, model=self.model,
+            message=request.model_dump_json(exclude={"policy", "trace"}),
+            max_output_tokens=request.policy.max_output_tokens,
+        )
 
     def interpret(self, request: InterpretationRequest) -> InterpretationDraft:
         evidence = request.thesis.evidence if request.thesis is not None else []

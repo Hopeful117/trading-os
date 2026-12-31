@@ -30,7 +30,8 @@ class HttpAiEngineAdapterTest {
                  new AiProvenanceWire(executionId.toString(), "mock", "fixture", "MOCK", true,
                          acceptedAt, acceptedAt, null, false, null, "ai-engine-result-v1")));
 
-        var result = new HttpAiEngineAdapter(client, 256_000, 1_500)
+        var result = new HttpAiEngineAdapter(client,
+                mock(com.hope.trading.market_intelligence.application.port.AiCallStore.class), 256_000, 1_500)
                 .result(new com.hope.trading.market_intelligence.application.port.AiExecutionReference(
                         executionId.toString()))
                 .orElseThrow();
