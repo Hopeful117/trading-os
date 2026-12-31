@@ -182,3 +182,9 @@ The spreads are those of today, also for older prices, because candles do not co
 
 A verdict is exploratory. It is not the validation evidence of ADR-038 and ADR-101, it enables no strategy, and only the
 human engineer decides. Swaps, announcements and fills worse than the stop inside one candle are not included.
+
+## Economic Announcements
+
+`plan_bench.announcements` measures what surrounds a release and whether its time improves the four-hour forecast
+(Story 0317, results in its `report.md`). `plans/announcements.csv` holds the past release times, built by
+`plan_bench.announcement_dates` from the pages of the publishers.
