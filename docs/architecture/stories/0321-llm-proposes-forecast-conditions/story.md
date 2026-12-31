@@ -1,6 +1,6 @@
 # Story 0321: Trading OS and Its LLM Propose Where the Four-Hour Forecast Is Wrong
 
-**Status:** Scope and protocol approved by the human engineer on 2026-12-31, the protocol in its second version, where the LLM is called through Trading OS. No hypothesis was asked to an LLM and no real price was measured
+**Status:** Scope and protocol approved by the human engineer on 2026-12-31, the protocol in its second version, where the LLM is called through Trading OS. **Run once on 2026-12-31: the value of the LLM with its harness is not shown.** No confirmation is due
 **Modules:** `research/ml`, `market-intelligence`, `ai-engine`. No public endpoint, migration or new credential
 **Relevant ADRs:** ADR-038 and ADR-101 (the human decides, section 6 for the AI Engine), ADR-097, ADR-113
 
@@ -102,10 +102,10 @@ tool, a plan or a risk rule. No price of 2027 or later is read. Another model, a
 ## Acceptance Criteria
 
 - [x] On invented data without effect, at most 5 runs out of 100 give a survivor. A planted effect is found. Seen: see below.
-- [ ] The obvious file is committed before the LLM call, and the LLM file before the search.
-- [ ] The hypotheses come from `gpt-5.6-luna` through Market Intelligence and the AI Engine, with their provenance.
-- [ ] The search and the confirmation each run once, and are written in the journal, also when they give nothing.
-- [ ] No file of Story 0320 changes.
+- [x] The obvious file is committed before the LLM call, and the LLM file before the search.
+- [x] The hypotheses come from `gpt-5.6-luna` through Market Intelligence and the AI Engine, with their provenance.
+- [x] The search and the confirmation each run once, and are written in the journal, also when they give nothing.
+- [x] No file of Story 0320 changes.
 
 ## Validation
 
@@ -121,3 +121,31 @@ these figures give an order of size, not the power on real prices.
 | One condition with ranges 25 % wider, 100 runs | found in 100 |
 | 20 hypotheses of which 1 or 2 are good (25 %), 20 runs each | "adds value": 0 and 0 |
 | 3 good, 5 good | "adds value": 7 of 20, and 20 of 20 |
+
+## Result
+
+Search run once on 2026-12-31, April 2020 to June 2026, on the same prices as Story 0317. Entry `conditions-0321` of
+`research/ml/plans/journal.jsonl`.
+
+| Criterion | Result | Needed |
+|---|---|---|
+| Random lots beaten by the LLM | 30 % | more than 95 % |
+| Average score, LLM against obvious | 0.0078 against 0.0200 | higher |
+| New surviving hypothesis | none | at least 1 |
+| Survivors among all 608 measurable claims of the list | 0 | description |
+
+**No hypothesis survived.** So there is no confirmation: the prices of 2012 to 2015 were not read, and their release times
+were not collected.
+
+- The only factor over the 10 % line in a claimed direction with a gain of at least 2 % is `US_HOLIDAY`, narrower: range 19 %
+  smaller, gain 16 %. The LLM and the obvious file both had it. After Holm over 28 hypotheses its chance is 10 %, over the
+  5 % limit.
+- All 20 hypotheses of the LLM used one fact. None used the release facts, the day or week levels, or two facts together, and
+  the wishlist was empty.
+- The list itself gave nothing, even to a computer that tries everything. This run cannot tell apart an LLM that chooses badly
+  from a list in which there is little to find. It says nothing about another model, another context or another kind of
+  hypothesis.
+
+**What happened during the run.** A first call failed on an expired ChatGPT sign-in and returned no answer; its record is kept
+beside `conditions-llm.json`. The call was made from temporary containers built from this branch, with an output limit of
+8,000 tokens and a time limit of 120 s. The running Trading OS was not changed, except for the new sign-in.
