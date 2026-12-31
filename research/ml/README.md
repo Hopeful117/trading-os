@@ -188,3 +188,6 @@ human engineer decides. Swaps, announcements and fills worse than the stop insid
 `plan_bench.announcements` measures what surrounds a release and whether its time improves the four-hour forecast
 (Story 0317, results in its `report.md`). `plans/announcements.csv` holds the past release times, built by
 `plan_bench.announcement_dates` from the pages of the publishers.
+
+`plan_bench.widening` learns the frozen table of `RANGE_4H_V2` and checks it on older prices (Story 0320). The table is
+`market-intelligence/src/main/resources/forecast/range-4h-v2.csv`; it is never calculated again.
