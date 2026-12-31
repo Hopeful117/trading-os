@@ -40,6 +40,24 @@ hours. Before the filter, FXCM is compared once with cTrader on the year 2021, w
 
 If a pair fails, the filter is not run.
 
+## Result of the Quick Filter
+
+Run once on 2026-12-31. **Passed**, which proves nothing: it only says that the Story continues.
+
+The comparison of FXCM with cTrader on 2021 passed first: correlation of 0.997 (EUR/USD) and 0.991 (GBP/USD), highest without
+any shift, average range 102 % on both.
+
+Windows with a release, January 2016 to March 2020 (1,533):
+
+| | Result | Needed |
+|---|---|---|
+| Lower pinball loss than V1 | 30 % | at least 5 % |
+| EUR/USD and GBP/USD | 42 % and 19 % | positive |
+| "8 times out of 10" with V2 | 81 % (V1: 40 %) | 72 % to 88 % |
+
+The values for 10 and 50 were respected 17 % and 59 % of the time: V2 is a little low in the middle of these years
+(description only). The weeks of 1 January 2019 and 2020 have no file at FXCM.
+
 ## New Prices
 
 - Start: the later of 1 January 2027 and the day the table is merged.
@@ -65,8 +83,8 @@ The chances of `check_trade_idea` (they still ignore announcements), the directi
 
 ## Acceptance Criteria
 
-- [ ] The table is calculated once, committed with the fingerprint of its prices, and uses no price after June 2026.
-- [ ] The quick filter is run once and its result is written, also if negative.
+- [x] The table is calculated once, committed with the fingerprint of its prices, and uses no price after June 2026.
+- [x] The quick filter is run once and its result is written, also if negative.
 - [ ] Java gives V2 only for a window with a release of EUR/USD or GBP/USD, and records it before the result is known.
 - [ ] No answer and no page shows a V2 value before the check passes. No V1 value changes.
 - [ ] The check is run once, at 60 announcement dates.
