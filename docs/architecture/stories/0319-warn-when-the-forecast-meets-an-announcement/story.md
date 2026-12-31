@@ -10,7 +10,7 @@ The four-hour forecast is no longer misleading when an economic announcement fal
 
 ## Problem
 
-Story 0317 (report in PR #408) measured the forecast of Story 0291 on EUR/USD and GBP/USD. With an announcement of one of six
+Story 0317 (its `report.md`) measured the forecast of Story 0291 on EUR/USD and GBP/USD. With an announcement of one of six
 categories inside the four hours, the range stayed within the value "8 times out of 10" only 26 % of the time (April 2020 to
 December 2024) and 32 % (January 2025 to June 2026), against 80 to 81 % otherwise. The answers only said that
 announcements are not included.
