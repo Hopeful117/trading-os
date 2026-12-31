@@ -32,13 +32,17 @@ class RangeForecastServiceTest {
         @Override public Clock withZone(ZoneId zone) { return this; }
         @Override public Instant instant() { return now; }
     };
+    private final AnnouncementWindows windows = mock(AnnouncementWindows.class);
+    private AnnouncementCheck announced = new AnnouncementCheck(AnnouncementCheck.Status.NONE_KNOWN, List.of(),
+            List.of(), List.of(), null);
     private final RangeForecastService service = new RangeForecastService(
-            new LiveOhlcEvidenceSource(marketData), store, clock);
+            new LiveOhlcEvidenceSource(marketData), store, clock, windows);
     private final RangeForecastRecorder recorder = new RangeForecastRecorder(service, store, marketData,
             WatchedMarketsFixture.watching("EUR/USD"), clock);
 
     @BeforeEach
     void setUp() {
+        when(windows.check(eq(MARKET), any(), any())).thenAnswer(call -> announced);
         MarketResponse market = mock(MarketResponse.class);
         when(market.marketId()).thenReturn(MARKET);
         when(market.provider()).thenReturn("CTRADER");
@@ -177,7 +181,7 @@ class RangeForecastServiceTest {
             Instant start = NOON.plus(Duration.ofHours(index));
             return new RecordedForecast(UUID.randomUUID(), MARKET, "EUR/USD", RangeForecastCalculator.METHOD, start,
                     start.plus(Duration.ofHours(4)), start, numbers(1, 2, 3, 4), numbers(6, 7, 8, 9), Status.VERIFIED,
-                    new BigDecimal(real), start.plus(Duration.ofHours(4)), List.of());
+                    new BigDecimal(real), start.plus(Duration.ofHours(4)), List.of(), null, List.of());
         }).toList();
     }
 
@@ -192,6 +196,43 @@ class RangeForecastServiceTest {
         @Override public void addResult(RecordedForecast forecast) { values.put(forecast.startsAt(), forecast); }
         @Override public List<RecordedForecast> forecasts(UUID marketId, String method) { return List.copyOf(values.values()); }
         @Override public void deleteBefore(Instant limit) { values.keySet().removeIf(start -> start.isBefore(limit)); }
+    }
+
+    @Test
+    void warnsAndKeepsWhatTheCalendarSaidAboutItsFourHours() {
+        announced = new AnnouncementCheck(AnnouncementCheck.Status.ANNOUNCEMENT, List.of(new AnnouncementCheck.Item(
+                AnnouncementCheck.Category.US_CPI, "CPI (Consumer Price Index)", NOON.plusSeconds(5400),
+                List.of("USD"))), List.of(), List.of(), AnnouncementCheck.PAST);
+
+        assertThat(service.read(MARKET).announcements()).isEqualTo(announced);
+        assertThat(service.chances(MARKET, List.of(price(0.0003))).announcements()).isEqualTo(announced);
+        verify(windows, times(2)).check(MARKET, NOON, NOON.plus(Duration.ofHours(4)));
+        recorder.recordAll();
+        assertThat(store.values.get(NOON).announcementStatus()).isEqualTo(AnnouncementCheck.Status.ANNOUNCEMENT);
+        assertThat(store.values.get(NOON).announcementCategories()).containsExactly(AnnouncementCheck.Category.US_CPI);
+    }
+
+    @Test
+    void countsTheResultsByWhatTheCalendarSaid() {
+        List<RecordedForecast> results = new ArrayList<>(verified(2, "2"));
+        results.addAll(stated(verified(3, "7"), AnnouncementCheck.Status.ANNOUNCEMENT));
+        results.addAll(stated(verified(1, "2"), AnnouncementCheck.Status.NONE_KNOWN));
+
+        var record = RangeForecastService.trackRecord(results);
+
+        assertThat(record.verified()).isEqualTo(6);
+        assertThat(record.byAnnouncement()).extracting(RangeForecast.ByAnnouncement::status,
+                        RangeForecast.ByAnnouncement::verified,
+                        value -> value.seen().get(2).seenOutOf100().intValue())
+                .containsExactly(tuple(AnnouncementCheck.Status.ANNOUNCEMENT, 3, 0),
+                        tuple(AnnouncementCheck.Status.NONE_KNOWN, 1, 100));
+    }
+
+    private static List<RecordedForecast> stated(List<RecordedForecast> forecasts, AnnouncementCheck.Status status) {
+        return forecasts.stream().map(value -> new RecordedForecast(value.forecastId(), value.marketId(),
+                value.symbol(), value.method(), value.startsAt(), value.endsAt(), value.recordedAt(), value.values(),
+                value.usual(), value.status(), value.realRange(), value.verifiedAt(), value.touches(), status,
+                List.of())).toList();
     }
 
     @Test

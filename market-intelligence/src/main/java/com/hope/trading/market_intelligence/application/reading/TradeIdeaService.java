@@ -78,7 +78,8 @@ public class TradeIdeaService {
             List<Integer> values = chances.outOf100();
             return new ChancesInFourHours(null, chances.startsAt(), chances.endsAt(), limit ? values.getFirst() : null,
                     limit ? null : values.getFirst(), IntStream.range(1, values.size())
-                    .mapToObj(number -> new TargetChance(number, values.get(number))).toList(), chances.trackRecord());
+                    .mapToObj(number -> new TargetChance(number, values.get(number))).toList(), chances.trackRecord(),
+                    chances.announcements());
         } catch (MarketReadingException refusal) {
             return withoutChances(refusal.code());
         } catch (RuntimeException exception) {
@@ -88,7 +89,7 @@ public class TradeIdeaService {
     }
 
     private static ChancesInFourHours withoutChances(String reason) {
-        return new ChancesInFourHours(reason, null, null, null, null, List.of(), null);
+        return new ChancesInFourHours(reason, null, null, null, null, List.of(), null, null);
     }
 
     private static BigDecimal quoted(MarketReading.ReferencePrice reference, boolean ask) {

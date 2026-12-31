@@ -1,5 +1,6 @@
 package com.hope.trading.market_intelligence.adapter.persistence;
 
+import com.hope.trading.market_intelligence.application.forecast.AnnouncementCheck;
 import com.hope.trading.market_intelligence.application.forecast.RecordedForecast;
 import com.hope.trading.market_intelligence.application.forecast.RecordedForecast.Status;
 import com.hope.trading.market_intelligence.application.forecast.RecordedForecast.Touch;
@@ -56,6 +57,26 @@ class JdbcRangeForecastStoreTest {
     }
 
     @Test
+    void keepsWhatTheCalendarSaid() {
+        UUID market = UUID.randomUUID();
+        RecordedForecast value = forecast(market, START, START.plusSeconds(180), "1", Status.PENDING, null);
+        store.record(new RecordedForecast(value.forecastId(), market, value.symbol(), value.method(), value.startsAt(),
+                value.endsAt(), value.recordedAt(), value.values(), value.usual(), value.status(), null, null,
+                value.touches(), AnnouncementCheck.Status.ANNOUNCEMENT,
+                List.of(AnnouncementCheck.Category.US_CPI, AnnouncementCheck.Category.ECB)));
+        store.record(forecast(market, START.plusSeconds(3600), START.plusSeconds(3700), "1", Status.PENDING, null));
+
+        assertThat(store.forecasts(market, "M")).satisfiesExactly(kept -> {
+            assertThat(kept.announcementStatus()).isEqualTo(AnnouncementCheck.Status.ANNOUNCEMENT);
+            assertThat(kept.announcementCategories())
+                    .containsExactly(AnnouncementCheck.Category.US_CPI, AnnouncementCheck.Category.ECB);
+        }, older -> {
+            assertThat(older.announcementStatus()).isNull();
+            assertThat(older.announcementCategories()).isEmpty();
+        });
+    }
+
+    @Test
     void refusesAForecastMadeAfterItsEnd() {
         assertThatThrownBy(() -> store.record(forecast(UUID.randomUUID(), START, START.plus(Duration.ofHours(4)), "1",
                 Status.PENDING, null))).isInstanceOf(RuntimeException.class);
@@ -75,7 +96,8 @@ class JdbcRangeForecastStoreTest {
         return new RecordedForecast(value.forecastId(), value.marketId(), value.symbol(), value.method(), value.startsAt(),
                 value.endsAt(), value.recordedAt(), value.values(), value.usual(), Status.VERIFIED,
                 new BigDecimal(range), value.endsAt(),
-                List.of(new Touch(10, new BigDecimal("0.001"), 40, 30, true, false)));
+                List.of(new Touch(10, new BigDecimal("0.001"), 40, 30, true, false)), value.announcementStatus(),
+                value.announcementCategories());
     }
 
     private static RecordedForecast forecast(UUID market, Instant start, Instant recorded, String value, Status status,
@@ -83,6 +105,6 @@ class JdbcRangeForecastStoreTest {
         List<BigDecimal> values = java.util.Collections.nCopies(4, new BigDecimal(value));
         return new RecordedForecast(UUID.randomUUID(), market, "EUR/USD", "M", start, start.plus(Duration.ofHours(4)),
                 recorded, values, values, status, range, null,
-                List.of(new Touch(10, new BigDecimal("0.001"), 40, 30, null, null)));
+                List.of(new Touch(10, new BigDecimal("0.001"), 40, 30, null, null)), null, List.of());
     }
 }

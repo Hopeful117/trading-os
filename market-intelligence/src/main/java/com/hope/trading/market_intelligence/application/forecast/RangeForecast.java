@@ -9,7 +9,7 @@ import java.util.UUID;
 public record RangeForecast(
         UUID marketId, String provider, String symbol, Instant startsAt, Instant endsAt, String method,
         BigDecimal atr, List<Level> levels, int medianAgainstUsualPercent, int pastWindows, Limits limits,
-        TrackRecord trackRecord
+        AnnouncementCheck announcements, TrackRecord trackRecord
 ) {
     /** The range stays within {@code range} this many times out of 100. {@code usualRange} is for the same hour. */
     public record Level(int timesOutOf100, BigDecimal range, BigDecimal inAtr, BigDecimal usualRange) { }
@@ -24,7 +24,11 @@ public record RangeForecast(
      * fewer independent results than their number.
      */
     public record TrackRecord(TrackStatus status, int verified, int neededToConclude, int notVerifiable, Instant since,
-                              List<Seen> seen, BigDecimal gainOverUsualRangePercent) { }
+                              List<Seen> seen, BigDecimal gainOverUsualRangePercent,
+                              List<ByAnnouncement> byAnnouncement) { }
+
+    /** The verified forecasts kept with this state of the calendar (Story 0319). Older ones have none. */
+    public record ByAnnouncement(AnnouncementCheck.Status status, int verified, List<Seen> seen) { }
 
     /** Stated 80 and seen 79 means that the stated chances were right. */
     public record Seen(int timesOutOf100, BigDecimal seenOutOf100) { }

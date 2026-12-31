@@ -113,10 +113,24 @@ export interface RangeForecast {
   endsAt: string;
   levels: { timesOutOf100: number; range: number; inAtr: number; usualRange: number }[];
   medianAgainstUsualPercent: number;
+  announcements: {
+    status: 'ANNOUNCEMENT' | 'NONE_KNOWN' | 'UNKNOWN';
+    announcements: { title: string; scheduledAt: string | null }[];
+    otherHighImportance: { title: string; scheduledAt: string | null }[];
+    measured: {
+      timesOutOf100: number;
+      withAnnouncement: { from: string; to: string; seenOutOf100: number }[];
+    } | null;
+  };
   trackRecord: {
     status: string;
     verified: number;
     neededToConclude: number;
     seen: { timesOutOf100: number; seenOutOf100: number }[];
+    byAnnouncement: {
+      status: string;
+      verified: number;
+      seen: { timesOutOf100: number; seenOutOf100: number }[];
+    }[];
   };
 }

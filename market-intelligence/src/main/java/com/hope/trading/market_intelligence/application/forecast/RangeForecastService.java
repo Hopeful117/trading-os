@@ -38,12 +38,15 @@ public class RangeForecastService {
     private final LiveOhlcEvidenceSource source;
     private final RangeForecastStore store;
     private final Clock clock;
+    private final AnnouncementWindows announcements;
     private final Map<UUID, History> kept = new ConcurrentHashMap<>();
 
-    public RangeForecastService(LiveOhlcEvidenceSource source, RangeForecastStore store, Clock clock) {
+    public RangeForecastService(LiveOhlcEvidenceSource source, RangeForecastStore store, Clock clock,
+                                AnnouncementWindows announcements) {
         this.source = source;
         this.store = store;
         this.clock = clock;
+        this.announcements = announcements;
     }
 
     /** The finished candles of one hour, from the oldest to the newest. */
@@ -71,6 +74,7 @@ public class RangeForecastService {
         return new RangeForecast(marketId, history.provider(), history.symbol(), calculated.result().startsAt(),
                 calculated.result().endsAt(), RangeForecastCalculator.METHOD, calculated.atr(), levels, againstUsual,
                 calculated.result().windows(), new Limits(false, false, false),
+                announcements(marketId, calculated.result()),
                 trackRecord(store.forecasts(marketId, RangeForecastCalculator.METHOD)));
     }
 
@@ -83,7 +87,12 @@ public class RangeForecastService {
         return new TouchChances(result.startsAt(), result.endsAt(),
                 distances.stream().map(distance -> distance.signum() <= 0 ? 100
                         : outOf100(result.chances().of(distance.doubleValue()))).toList(),
-                touchRecord(store.forecasts(marketId, RangeForecastCalculator.METHOD)));
+                touchRecord(store.forecasts(marketId, RangeForecastCalculator.METHOD)),
+                announcements(marketId, result));
+    }
+
+    AnnouncementCheck announcements(UUID marketId, RangeForecastCalculator.Result result) {
+        return announcements.check(marketId, result.startsAt(), result.endsAt());
     }
 
     /** Never 0 nor 100: a few hundred past moves cannot prove that something never happens. */
@@ -212,19 +221,30 @@ public class RangeForecastService {
         int notVerifiable = (int) forecasts.stream()
                 .filter(value -> value.status() == RecordedForecast.Status.NOT_VERIFIABLE).count();
         if (verified.isEmpty()) {
-            return new TrackRecord(TrackStatus.NOT_VERIFIED_YET, 0, NEEDED_TO_CONCLUDE, notVerifiable, null, List.of(), null);
+            return new TrackRecord(TrackStatus.NOT_VERIFIED_YET, 0, NEEDED_TO_CONCLUDE, notVerifiable, null,
+                    List.of(), null, List.of());
         }
-        List<Seen> seen = IntStream.range(0, RangeForecastCalculator.LEVELS.size()).mapToObj(index -> new Seen(
-                RangeForecastCalculator.LEVELS.get(index), percent(verified.stream()
-                .filter(value -> value.realRange().compareTo(value.values().get(index)) <= 0).count(), verified.size())))
-                .toList();
+        List<Seen> seen = seen(verified);
+        List<ByAnnouncement> byAnnouncement = Arrays.stream(AnnouncementCheck.Status.values()).map(status -> {
+            List<RecordedForecast> same = verified.stream()
+                    .filter(value -> value.announcementStatus() == status).toList();
+            return new ByAnnouncement(status, same.size(), same.isEmpty() ? List.of() : seen(same));
+        }).filter(value -> value.verified() > 0).toList();
         double loss = verified.stream().mapToDouble(value -> loss(value.values(), value)).sum();
         double usual = verified.stream().mapToDouble(value -> loss(value.usual(), value)).sum();
         boolean enough = verified.size() >= NEEDED_TO_CONCLUDE && usual > 0;
         return new TrackRecord(!enough ? TrackStatus.NOT_VERIFIED_YET
                 : loss < usual ? TrackStatus.BETTER_THAN_USUAL_RANGE : TrackStatus.NOT_BETTER_THAN_USUAL_RANGE,
                 verified.size(), NEEDED_TO_CONCLUDE, notVerifiable, verified.getFirst().startsAt(), seen,
-                enough ? BigDecimal.valueOf(100 * (1 - loss / usual)).setScale(1, RoundingMode.HALF_UP) : null);
+                enough ? BigDecimal.valueOf(100 * (1 - loss / usual)).setScale(1, RoundingMode.HALF_UP) : null,
+                byAnnouncement);
+    }
+
+    private static List<Seen> seen(List<RecordedForecast> verified) {
+        return IntStream.range(0, RangeForecastCalculator.LEVELS.size()).mapToObj(index -> new Seen(
+                RangeForecastCalculator.LEVELS.get(index), percent(verified.stream()
+                .filter(value -> value.realRange().compareTo(value.values().get(index)) <= 0).count(), verified.size())))
+                .toList();
     }
 
     private static double loss(List<BigDecimal> values, RecordedForecast forecast) {

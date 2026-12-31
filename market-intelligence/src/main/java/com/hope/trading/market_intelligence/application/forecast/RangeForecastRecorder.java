@@ -86,8 +86,10 @@ public class RangeForecastRecorder {
         }
         Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
         if (Duration.between(calculated.result().startsAt(), now).compareTo(LATEST) > 0) return;
+        AnnouncementCheck announcements = forecasts.announcements(marketId, calculated.result());
         store.record(new RecordedForecast(UUID.randomUUID(), marketId, symbol, RangeForecastCalculator.METHOD,
                 calculated.result().startsAt(), calculated.result().endsAt(), now, calculated.values(),
-                calculated.usual(), RecordedForecast.Status.PENDING, null, null, calculated.touches()));
+                calculated.usual(), RecordedForecast.Status.PENDING, null, null, calculated.touches(),
+                announcements.status(), announcements.categories()));
     }
 }
