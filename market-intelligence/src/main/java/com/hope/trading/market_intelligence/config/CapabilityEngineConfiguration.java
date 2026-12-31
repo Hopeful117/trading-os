@@ -37,8 +37,9 @@ public class CapabilityEngineConfiguration {
 
     @Bean(destroyMethod = "close")
     LocalCapabilityExecutor localCapabilityExecutor(
-            @Value("${intelligence.capabilities.parallelism:4}") int parallelism) {
-        return new LocalCapabilityExecutor(parallelism);
+            @Value("${intelligence.capabilities.parallelism:4}") int parallelism,
+            @Value("${intelligence.ai.parallelism:2}") int aiParallelism) {
+        return new LocalCapabilityExecutor(parallelism, aiParallelism);
     }
 
 
