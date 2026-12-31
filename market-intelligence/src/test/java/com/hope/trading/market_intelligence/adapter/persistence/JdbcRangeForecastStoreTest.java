@@ -63,16 +63,19 @@ class JdbcRangeForecastStoreTest {
         store.record(new RecordedForecast(value.forecastId(), market, value.symbol(), value.method(), value.startsAt(),
                 value.endsAt(), value.recordedAt(), value.values(), value.usual(), value.status(), null, null,
                 value.touches(), AnnouncementCheck.Status.ANNOUNCEMENT,
-                List.of(AnnouncementCheck.Category.US_CPI, AnnouncementCheck.Category.ECB)));
+                List.of(AnnouncementCheck.Category.US_CPI, AnnouncementCheck.Category.ECB),
+                java.util.stream.Stream.of("2", "3", "4", "5").map(BigDecimal::new).toList()));
         store.record(forecast(market, START.plusSeconds(3600), START.plusSeconds(3700), "1", Status.PENDING, null));
 
         assertThat(store.forecasts(market, "M")).satisfiesExactly(kept -> {
             assertThat(kept.announcementStatus()).isEqualTo(AnnouncementCheck.Status.ANNOUNCEMENT);
             assertThat(kept.announcementCategories())
                     .containsExactly(AnnouncementCheck.Category.US_CPI, AnnouncementCheck.Category.ECB);
+            assertThat(kept.widened()).extracting(BigDecimal::intValue).containsExactly(2, 3, 4, 5);
         }, older -> {
             assertThat(older.announcementStatus()).isNull();
             assertThat(older.announcementCategories()).isEmpty();
+            assertThat(older.widened()).isEmpty();
         });
     }
 
@@ -97,7 +100,7 @@ class JdbcRangeForecastStoreTest {
                 value.endsAt(), value.recordedAt(), value.values(), value.usual(), Status.VERIFIED,
                 new BigDecimal(range), value.endsAt(),
                 List.of(new Touch(10, new BigDecimal("0.001"), 40, 30, true, false)), value.announcementStatus(),
-                value.announcementCategories());
+                value.announcementCategories(), value.widened());
     }
 
     private static RecordedForecast forecast(UUID market, Instant start, Instant recorded, String value, Status status,
@@ -105,6 +108,6 @@ class JdbcRangeForecastStoreTest {
         List<BigDecimal> values = java.util.Collections.nCopies(4, new BigDecimal(value));
         return new RecordedForecast(UUID.randomUUID(), market, "EUR/USD", "M", start, start.plus(Duration.ofHours(4)),
                 recorded, values, values, status, range, null,
-                List.of(new Touch(10, new BigDecimal("0.001"), 40, 30, null, null)), null, List.of());
+                List.of(new Touch(10, new BigDecimal("0.001"), 40, 30, null, null)), null, List.of(), List.of());
     }
 }

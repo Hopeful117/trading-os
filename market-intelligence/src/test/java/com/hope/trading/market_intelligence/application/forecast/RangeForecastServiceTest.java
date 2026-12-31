@@ -181,7 +181,7 @@ class RangeForecastServiceTest {
             Instant start = NOON.plus(Duration.ofHours(index));
             return new RecordedForecast(UUID.randomUUID(), MARKET, "EUR/USD", RangeForecastCalculator.METHOD, start,
                     start.plus(Duration.ofHours(4)), start, numbers(1, 2, 3, 4), numbers(6, 7, 8, 9), Status.VERIFIED,
-                    new BigDecimal(real), start.plus(Duration.ofHours(4)), List.of(), null, List.of());
+                    new BigDecimal(real), start.plus(Duration.ofHours(4)), List.of(), null, List.of(), List.of());
         }).toList();
     }
 
@@ -213,6 +213,38 @@ class RangeForecastServiceTest {
     }
 
     @Test
+    void recordsTheWiderValuesWithoutShowingThem() {
+        List<BigDecimal> shown = service.read(MARKET).levels().stream().map(RangeForecast.Level::range).toList();
+        announced = new AnnouncementCheck(AnnouncementCheck.Status.ANNOUNCEMENT, List.of(new AnnouncementCheck.Item(
+                AnnouncementCheck.Category.FED, "FOMC Rate Decision", NOON.plusSeconds(5400), List.of("USD"))),
+                List.of(), List.of(), AnnouncementCheck.PAST);
+
+        assertThat(service.read(MARKET).levels()).extracting(RangeForecast.Level::range).isEqualTo(shown);
+        recorder.recordAll();
+        RecordedForecast recorded = store.values.get(NOON);
+
+        assertThat(recorded.method()).isEqualTo(RangeForecastCalculator.METHOD);
+        assertThat(recorded.values()).isEqualTo(shown);
+        // With a Federal Reserve decision, the table puts every level far above V1.
+        for (int level = 0; level < 4; level++) {
+            assertThat(recorded.widened().get(level)).isGreaterThan(recorded.values().get(level));
+        }
+    }
+
+    @Test
+    void recordsNoWiderValueWithoutAnAnnouncementOrOnAMarketThatWasNotMeasured() {
+        recorder.recordAll();
+        assertThat(store.values.get(NOON).widened()).isEmpty();
+
+        announced = new AnnouncementCheck(AnnouncementCheck.Status.ANNOUNCEMENT, List.of(new AnnouncementCheck.Item(
+                AnnouncementCheck.Category.US_CPI, "CPI (Consumer Price Index)", NOON.plusSeconds(9000),
+                List.of("USD"))), List.of(), List.of(), null);
+        now = now.plus(Duration.ofHours(1));
+        recorder.recordAll();
+        assertThat(store.values.get(NOON.plus(Duration.ofHours(1))).widened()).isEmpty();
+    }
+
+    @Test
     void countsTheResultsByWhatTheCalendarSaid() {
         List<RecordedForecast> results = new ArrayList<>(verified(2, "2"));
         results.addAll(stated(verified(3, "7"), AnnouncementCheck.Status.ANNOUNCEMENT));
@@ -232,7 +264,7 @@ class RangeForecastServiceTest {
         return forecasts.stream().map(value -> new RecordedForecast(value.forecastId(), value.marketId(),
                 value.symbol(), value.method(), value.startsAt(), value.endsAt(), value.recordedAt(), value.values(),
                 value.usual(), value.status(), value.realRange(), value.verifiedAt(), value.touches(), status,
-                List.of())).toList();
+                List.of(), value.widened())).toList();
     }
 
     @Test

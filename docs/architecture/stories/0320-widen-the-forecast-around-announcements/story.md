@@ -77,6 +77,12 @@ The values for 10 and 50 were respected 17 % and 59 % of the time: V2 is a littl
 The values for 10, 50 and 90 and the figures by category are descriptions. On a failure, nothing is delivered, the result is
 written, the warning of Story 0319 stays, and these prices are no longer proof for a variant.
 
+## Hidden Calculation
+
+For each forecast that the recorder keeps with a release on EUR/USD or GBP/USD, Java also writes the four V2 values
+(`widened_10` to `widened_90`, migration V43). No answer and no page reads them, and no score is calculated. The records are
+kept for two years instead of one, so that the check still has its first month.
+
 ## Out of Scope
 
 The chances of `check_trade_idea` (they still ignore announcements), the direction, other markets, risk, plans, orders.
@@ -85,8 +91,8 @@ The chances of `check_trade_idea` (they still ignore announcements), the directi
 
 - [x] The table is calculated once, committed with the fingerprint of its prices, and uses no price after June 2026.
 - [x] The quick filter is run once and its result is written, also if negative.
-- [ ] Java gives V2 only for a window with a release of EUR/USD or GBP/USD, and records it before the result is known.
-- [ ] No answer and no page shows a V2 value before the check passes. No V1 value changes.
+- [x] Java gives V2 only for a window with a release of EUR/USD or GBP/USD, and records it before the result is known.
+- [x] No answer and no page shows a V2 value before the check passes. No V1 value changes.
 - [ ] The check is run once, at 60 announcement dates.
 
 ## Validation

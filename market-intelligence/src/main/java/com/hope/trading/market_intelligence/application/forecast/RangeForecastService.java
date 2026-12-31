@@ -91,6 +91,16 @@ public class RangeForecastService {
                 announcements(marketId, result));
     }
 
+    /**
+     * The values of {@code RANGE_4H_V2}, for the record only (Story 0320). None without an announcement, or on a market
+     * where its effect was not measured.
+     */
+    static List<BigDecimal> widened(RangeForecastCalculator.Result result, AnnouncementCheck announced,
+                                    History history) {
+        return announced.measured() == null ? List.of()
+                : rounded(WidenedRange.values(result.values(), announced.categories()), history);
+    }
+
     AnnouncementCheck announcements(UUID marketId, RangeForecastCalculator.Result result) {
         return announcements.check(marketId, result.startsAt(), result.endsAt());
     }

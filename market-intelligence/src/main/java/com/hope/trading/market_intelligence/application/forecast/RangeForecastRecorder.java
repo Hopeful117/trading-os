@@ -25,7 +25,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Service
 public class RangeForecastRecorder {
     private static final Logger log = LoggerFactory.getLogger(RangeForecastRecorder.class);
-    static final Duration RETENTION = Duration.ofDays(365);
+    /** Two years: the check of Story 0320 needs more than one. */
+    static final Duration RETENTION = Duration.ofDays(730);
     static final Duration LATEST = Duration.ofMinutes(30);
 
     private final RangeForecastService forecasts;
@@ -90,6 +91,7 @@ public class RangeForecastRecorder {
         store.record(new RecordedForecast(UUID.randomUUID(), marketId, symbol, RangeForecastCalculator.METHOD,
                 calculated.result().startsAt(), calculated.result().endsAt(), now, calculated.values(),
                 calculated.usual(), RecordedForecast.Status.PENDING, null, null, calculated.touches(),
-                announcements.status(), announcements.categories()));
+                announcements.status(), announcements.categories(),
+                RangeForecastService.widened(calculated.result(), announcements, history)));
     }
 }
