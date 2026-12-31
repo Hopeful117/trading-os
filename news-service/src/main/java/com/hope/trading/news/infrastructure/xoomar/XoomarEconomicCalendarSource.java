@@ -1,13 +1,18 @@
 package com.hope.trading.news.infrastructure.xoomar;
 
 import com.hope.trading.news.application.CalendarBook;
+import com.hope.trading.news.application.CalendarHistory;
 import com.hope.trading.news.application.CalendarRead;
 import com.hope.trading.news.application.EconomicCalendarSourcePort;
 import com.hope.trading.news.config.XoomarProperties;
+import com.hope.trading.news.domain.AnnouncementState;
+import com.hope.trading.news.domain.AnnouncementState.TimePrecision;
 import com.hope.trading.news.domain.CalendarAnnouncement;
 import com.hope.trading.news.domain.EconomicEvent;
 import com.hope.trading.news.domain.EconomicEventStatus;
 import com.hope.trading.news.domain.ImpactLevel;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +39,7 @@ import java.util.Set;
 @Component
 @ConditionalOnProperty(prefix = "news.xoomar", name = "enabled", havingValue = "true")
 public class XoomarEconomicCalendarSource implements EconomicCalendarSourcePort {
+    private static final Logger log = LoggerFactory.getLogger(XoomarEconomicCalendarSource.class);
     private static final String SOURCE_NAME = "xoomar";
     private static final String NORMALIZATION_VERSION = "xoomar-v1";
 
@@ -43,10 +49,12 @@ public class XoomarEconomicCalendarSource implements EconomicCalendarSourcePort 
 
     private final RestClient client;
     private final CalendarBook book;
+    private final CalendarHistory history;
 
     @Autowired
     public XoomarEconomicCalendarSource(RestClient.Builder restClientBuilder,
-                                       XoomarProperties properties, CalendarBook book) {
+                                       XoomarProperties properties, CalendarBook book,
+                                       CalendarHistory history) {
         properties.validate();
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofSeconds(5));
@@ -56,15 +64,17 @@ public class XoomarEconomicCalendarSource implements EconomicCalendarSourcePort 
                 .baseUrl(properties.baseUrl().toString())
                 .build();
         this.book = book;
+        this.history = history;
         book.register(SOURCE_NAME);
     }
 
-    XoomarEconomicCalendarSource(RestClient client, CalendarBook book) {
+    XoomarEconomicCalendarSource(RestClient client, CalendarBook book, CalendarHistory history) {
         this.client = client;
         this.book = book;
+        this.history = history;
     }
 
-    /** Also gives this read to the {@link CalendarBook}, so that one request serves both uses. */
+    /** Also gives this read to the {@link CalendarBook} and the {@link CalendarHistory}: one request, three uses. */
 
     @Override
     public List<EconomicEvent> economicEvents(Instant from, Instant to) {
@@ -89,6 +99,7 @@ public class XoomarEconomicCalendarSource implements EconomicCalendarSourcePort 
             book.publish(new CalendarRead(SOURCE_NAME, fetchedAt, from, to, Set.of("US"), coveredCurrencies(),
                     response.data().stream().filter(event -> event != null && hasText(event.eventName()))
                             .map(XoomarEconomicCalendarSource::toAnnouncement).filter(Objects::nonNull).toList()));
+            keep(response.data(), fetchedAt);
             return response.data().stream()
                     .filter(event -> event != null && hasText(event.eventName()))
                     .map(event -> toDomain(event, sourceUpdatedAt, fetchedAt))
@@ -137,12 +148,38 @@ public class XoomarEconomicCalendarSource implements EconomicCalendarSourcePort 
             return null;
         }
         OffsetDateTime time = scheduledAt.atOffset(ZoneOffset.UTC);
-        // A date without an hour is read as midnight UTC, and no covered agency publishes at that time.
-        boolean dayOnly = time.toLocalTime().equals(LocalTime.MIDNIGHT);
+        boolean dayOnly = isDayOnly(scheduledAt);
         return new CalendarAnnouncement(SOURCE_NAME, event.eventName(), event.source(), event.countryCode(),
                 event.periodLabel(), time.toLocalDate(), dayOnly ? null : scheduledAt, mapImpact(event.importance()),
                 currencies(event), value(event.previous()), value(event.forecast()), value(event.actual()),
                 event.unit());
+    }
+
+    /** The history never makes the calendar read fail. */
+    private void keep(List<XoomarCalendarEvent> events, Instant readAt) {
+        try {
+            history.save(events.stream().filter(event -> event != null && hasText(event.eventName()))
+                    .map(XoomarEconomicCalendarSource::toState).filter(Objects::nonNull).toList(), readAt, false);
+        } catch (RuntimeException exception) {
+            log.warn("XOOMAR calendar history not recorded errorType={} message={}",
+                    exception.getClass().getSimpleName(), exception.getMessage());
+        }
+    }
+
+    private static AnnouncementState toState(XoomarCalendarEvent event) {
+        Instant scheduledAt = parseInstant(event.scheduledAt());
+        if (scheduledAt == null) {
+            return null;
+        }
+        return new AnnouncementState(SOURCE_NAME, event.sourceEventId(), event.eventId(), event.eventName(),
+                event.source(), event.countryCode(), currencies(event), event.periodLabel(), scheduledAt,
+                isDayOnly(scheduledAt) ? TimePrecision.DAY : TimePrecision.EXACT, mapImpact(event.importance()),
+                value(event.previous()), null, value(event.forecast()), value(event.actual()), event.unit(), null);
+    }
+
+    /** A date without an hour is read as midnight UTC, and no covered agency publishes at that time. */
+    private static boolean isDayOnly(Instant scheduledAt) {
+        return scheduledAt.atOffset(ZoneOffset.UTC).toLocalTime().equals(LocalTime.MIDNIGHT);
     }
 
     @Override
