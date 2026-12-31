@@ -1,0 +1,65 @@
+# Story 0320: Widen the Forecast When an Economic Announcement Falls in Its Four Hours
+
+**Status:** Scope, protocol and thresholds approved by the human engineer on 2026-12-31, before any result was known
+**Modules:** `research/ml`, `market-intelligence`; the display (`mcp-adapter`, `trading-os-web`) only if the check passes
+**Relevant ADRs:** ADR-113 (amended by this Story), ADR-097 (unchanged)
+**Depends on:** Story 0319
+
+## Goal
+
+With an announcement inside the four hours, the value "8 times out of 10" of `RANGE_4H_V1` is respected only 26 % to 32 %
+of the time (Story 0317). `RANGE_4H_V2` gives wider values for these windows, and is shown only if it passes on new prices.
+
+## Method, Fixed in Advance
+
+- Markets: EUR/USD and GBP/USD. The six categories of Story 0319.
+- Without an announcement, on another market or with an unreadable calendar: V1, unchanged.
+- For a category c and a level n (10, 50, 80, 90): q(c,n) = the quantile n of "real range / V1 median" over the windows of
+  April 2020 to June 2026 that contain a release of c, both pairs together. The quantile is interpolated as in
+  `RangeForecastCalculator`.
+- V2(n) = the larger of V1(n) and V1 median x q(c,n). With several categories, the largest value at each level.
+- The table q is calculated once, versioned with the fingerprint of its prices, and never calculated again.
+
+## Steps
+
+1. **Table.** A script in `research/ml`, from the V1 replay of Story 0317.
+2. **Quick filter, January 2016 to March 2020, once.** Official release times of this period and 15-minute candles (cTrader,
+   else Dukascopy). Thresholds 1, 3 and 4 below. A failure stops the Story. A success proves nothing.
+3. **Calculation not shown:** V2 is calculated and recorded beside V1, before the result is known.
+4. **Check, once.**
+5. **Display,** only if the check passes, in the same Story.
+
+## New Prices
+
+- Start: the later of 1 January 2027 and the day the table is merged.
+- End: the day 60 distinct announcement dates are reached (a date counts once for both pairs).
+- Official calculation: a replay of the Java code on the cTrader candles of the whole period, with the frozen table and the
+  official release times. A machine that was off loses no window.
+- No intermediate score is calculated or read.
+
+## Thresholds (all needed, on the windows with a release)
+
+1. Pinball loss of the four values, both pairs, at least 5 % lower than V1.
+2. 95 % interval of the gain above zero, one week counting as one.
+3. Gain positive on EUR/USD and on GBP/USD.
+4. "8 times out of 10" respected 72 % to 88 % of the time, both pairs together.
+5. The live calendar recognised at least 95 % of the official releases, measured with the records that are not shown.
+
+The values for 10, 50 and 90 and the figures by category are descriptions. On a failure, nothing is delivered, the result is
+written, the warning of Story 0319 stays, and these prices are no longer proof for a variant.
+
+## Out of Scope
+
+The chances of `check_trade_idea` (they still ignore announcements), the direction, other markets, risk, plans, orders.
+
+## Acceptance Criteria
+
+- [ ] The table is calculated once, committed with the fingerprint of its prices, and uses no price after June 2026.
+- [ ] The quick filter is run once and its result is written, also if negative.
+- [ ] Java gives V2 only for a window with a release of EUR/USD or GBP/USD, and records it before the result is known.
+- [ ] No answer and no page shows a V2 value before the check passes. No V1 value changes.
+- [ ] The check is run once, at 60 announcement dates.
+
+## Validation
+
+Tests of `research/ml` and of Market Intelligence (including the migration).
