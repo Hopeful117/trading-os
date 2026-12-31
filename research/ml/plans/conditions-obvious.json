@@ -1,0 +1,12 @@
+{
+  "hypotheses": [
+    {"id": "O1", "facts": ["YEAR_END"], "claim": "NARROWER", "mechanism": "Few participants around the end of the year."},
+    {"id": "O2", "facts": ["US_HOLIDAY"], "claim": "NARROWER", "mechanism": "The American market is closed."},
+    {"id": "O3", "facts": ["DAY_BEFORE_US_HOLIDAY", "NEW_YORK_AFTERNOON"], "claim": "NARROWER", "mechanism": "Traders leave early before a holiday."},
+    {"id": "O4", "facts": ["FRIDAY", "NEW_YORK_AFTERNOON"], "claim": "NARROWER", "mechanism": "Little activity before the weekend."},
+    {"id": "O5", "facts": ["RELEASE_JUST_PASSED"], "claim": "WIDER", "mechanism": "The market still digests the figure."},
+    {"id": "O6", "facts": ["FED_COMING"], "claim": "NARROWER", "mechanism": "The market waits for the Fed."},
+    {"id": "O7", "facts": ["LAST_4H_WIDE", "OTHER_PAIR_WIDE"], "claim": "WIDER", "mechanism": "Activity of the whole dollar market lasts."},
+    {"id": "O8", "facts": ["MONTH_END", "NEW_YORK_MORNING"], "claim": "WIDER", "mechanism": "Orders of the end of the month."}
+  ]
+}
