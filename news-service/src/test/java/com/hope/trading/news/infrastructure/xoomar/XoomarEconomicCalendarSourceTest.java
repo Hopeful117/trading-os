@@ -7,11 +7,19 @@ import org.springframework.web.client.RestClient;
 
 import java.time.Instant;
 import com.hope.trading.news.application.CalendarBook;
+import com.hope.trading.news.application.CalendarHistory;
 import com.hope.trading.news.config.NewsProviderProperties;
 import com.hope.trading.news.config.XoomarProperties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
@@ -20,6 +28,24 @@ import static org.springframework.http.HttpStatus.TOO_MANY_REQUESTS;
 
 class XoomarEconomicCalendarSourceTest {
     private final CalendarBook book = new CalendarBook(new NewsProviderProperties());
+    private final CalendarHistory history = mock(CalendarHistory.class);
+
+    @Test
+    void keepsWhatItReadAndSurvivesAHistoryFailure() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://xoomar.test");
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("https://xoomar.test/api/markets/calendar?from=2026-10-05&to=2026-10-12"))
+                .andRespond(withSuccess("""
+                        {"data": [{"id": "x1", "eventName": "CPI", "source": "bls", "forecast": 0.4,
+                                   "scheduledAt": "2026-10-08T12:30:00.000Z"}]}""", MediaType.APPLICATION_JSON));
+        doThrow(new IllegalStateException("database down")).when(history).save(any(), any(), anyBoolean());
+
+        var events = new XoomarEconomicCalendarSource(builder.build(), book, history).economicEvents(FROM, TO);
+
+        assertThat(events).hasSize(1);
+        verify(history).save(argThat(states -> states.size() == 1 && states.getFirst().externalId().equals("x1")
+                && states.getFirst().forecastValue().equals("0.4")), any(), eq(false));
+    }
 
     @Test
     void givesItsLastReadToTheCalendarOfClaude() {
@@ -32,7 +58,7 @@ class XoomarEconomicCalendarSourceTest {
                            "scheduledAt": "2026-10-08T12:30:00.000Z", "previous": 0.3, "unit": "% m/m"},
                           {"eventName": "Survey", "source": "unknown", "scheduledAt": "2026-10-09"}
                         ]}""", MediaType.APPLICATION_JSON));
-        new XoomarEconomicCalendarSource(builder.build(), book).economicEvents(FROM, TO);
+        new XoomarEconomicCalendarSource(builder.build(), book, history).economicEvents(FROM, TO);
 
         var snapshot = book.between(FROM, TO, Instant.now());
         assertThat(snapshot.sources()).singleElement().satisfies(source -> {
@@ -56,7 +82,7 @@ class XoomarEconomicCalendarSourceTest {
     void buildsTheConfiguredProviderClient() {
         XoomarProperties properties = new XoomarProperties();
 
-        assertThat(new XoomarEconomicCalendarSource(RestClient.builder(), properties, book)).isNotNull();
+        assertThat(new XoomarEconomicCalendarSource(RestClient.builder(), properties, book, history)).isNotNull();
     }
 
     private static final Instant FROM = Instant.parse("2026-10-05T00:00:00Z");
@@ -102,7 +128,7 @@ class XoomarEconomicCalendarSourceTest {
                         }
                         """, MediaType.APPLICATION_JSON));
 
-        XoomarEconomicCalendarSource source = new XoomarEconomicCalendarSource(client, book);
+        XoomarEconomicCalendarSource source = new XoomarEconomicCalendarSource(client, book, history);
 
         var events = source.economicEvents(FROM, TO);
 
@@ -147,7 +173,7 @@ class XoomarEconomicCalendarSourceTest {
         server.expect(requestTo("https://xoomar.test/api/markets/calendar?from=2026-10-05&to=2026-10-12"))
                 .andRespond(withSuccess(payload, MediaType.APPLICATION_JSON));
 
-        XoomarEconomicCalendarSource source = new XoomarEconomicCalendarSource(client, book);
+        XoomarEconomicCalendarSource source = new XoomarEconomicCalendarSource(client, book, history);
 
         String firstIdentity = source.economicEvents(FROM, TO).getFirst().sourceEventId();
         String secondIdentity = source.economicEvents(FROM, TO).getFirst().sourceEventId();
@@ -169,7 +195,7 @@ class XoomarEconomicCalendarSourceTest {
                         ]}
                         """, MediaType.APPLICATION_JSON));
 
-        var events = new XoomarEconomicCalendarSource(client, book).economicEvents(FROM, TO);
+        var events = new XoomarEconomicCalendarSource(client, book, history).economicEvents(FROM, TO);
 
         assertThat(events).hasSize(2);
         assertThat(events.get(0).sourceEventId()).isNotEqualTo(events.get(1).sourceEventId());
@@ -184,7 +210,7 @@ class XoomarEconomicCalendarSourceTest {
         server.expect(requestTo("https://xoomar.test/api/markets/calendar?from=2026-10-05&to=2026-10-12"))
                 .andRespond(withStatus(TOO_MANY_REQUESTS));
 
-        XoomarEconomicCalendarSource source = new XoomarEconomicCalendarSource(client, book);
+        XoomarEconomicCalendarSource source = new XoomarEconomicCalendarSource(client, book, history);
 
         assertThatThrownBy(() -> source.economicEvents(FROM, TO))
                 .isInstanceOf(XoomarEconomicCalendarSourceException.class)
@@ -204,7 +230,7 @@ class XoomarEconomicCalendarSourceTest {
                         ]}
                         """, MediaType.APPLICATION_JSON));
 
-        var events = new XoomarEconomicCalendarSource(client, book).economicEvents(FROM, TO);
+        var events = new XoomarEconomicCalendarSource(client, book, history).economicEvents(FROM, TO);
 
         assertThat(events).hasSize(1);
         assertThat(events.getFirst().impact()).hasToString("UNKNOWN");
@@ -214,7 +240,7 @@ class XoomarEconomicCalendarSourceTest {
     void rejectsAnUnboundedCalendarWindowBeforeCallingProvider() {
         RestClient client = RestClient.builder().baseUrl("https://xoomar.test").build();
         Instant to = FROM.plusSeconds(32L * 86400L);
-        XoomarEconomicCalendarSource source = new XoomarEconomicCalendarSource(client, book);
+        XoomarEconomicCalendarSource source = new XoomarEconomicCalendarSource(client, book, history);
 
         assertThatThrownBy(() -> source.economicEvents(FROM, to))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -228,7 +254,7 @@ class XoomarEconomicCalendarSourceTest {
         RestClient client = builder.build();
         server.expect(requestTo("https://xoomar.test/api/markets/calendar?from=2026-10-05&to=2026-10-12"))
                 .andRespond(withServerError());
-        XoomarEconomicCalendarSource source = new XoomarEconomicCalendarSource(client, book);
+        XoomarEconomicCalendarSource source = new XoomarEconomicCalendarSource(client, book, history);
 
         assertThatThrownBy(() -> source.economicEvents(FROM, TO))
                 .isInstanceOf(XoomarEconomicCalendarSourceException.class)
@@ -247,7 +273,7 @@ class XoomarEconomicCalendarSourceTest {
                           {"id": "b", "eventName": "Other", "source": "unknown", "importance": "high",
                            "scheduledAt": "2026-10-08T12:30:00Z"}]}
                         """, MediaType.APPLICATION_JSON));
-        XoomarEconomicCalendarSource source = new XoomarEconomicCalendarSource(builder.build(), book);
+        XoomarEconomicCalendarSource source = new XoomarEconomicCalendarSource(builder.build(), book, history);
 
         var events = source.economicEvents(FROM, TO);
 
