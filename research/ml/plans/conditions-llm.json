@@ -1,0 +1,116 @@
+{
+  "hypotheses" : [ {
+    "id" : "H01",
+    "facts" : [ "FRIDAY" ],
+    "claim" : "NARROWER",
+    "mechanism" : "Position reduction and fewer fresh commitments before the weekend can suppress the subsequent four-hour range."
+  }, {
+    "id" : "H02",
+    "facts" : [ "MONDAY" ],
+    "claim" : "WIDER",
+    "mechanism" : "Reopening flows and weekend information can create delayed price discovery at the start of the trading week."
+  }, {
+    "id" : "H03",
+    "facts" : [ "MONTH_END" ],
+    "claim" : "WIDER",
+    "mechanism" : "Portfolio rebalancing and benchmark-related flows can increase currency-market activity near month-end."
+  }, {
+    "id" : "H04",
+    "facts" : [ "MONTH_START" ],
+    "claim" : "WIDER",
+    "mechanism" : "New allocation and hedging flows at the start of a month can produce additional order imbalance."
+  }, {
+    "id" : "H05",
+    "facts" : [ "QUARTER_END" ],
+    "claim" : "WIDER",
+    "mechanism" : "Quarterly portfolio rebalancing and reporting flows can increase execution pressure."
+  }, {
+    "id" : "H06",
+    "facts" : [ "YEAR_END" ],
+    "claim" : "NARROWER",
+    "mechanism" : "Thin participation and reduced risk-taking around year-end can limit realized movement."
+  }, {
+    "id" : "H07",
+    "facts" : [ "US_HOLIDAY" ],
+    "claim" : "NARROWER",
+    "mechanism" : "Lower participation and reduced US liquidity can compress the spot range."
+  }, {
+    "id" : "H08",
+    "facts" : [ "DAY_BEFORE_US_HOLIDAY" ],
+    "claim" : "NARROWER",
+    "mechanism" : "Early position squaring and reduced activity ahead of a US holiday can reduce movement."
+  }, {
+    "id" : "H09",
+    "facts" : [ "CLOCKS_APART" ],
+    "claim" : "WIDER",
+    "mechanism" : "The temporary overlap mismatch can alter liquidity handoffs and concentrate order flow at unusual times."
+  }, {
+    "id" : "H10",
+    "facts" : [ "ASIA" ],
+    "claim" : "NARROWER",
+    "mechanism" : "Lower participation and generally thinner event flow during the Asian window can constrain the range."
+  }, {
+    "id" : "H11",
+    "facts" : [ "LONDON_MORNING" ],
+    "claim" : "WIDER",
+    "mechanism" : "The London open brings a liquidity transition and concentrated European order flow."
+  }, {
+    "id" : "H12",
+    "facts" : [ "NEW_YORK_AFTERNOON" ],
+    "claim" : "NARROWER",
+    "mechanism" : "Late-session participation typically declines after the main New York activity period."
+  }, {
+    "id" : "H13",
+    "facts" : [ "LAST_4H_WIDE" ],
+    "claim" : "NARROWER",
+    "mechanism" : "A recent volatility burst may be followed by temporary exhaustion and mean reversion."
+  }, {
+    "id" : "H14",
+    "facts" : [ "LAST_4H_CALM" ],
+    "claim" : "WIDER",
+    "mechanism" : "A compressed recent range can precede volatility release as orders accumulate near the market."
+  }, {
+    "id" : "H15",
+    "facts" : [ "LAST_DAY_WIDE" ],
+    "claim" : "NARROWER",
+    "mechanism" : "An unusually broad preceding day may induce consolidation and partial volatility normalization."
+  }, {
+    "id" : "H16",
+    "facts" : [ "LAST_DAY_QUIET" ],
+    "claim" : "WIDER",
+    "mechanism" : "An unusually quiet preceding day may reflect stored imbalance before a subsequent expansion."
+  }, {
+    "id" : "H17",
+    "facts" : [ "LARGE_LAST_HOUR" ],
+    "claim" : "WIDER",
+    "mechanism" : "A very large latest hour can signal an active information or order-flow regime that persists briefly."
+  }, {
+    "id" : "H18",
+    "facts" : [ "STRONG_MOVE_24H" ],
+    "claim" : "NARROWER",
+    "mechanism" : "A strong one-day displacement can trigger profit-taking and temporary consolidation."
+  }, {
+    "id" : "H19",
+    "facts" : [ "OTHER_PAIR_WIDE" ],
+    "claim" : "WIDER",
+    "mechanism" : "Volatility in the other major pair can signal a shared macro or dollar-flow shock affecting this pair."
+  }, {
+    "id" : "H20",
+    "facts" : [ "PAIRS_DIVERGE" ],
+    "claim" : "WIDER",
+    "mechanism" : "Large cross-pair divergence can indicate unresolved currency-specific repricing and continued discovery."
+  } ],
+  "wishlist" : [ ],
+  "provenance" : {
+    "executionId" : "d94d4179-f84f-45d0-82e4-ff62895e930e",
+    "contextDigest" : "15b9de32aae28f0f9e5e5361fcd68e3bbb63f9d2317b1a5038b176832cc0a04f",
+    "facts" : [ "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "MONTH_END", "MONTH_START", "QUARTER_END", "YEAR_END", "US_HOLIDAY", "DAY_BEFORE_US_HOLIDAY", "CLOCKS_APART", "ASIA", "LONDON_MORNING", "NEW_YORK_MORNING", "NEW_YORK_AFTERNOON", "LAST_4H_WIDE", "LAST_4H_CALM", "LAST_DAY_WIDE", "LAST_DAY_QUIET", "LARGE_LAST_HOUR", "STRONG_MOVE_24H", "BROKE_THE_DAY", "NEAR_DAY_LEVEL", "NEAR_WEEK_LEVEL", "OTHER_PAIR_WIDE", "OTHER_PAIR_CALM", "PAIRS_DIVERGE", "RELEASE_JUST_PASSED", "RELEASE_YESTERDAY", "RELEASE_COMING", "FED_JUST_PASSED", "FED_COMING" ],
+    "provider" : "openai_chatgpt",
+    "model" : "gpt-5.6-luna",
+    "classification" : "EXTERNAL_MODEL",
+    "contractVersion" : "condition-discovery-v1",
+    "instruction" : "You propose hypotheses. Quantitative research judges them, and you judge nothing. Return only JSON matching the schema, with exactly 20 different hypotheses. Each one uses one or two different facts of the authorized list, a claim WIDER or NARROWER, and a short mechanism. Never invent a fact, a price or a result. Put ideas that need other facts in wishlist.",
+    "invocationAt" : "2026-12-31T22:07:04.456338Z",
+    "completionAt" : "2026-12-31T22:07:29.820616Z"
+  }
+}
