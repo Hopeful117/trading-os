@@ -45,4 +45,4 @@ Rules 2, 6 and 7 were amended on 2026-12-31 for Story 0320.
 - The trader sees when a forecast stops being right, without another study.
 - The first days show a forecast without proof.
 - Forecasts of neighbouring hours share prices. 100 results are worth about 25 independent ones, so the first conclusion is weak.
-- The records are kept for one year. They are not evidence to validate a strategy.
+- The records are kept for two years (one before Story 0320, whose check is longer than a year). They are not evidence to validate a strategy.

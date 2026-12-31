@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.stream.Collectors;
 import java.util.Arrays;
 import java.sql.ResultSet;
@@ -35,14 +36,16 @@ public class JdbcRangeForecastStore implements RangeForecastStore {
     public void record(RecordedForecast value) {
         int added = jdbc.update("INSERT INTO range_forecasts (forecast_id, market_id, symbol, method, starts_at, ends_at,"
                         + " recorded_at, range_10, range_50, range_80, range_90, usual_10, usual_50, usual_80,"
-                        + " usual_90, status, announcement_status, announcement_categories)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                        + " usual_90, status, announcement_status, announcement_categories, widened_10, widened_50,"
+                        + " widened_80, widened_90)"
+                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
                 value.forecastId(), value.marketId(), value.symbol(), value.method(), at(value.startsAt()),
                 at(value.endsAt()), at(value.recordedAt()), value.values().get(0), value.values().get(1),
                 value.values().get(2), value.values().get(3), value.usual().get(0), value.usual().get(1),
                 value.usual().get(2), value.usual().get(3), value.status().name(),
                 value.announcementStatus() == null ? null : value.announcementStatus().name(),
-                value.announcementCategories().stream().map(Enum::name).collect(Collectors.joining(",")));
+                value.announcementCategories().stream().map(Enum::name).collect(Collectors.joining(",")),
+                widened(value, 0), widened(value, 1), widened(value, 2), widened(value, 3));
         // The first forecast stays.
         if (added == 0) return;
         value.touches().forEach(touch -> jdbc.update("INSERT INTO touch_forecasts (forecast_id, tenths_of_atr, distance,"
@@ -92,7 +95,17 @@ public class JdbcRangeForecastStore implements RangeForecastStore {
                 instant(row, "verified_at"),
                 touches.getOrDefault(row.getObject("forecast_id", UUID.class), List.of()),
                 announcementStatus(row.getString("announcement_status")),
-                categories(row.getString("announcement_categories")));
+                categories(row.getString("announcement_categories")), widened(row));
+    }
+
+    private static BigDecimal widened(RecordedForecast value, int level) {
+        return value.widened().isEmpty() ? null : value.widened().get(level);
+    }
+
+    private static List<BigDecimal> widened(ResultSet row) throws SQLException {
+        BigDecimal first = row.getBigDecimal("widened_10");
+        return first == null ? List.of() : List.of(first, row.getBigDecimal("widened_50"),
+                row.getBigDecimal("widened_80"), row.getBigDecimal("widened_90"));
     }
 
     private static AnnouncementCheck.Status announcementStatus(String value) {
