@@ -7,6 +7,7 @@ import com.hope.trading.market_intelligence.domain.context.ContextClassification
 import com.hope.trading.market_intelligence.domain.security.*;
 import com.hope.trading.market_intelligence.domain.thesis.MarketThesis;
 import com.hope.trading.market_intelligence.domain.capability.*;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -21,8 +22,13 @@ import java.util.Set;
 public final class HttpAiEngineDomainCapability implements Capability {
     private final AiEnginePort aiEnginePort;
 
-    public HttpAiEngineDomainCapability(AiEnginePort aiEnginePort) {
+    private final Duration timeout;
+
+    public HttpAiEngineDomainCapability(
+            AiEnginePort aiEnginePort,
+            @Value("${intelligence.ai.timeout:45s}") Duration timeout) {
         this.aiEnginePort = aiEnginePort;
+        this.timeout = timeout;
     }
 
     @Override
@@ -32,7 +38,8 @@ public final class HttpAiEngineDomainCapability implements Capability {
                 new CapabilityVersion("1.0.0"), CapabilityCategory.AI, ExecutionPolicy.ON_DEMAND,
                 com.hope.trading.market_intelligence.domain.capability.RetryPolicy.disabled(), List.of(),
                 List.of(new ProducedContribution.RecommendationContribution("ai-interpretation")),
-                Duration.ofSeconds(35), null);
+                // Above the capability's own limit, so that it cancels the call itself.
+                timeout.plusSeconds(5), null);
     }
 
     @Override
@@ -41,19 +48,15 @@ public final class HttpAiEngineDomainCapability implements Capability {
         Object authorizedContextValue = context.parameters().get("authorizedContext");
         if (!(thesisValue instanceof MarketThesis thesis)
                 || !(authorizedContextValue instanceof IntelligenceContext authorizedContext)) {
-            return CapabilityResult.noOpportunity(
-                    List.of("Market Thesis and authorized context are required for AI interpretation"),
-                    CapabilityCompleteness.DEGRADED);
+            throw new AiAnswerUnavailableException("Market Thesis and authorized context are required for AI interpretation");
         }
-        Duration executionTimeout = context.parameters().get("capabilityTimeout") instanceof Duration value
-                ? value : metadata().timeout();
         AiExecutionReference reference = aiEnginePort.submit(new AiAnalysisCommand(
                 context.analysisExecutionId(), List.of(metadata().id().value()), authorizedContext, thesis,
-                defaultPolicy(executionTimeout), new ExecutionTrace(
+                defaultPolicy(timeout), new ExecutionTrace(
                         context.analysisExecutionId(), context.analysisExecutionId().toString(),
                         context.analysisExecutionId().toString(), ServiceIdentity.marketIntelligence(),
                         AuthorizedCapability.SUBMIT_ANALYSIS, "v1", Instant.now())));
-        Instant deadline = Instant.now().plus(executionTimeout);
+        Instant deadline = Instant.now().plus(timeout);
         while (Instant.now().isBefore(deadline)) {
             var result = aiEnginePort.result(reference);
             if (result.isPresent()) {
@@ -62,22 +65,18 @@ public final class HttpAiEngineDomainCapability implements Capability {
             }
             AiExecutionProgress progress = aiEnginePort.progress(reference);
             if ("FAILED".equals(progress.status()) || "CANCELLED".equals(progress.status())) {
-                return CapabilityResult.noOpportunity(
-                        List.of("AI Engine execution " + progress.status() + ": " + progress.errorType()),
-                        CapabilityCompleteness.DEGRADED);
+                throw new AiAnswerUnavailableException("AI Engine execution " + progress.status() + ": " + progress.errorType());
             }
             try {
                 Thread.sleep(25);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 aiEnginePort.cancel(reference);
-                return CapabilityResult.noOpportunity(
-                        List.of("AI Engine execution interrupted"), CapabilityCompleteness.DEGRADED);
+                throw new AiAnswerUnavailableException("AI Engine execution interrupted");
             }
         }
         aiEnginePort.cancel(reference);
-        return CapabilityResult.noOpportunity(
-                List.of("AI Engine execution timed out"), CapabilityCompleteness.DEGRADED);
+        throw new AiAnswerUnavailableException("AI Engine execution timed out");
     }
 
     private AnalysisExecutionPolicy defaultPolicy(Duration timeout) {
