@@ -2,6 +2,8 @@ package com.hope.trading.news.infrastructure.biquote;
 
 import com.hope.trading.news.application.CalendarRead;
 import com.hope.trading.news.config.BiquoteProperties;
+import com.hope.trading.news.domain.AnnouncementState;
+import com.hope.trading.news.domain.AnnouncementState.TimePrecision;
 import com.hope.trading.news.domain.CalendarAnnouncement;
 import com.hope.trading.news.domain.ImpactLevel;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +34,7 @@ import java.util.stream.Stream;
 public class BiquoteCalendarSource {
     static final String SOURCE_NAME = "biquote";
     static final int LIMIT = 500;
+    private static final Duration SLICE = Duration.ofDays(14);
     /** Every country read, with its currency. The first country of a currency is the one it cannot do without. */
     private static final Map<String, List<String>> COUNTRIES_BY_CURRENCY = Map.of(
             "EUR", List.of("EU", "DE", "FR", "IT", "ES"),
@@ -77,12 +80,50 @@ public class BiquoteCalendarSource {
     }
 
     private List<CalendarAnnouncement> announcements(String country, String currency, Instant from, Instant to) {
+        return releases(country, from, to).stream()
+                .map(release -> announcement(release, country, currency)).toList();
+    }
+
+    /**
+     * The same calendar for the history (Story 0318), in slices short enough for one answer. An entry without name
+     * or time cannot be kept and is left out.
+     */
+    List<AnnouncementState> states(String country, String currency, Instant from, Instant to) {
+        List<AnnouncementState> states = new ArrayList<>();
+        for (Instant start = from; start.isBefore(to); start = start.plus(SLICE)) {
+            Instant end = start.plus(SLICE).isBefore(to) ? start.plus(SLICE) : to;
+            releases(country, start, end).stream()
+                    .filter(release -> release != null && release.time() != null && release.name() != null
+                            && !release.name().isBlank())
+                    .map(release -> state(release, country, currency))
+                    .forEach(states::add);
+        }
+        // Both ends of a slice are included, so an announcement on a limit comes twice.
+        return states.stream().distinct().toList();
+    }
+
+    private List<Release> releases(String country, Instant from, Instant to) {
         List<Release> releases = body("/api/calendar?from=" + from + "&to=" + to + "&countries=" + country
                 + "&limit=" + LIMIT, new ParameterizedTypeReference<List<Release>>() { });
         if (releases.size() >= LIMIT) {
             throw new IllegalStateException("The calendar of " + country + " is longer than one answer");
         }
-        return releases.stream().map(release -> announcement(release, country, currency)).toList();
+        return releases;
+    }
+
+    private static AnnouncementState state(Release release, String country, String currency) {
+        Instant time = OffsetDateTime.parse(release.time()).toInstant();
+        TimePrecision precision = switch (release.timeMode() == null ? ""
+                : release.timeMode().toLowerCase(Locale.ROOT)) {
+            case "exact" -> TimePrecision.EXACT;
+            case "tentative" -> TimePrecision.TENTATIVE;
+            default -> TimePrecision.DAY;
+        };
+        String id = release.id() != null ? release.id() : country + "|" + release.name() + "|" + release.time();
+        return new AnnouncementState(SOURCE_NAME, id, release.eventId(), release.name(), null, country,
+                List.of(currency), release.period(), time, precision, importance(release.importance()),
+                text(release.previous()), text(release.revisedPrevious()), text(release.forecast()),
+                text(release.actual()), release.unit(), release.multiplier());
     }
 
     private <T> List<T> body(String uri, ParameterizedTypeReference<List<T>> type) {
@@ -128,6 +169,7 @@ public class BiquoteCalendarSource {
 
     record Country(String code) { }
 
-    record Release(String time, String period, String name, String importance, String unit, String multiplier,
-                   BigDecimal actual, BigDecimal forecast, BigDecimal previous, String timeMode) { }
+    record Release(String id, String eventId, String time, String period, String name, String importance, String unit,
+                   String multiplier, BigDecimal actual, BigDecimal forecast, BigDecimal previous,
+                   BigDecimal revisedPrevious, String timeMode) { }
 }
