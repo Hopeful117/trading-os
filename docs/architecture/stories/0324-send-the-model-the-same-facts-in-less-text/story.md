@@ -98,3 +98,8 @@ simple, so a sample of answers is also read.
 * The export expands a recorded message, so a case is the same before and after this change.
 * Still open: the comparison on frozen cases.
 * One case replayed once on `gpt-5.6-luna` with the new form: completed in 21.4 s, nothing flagged. Not the comparison.
+
+## Next: Collect the Cases
+
+Run scans from the session of Monday 2027-01-04, on several markets and days: before it, markets are closed and the
+data stale. First check whether `market-tradeability-analysis` still fails with the market open.
