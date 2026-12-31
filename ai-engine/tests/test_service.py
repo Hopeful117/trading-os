@@ -4,6 +4,7 @@ from uuid import uuid4
 import pytest
 
 from app.application.service import InvalidInterpretation, InterpretationService
+from app.infrastructure.providers.mock import MockLLMProvider
 from app.domain.models import (
     Argument,
     AuthorizedContext,
@@ -261,3 +262,13 @@ def test_final_synthesis_cannot_request_another_analysis():
 
     with pytest.raises(InvalidInterpretation, match="cannot request"):
         InterpretationService(FinalRequestingProvider()).interpret(request)
+
+
+@pytest.mark.parametrize("provenance", [{"source": "market-data"}, {"sourceReference": None},
+                                        {"sourceReference": "not-a-uuid"}])
+def test_a_context_with_a_provenance_is_interpreted(provenance):
+    request = request_with([evidence()])
+    section = request.authorized_context.sections["MARKET_IDENTITY"]
+    request.authorized_context.sections["MARKET_IDENTITY"] = section.model_copy(update={"provenance": provenance})
+
+    assert InterpretationService(MockLLMProvider()).interpret(request).market_summary
