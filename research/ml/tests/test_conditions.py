@@ -90,6 +90,16 @@ class ConditionsTest(unittest.TestCase):
         names = list(conditions.FACTS)
         pd.testing.assert_frame_equal(full.loc[full.index <= cut, names], again.loc[again.index <= cut, names])
 
+    def test_the_llm_receives_the_facts_of_the_judge(self):
+        import json
+        from pathlib import Path
+        plans = Path(__file__).parents[1] / "plans"
+        sent = json.loads((plans / "conditions-facts.json").read_text())
+        self.assertEqual(sent, {"count": conditions.LLM_COUNT, "facts": list(conditions.FACTS)})
+        dossier = (plans / "conditions-dossier.md").read_text()
+        for name, meaning in conditions.FACTS.items():
+            self.assertIn(f"- `{name}`: {meaning}", dossier)
+
     def test_a_file_with_a_form_error_is_refused(self):
         import json
         import tempfile

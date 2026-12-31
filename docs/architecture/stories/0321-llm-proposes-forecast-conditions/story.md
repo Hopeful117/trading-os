@@ -1,12 +1,13 @@
-# Story 0321: An LLM Proposes Where the Four-Hour Forecast Is Wrong
+# Story 0321: Trading OS and Its LLM Propose Where the Four-Hour Forecast Is Wrong
 
-**Status:** Scope approved by the human engineer on 2026-12-31. The protocol below waits for approval. No hypothesis was asked to an LLM and no real price was measured
-**Module:** `research/ml`, offline. No service, migration or API key
-**Relevant ADRs:** ADR-038 and ADR-101 (the human decides), ADR-097, ADR-113. See "Difference with ADR-101"
+**Status:** Scope and protocol approved by the human engineer on 2026-12-31, the protocol in its second version, where the LLM is called through Trading OS. No hypothesis was asked to an LLM and no real price was measured
+**Modules:** `research/ml`, `market-intelligence`, `ai-engine`. No public endpoint, migration or new credential
+**Relevant ADRs:** ADR-038 and ADR-101 (the human decides, section 6 for the AI Engine), ADR-097, ADR-113
 
 ## Goal
 
-Find out if an LLM proposes better hypotheses than chance and than obvious ideas, when quantitative research judges them.
+Find out if Trading OS, used as the harness of its LLM, proposes better hypotheses than chance and than obvious ideas, when
+quantitative research judges them. What is tested is the pair: the model, and what Trading OS gives it and accepts from it.
 
 **A hypothesis:** "when this condition is true, the range of the next four hours is at least 10 % wider (or narrower) than
 `RANGE_4H_V1` says". The condition holds one or two facts of a closed list, all known at the start of the window.
@@ -19,14 +20,29 @@ Find out if an LLM proposes better hypotheses than chance and than obvious ideas
 
 The result gives no buy or sell signal. At best it improves the distance of stops and targets.
 
-## Role of the LLM
+## The Model and Its Harness
 
-One new session, without tools, in an empty folder, receives only `dossier.md`: what was learned, failures included, and the list
-of facts. No price, code or table of results. It answers once with 20 hypotheses in `research/ml/plans/conditions-llm.json`.
-The model, the date and the dossier are recorded. A file with a form error can be asked again **before** any measure; its
-content is never edited by hand. Ideas outside the list go to `wishlist` and are not tested. The LLM judges nothing.
+**Model:** the one configured in Trading OS, `gpt-5.6-luna` through `openai_chatgpt`. Changing it is out of scope.
+
+**Harness,** the existing path `Market Intelligence -> AI Engine -> provider`, with a port and an internal endpoint of its own
+beside `AiEnginePort`, so that no existing contract changes:
+
+1. **Context.** Market Intelligence reads `dossier.md` (what was learned, failures included) and the list of facts. No price,
+   code, table of results or obvious hypothesis.
+2. **Contract.** A new mode, `CONDITION_DISCOVERY`, with its own instruction and strict output: exactly 20 items of one or two
+   facts, a claim and a mechanism, plus a `wishlist`. The existing modes do not change.
+3. **Checks.** The AI Engine and then Java refuse an unknown fact, a repeated hypothesis or a wrong count.
+4. **Record.** Java writes `research/ml/plans/conditions-llm.json` with the provider, model, execution id, dates, contract
+   version and the digest of the context.
+
+It is started by a command of Market Intelligence, like the dataset export: no public endpoint. The LLM has no tools and
+answers once. An answer refused for its form can be asked again **before** any measure, and every call is recorded. A file is
+never edited by hand. For this run only, the output limit (1,500 tokens) and the time limit (20 s) of the AI Engine are
+raised in the local configuration.
 
 Eight obvious hypotheses are committed **before** the call, in `research/ml/plans/conditions-obvious.json`.
+
+The result speaks about this pair only. It does not separate the share of the model from the share of the harness.
 
 ## Facts
 
@@ -73,27 +89,27 @@ So this increment measures whether the LLM **chooses** well in a space that we g
 The LLM probably knows the history of these markets. Only future prices are fully unseen. A confirmed hypothesis is a
 candidate for a later Story with a check on future prices. Nothing changes in the forecast.
 
-## Difference with ADR-101
+## Relation to ADR-101
 
-Section 6.1 asks that the first AI hypothesis workflow goes through the AI Engine, with a context built by Java. Story 0237 built
-it: one market at one time, and no measure of the result. This Story is an offline study, like Stories 0294 and 0314. Nothing
-of 0237 changes. Integration is decided after the result, with an ADR change if needed.
+The hypotheses go through the AI Engine, with a context built by Java (section 6). The discovery of Story 0237 (one market at
+one time, free text, never measured) does not change. The judge stays offline, like Stories 0294 and 0314.
 
 ## Out of Scope
 
-The direction, entry rules, a second round that learns from the results, the AI Engine, any change of V1, `RANGE_4H_V2`, a page, a
-tool, a plan or a risk rule. No price of 2027 or later is read.
+The direction, entry rules, a second round that learns from the results, any change of V1, `RANGE_4H_V2`, a page, a
+tool, a plan or a risk rule. No price of 2027 or later is read. Another model, another provider, and tools for the LLM.
 
 ## Acceptance Criteria
 
 - [x] On invented data without effect, at most 5 runs out of 100 give a survivor. A planted effect is found. Seen: see below.
 - [ ] The obvious file is committed before the LLM call, and the LLM file before the search.
+- [ ] The hypotheses come from `gpt-5.6-luna` through Market Intelligence and the AI Engine, with their provenance.
 - [ ] The search and the confirmation each run once, and are written in the journal, also when they give nothing.
 - [ ] No file of Story 0320 changes.
 
 ## Validation
 
-Tests of `research/ml`.
+Tests of `research/ml`, Market Intelligence and the AI Engine.
 
 **On invented data only,** 2026-12-31. The facts are drawn at random, and the hours of one week share a part of the noise, so
 these figures give an order of size, not the power on real prices.
