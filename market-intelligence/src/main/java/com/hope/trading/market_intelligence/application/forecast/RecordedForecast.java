@@ -9,7 +9,8 @@ import java.util.UUID;
 public record RecordedForecast(
         UUID forecastId, UUID marketId, String symbol, String method, Instant startsAt, Instant endsAt,
         Instant recordedAt, List<BigDecimal> values, List<BigDecimal> usual, Status status, BigDecimal realRange,
-        Instant verifiedAt, List<Touch> touches
+        Instant verifiedAt, List<Touch> touches,
+        AnnouncementCheck.Status announcementStatus, List<AnnouncementCheck.Category> announcementCategories
 ) {
     /**
      * The chance out of 100 to move this far, up or down, and what happened (Story 0293). The distance is a number of
@@ -27,6 +28,7 @@ public record RecordedForecast(
         values = List.copyOf(values);
         usual = List.copyOf(usual);
         touches = List.copyOf(touches);
+        announcementCategories = List.copyOf(announcementCategories);
     }
 
     RecordedForecast verified(BigDecimal range, List<Touch> results, Instant now) {
@@ -39,6 +41,6 @@ public record RecordedForecast(
 
     private RecordedForecast with(Status newStatus, BigDecimal range, List<Touch> results, Instant now) {
         return new RecordedForecast(forecastId, marketId, symbol, method, startsAt, endsAt, recordedAt, values, usual,
-                newStatus, range, now, results);
+                newStatus, range, now, results, announcementStatus, announcementCategories);
     }
 }

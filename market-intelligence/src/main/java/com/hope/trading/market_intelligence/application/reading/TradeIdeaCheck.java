@@ -1,5 +1,6 @@
 package com.hope.trading.market_intelligence.application.reading;
 
+import com.hope.trading.market_intelligence.application.forecast.AnnouncementCheck;
 import com.hope.trading.market_intelligence.application.forecast.TouchChances;
 import com.hope.trading.market_intelligence.application.reading.MarketReading.Atr;
 import com.hope.trading.market_intelligence.application.reading.MarketReading.TimeframeStatus;
@@ -42,7 +43,8 @@ public record TradeIdeaCheck(
      * Without a forecast, only the reason is present.
      */
     public record ChancesInFourHours(String missingReason, Instant startsAt, Instant endsAt, Integer entry,
-                                     Integer stopLoss, List<TargetChance> targets, TouchChances.Record trackRecord) { }
+                                     Integer stopLoss, List<TargetChance> targets, TouchChances.Record trackRecord,
+                                     AnnouncementCheck announcements) { }
 
     public record TargetChance(int target, int outOf100) { }
 

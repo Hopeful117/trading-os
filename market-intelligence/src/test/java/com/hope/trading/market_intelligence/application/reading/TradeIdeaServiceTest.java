@@ -367,6 +367,6 @@ class TradeIdeaServiceTest {
         when(forecasts.chances(eq(MARKET), argThat(asked -> asked != null && asked.stream()
                 .map(value -> value.setScale(4).toPlainString()).toList().equals(distances))))
                 .thenReturn(new TouchChances(NOW, NOW.plusSeconds(14_400), List.of(values), new TouchChances.Record(
-                        TouchChances.Status.NOT_VERIFIED_YET, 0, 100, List.of())));
+                        TouchChances.Status.NOT_VERIFIED_YET, 0, 100, List.of()), null));
     }
 }

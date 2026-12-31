@@ -46,7 +46,7 @@ class IdeaContextTest {
         when(reading.timeframes()).thenReturn(timeframes);
         when(readings.readAllLevels(any(), any())).thenReturn(reading);
         when(forecasts.chances(any(), any())).thenReturn(new TouchChances(NOW, END, List.of(40, 7),
-                new TouchChances.Record(TouchChances.Status.NOT_VERIFIED_YET, 3, 100, List.of())));
+                new TouchChances.Record(TouchChances.Status.NOT_VERIFIED_YET, 3, 100, List.of()), null));
 
         assertThat(read(TradeDirection.SHORT)).containsExactly(
                 Map.entry("currenciesNotCovered", BigDecimal.ZERO),

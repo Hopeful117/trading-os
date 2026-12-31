@@ -190,8 +190,16 @@ def forecast_range(
     than the value for 90 needs a rare move, but a nearer target is not likely for that reason. Never give the chance
     of a target or of a stop, and never present it as a signal or a reason to trade. Always tell the trackRecord: with
     NOT_VERIFIED_YET, say that nothing is proven on this market yet; with NOT_BETTER_THAN_USUAL_RANGE, say that the
-    usual range is as good. seen near the stated number means that the chances were right. Say that announcements are
-    not included, and read them with read_economic_calendar. Give the start and the end in the trader's time zone.
+    usual range is as good. seen near the stated number means that the chances were right.
+
+    The values never include announcements, so read announcements first and say it before any value. ANNOUNCEMENT: name
+    each one with its time, and say that the values are very likely too narrow; with measured, give its figures, for
+    example "8 times out of 10 held only 26 to 32 times out of 100 with such an announcement in the past"; without
+    measured, say that the effect was not measured on this market. UNKNOWN: say that the calendar could not be read or
+    does not cover uncoveredCurrencies, never that there is no announcement. NONE_KNOWN: none of the six followed
+    announcements is known in these four hours, which is not the absence of risk. otherHighImportance lists other
+    important announcements, whose effect was not measured. trackRecord.byAnnouncement gives the past results apart for
+    each state. Give the start and the end in the trader's time zone.
     With a refusal, give its reason and no forecast of your own."""
     return _safe_get(f"/api/v1/intelligence/range-forecasts/{market_id}", timeout_seconds=MARKET_READING_TIMEOUT)
 
@@ -223,8 +231,11 @@ def check_trade_idea(
     no verdict, so never say that a trade is good because of them.
     chancesInFourHours gives the chance out of 100 that the stop and each target are touched in about four hours. Say
     it as "46 times out of 100", with its trackRecord: until it is verified on this market, say so. Never say which
-    price is touched first, never compare the chances as if they were the chances to win or lose, and say that
-    announcements are not included. A limit order only has the chance of its entry. When missingReason is present,
+    price is touched first, never compare the chances as if they were the chances to win or lose. The chances never
+    include announcements: its announcements block says if one falls in these four hours. With ANNOUNCEMENT, say it
+    with its time before the chances, and that they are very likely too low (measured figures are about the range of
+    forecast_range, not about these chances). With UNKNOWN, say that announcements could not be checked, never that
+    there is none. A limit order only has the chance of its entry. When missingReason is present,
     say why there is no chance and give none of your own. Tell the trader the source and
     the age of the current price, what is old or missing, and that commissions and overnight fees are not included.
     No level in the way means none in the few candles of that timeframe; older levels are not known. The Trade Plan

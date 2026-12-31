@@ -30,6 +30,12 @@ const TRACK_STATUSES: Record<string, string> = {
   NOT_BETTER_THAN_USUAL_RANGE: 'Vérifié : pas mieux que l’amplitude habituelle.',
 };
 
+const ANNOUNCEMENT_STATES: Record<string, string> = {
+  ANNOUNCEMENT: 'avec une annonce',
+  NONE_KNOWN: 'sans annonce connue',
+  UNKNOWN: 'calendrier non lu',
+};
+
 type Forecasts = Record<string, ReadingState<RangeForecast>>;
 
 /** How far each watched market can move in the next four hours (Story 0315). It gives no direction. */
@@ -63,6 +69,16 @@ export class RangeForecasts {
 
   statusText(status: string): string {
     return TRACK_STATUSES[status] ?? 'Fiabilité inconnue.';
+  }
+
+  announcementState(status: string): string {
+    return ANNOUNCEMENT_STATES[status] ?? 'état inconnu';
+  }
+
+  /** The past figures, for example "26 à 32". */
+  seenRange(periods: { seenOutOf100: number }[]): string {
+    const values = periods.map((period) => period.seenOutOf100);
+    return `${Math.min(...values)} à ${Math.max(...values)}`;
   }
 
   /** Each market appears as soon as it is read, and a failure never hides another one. */

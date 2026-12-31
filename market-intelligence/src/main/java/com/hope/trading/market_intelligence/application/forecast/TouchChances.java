@@ -5,7 +5,8 @@ import java.time.Instant;
 import java.util.List;
 
 /** The chances out of 100 that some distances are reached in four hours, and how often such chances were right. */
-public record TouchChances(Instant startsAt, Instant endsAt, List<Integer> outOf100, Record trackRecord) {
+public record TouchChances(Instant startsAt, Instant endsAt, List<Integer> outOf100, Record trackRecord,
+                           AnnouncementCheck announcements) {
     public enum Status { NOT_VERIFIED_YET, BETTER_THAN_USUAL, NOT_BETTER_THAN_USUAL }
 
     /** Neighbouring hours share prices, so they count for fewer independent results than their number. */

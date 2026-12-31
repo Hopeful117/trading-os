@@ -94,7 +94,9 @@ nothing and does not read the positions of the account.
 `forecast_range` says how far one market can move in the next four hours, from high to low, with
 its chances (Story 0291, ADR-113). It gives no direction. Each hour, Market Intelligence keeps one
 forecast for each watched market, then compares it with what happened; the answer
-shows these results. A market that is not watched has a forecast without results.
+shows these results. A market that is not watched has a forecast without results. The values never
+include economic announcements: the `announcements` block says if one falls in the four hours, or
+if the calendar could not be checked (Story 0319).
 
 `check_idea_overlap` compares an idea, a market and a direction, with the open positions of one
 account (Story 0282). It says which positions are on the same market or gain on the same move, and

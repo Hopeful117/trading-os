@@ -115,11 +115,18 @@ const forecast: RangeForecast = {
   endsAt: '2026-12-30T14:00:00Z',
   levels: [{ timesOutOf100: 80, range: 0.0042, inAtr: 2.1, usualRange: 0.0051 }],
   medianAgainstUsualPercent: 82,
+  announcements: {
+    status: 'NONE_KNOWN',
+    announcements: [],
+    otherHighImportance: [],
+    measured: null,
+  },
   trackRecord: {
     status: 'NOT_VERIFIED_YET',
     verified: 12,
     neededToConclude: 100,
     seen: [{ timesOutOf100: 80, seenOutOf100: 75 }],
+    byAnnouncement: [],
   },
 };
 const watched = (symbol: string, marketId: string | null) => ({ symbol, marketId });
@@ -249,6 +256,40 @@ describe('IdeasPage', () => {
     expect(pound).toContain('GBP/USD');
     expect(pound).not.toContain('fois sur');
     expect(gold).toContain('Marché pas encore lu');
+  });
+
+  it('warns before the values when an announcement is near, or cannot be checked', () => {
+    request('/trade-ideas').flush(proposed());
+    request('/checked-ideas').flush(checked);
+    request('/market-watch/markets').flush({
+      markets: [watched('EUR/USD', 'm1'), watched('GBP/USD', 'm2')],
+    });
+    request('/range-forecasts/m1').flush({
+      ...forecast,
+      announcements: {
+        status: 'ANNOUNCEMENT',
+        announcements: [{ title: 'FOMC Rate Decision', scheduledAt: '2026-12-30T13:00:00Z' }],
+        otherHighImportance: [],
+        measured: {
+          timesOutOf100: 80,
+          withAnnouncement: [
+            { from: '2020-04', to: '2024-12', seenOutOf100: 26 },
+            { from: '2025-01', to: '2026-06', seenOutOf100: 32 },
+          ],
+        },
+      },
+    });
+    request('/range-forecasts/m2').flush({
+      ...forecast,
+      announcements: { ...forecast.announcements, status: 'UNKNOWN' },
+    });
+    fixture.detectChanges();
+
+    const [euro, pound] = texts('announcement');
+    expect(euro).toContain('FOMC Rate Decision');
+    expect(euro).toContain('26 à 32 fois sur 100');
+    expect(pound).toContain('Annonces non vérifiées');
+    expect(pound).not.toContain('Aucune');
   });
 
   it('keeps the other parts when one cannot be read', () => {

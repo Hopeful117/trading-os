@@ -390,6 +390,8 @@ async def test_forecast_range_names_its_limits(fake_client):
     assert "never says if the price will rise or fall" in description
     assert "never present it as a signal" in description
     assert "nothing is proven on this market yet" in description
+    assert "never that there is no announcement" in description
+    assert "very likely too narrow" in description
     assert result.content[0].text == fake_client.response
     assert fake_client.calls == [(f"/api/v1/intelligence/range-forecasts/{market}", None)]
     assert fake_client.post_calls == []

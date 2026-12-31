@@ -33,6 +33,44 @@
                 <p class="facts-note">
                   De {{ dateTimeText(forecast.startsAt) }} à {{ dateTimeText(forecast.endsAt) }}
                 </p>
+                @let news = forecast.announcements;
+                @if (news.status === 'ANNOUNCEMENT') {
+                  <div class="facts-warning" role="alert" data-testid="announcement">
+                    @for (item of news.announcements; track $index) {
+                      <p>
+                        Annonce : {{ item.title }}
+                        {{ item.scheduledAt ? dateTimeText(item.scheduledAt) : '(heure inconnue)' }}
+                      </p>
+                    }
+                    <p>
+                      Les valeurs ci-dessous n’en tiennent pas compte : elles sont très probablement
+                      trop étroites.
+                      @if (news.measured; as measured) {
+                        Par le passé, « {{ timesText(measured.timesOutOf100) }} » n’a tenu que
+                        {{ seenRange(measured.withAnnouncement) }} fois sur 100 avec une annonce de
+                        ce genre.
+                      } @else {
+                        L’effet n’a pas été mesuré sur ce marché.
+                      }
+                    </p>
+                  </div>
+                } @else if (news.status === 'UNKNOWN') {
+                  <p class="facts-warning" role="alert" data-testid="announcement">
+                    Annonces non vérifiées : le calendrier n’a pas pu être lu en entier.
+                  </p>
+                } @else {
+                  <p class="facts-note" data-testid="announcement">
+                    Aucune des annonces suivies n’est connue sur ces quatre heures.
+                  </p>
+                }
+                @if (news.otherHighImportance.length > 0) {
+                  <p class="facts-note">
+                    Autres annonces importantes, à l’effet non mesuré :
+                    @for (item of news.otherHighImportance; track $index) {
+                      {{ item.title }}{{ $last ? '.' : ', ' }}
+                    }
+                  </p>
+                }
                 <ul class="facts-list">
                   @for (level of forecast.levels; track level.timesOutOf100) {
                     <li>
@@ -60,6 +98,16 @@
                         </li>
                       }
                     </ul>
+                    @for (part of forecast.trackRecord.byAnnouncement; track part.status) {
+                      <p class="facts-note">
+                        {{ announcementState(part.status) }} ({{ part.verified }} prévisions) :
+                        @for (seen of part.seen; track seen.timesOutOf100) {
+                          {{ seen.timesOutOf100 }} annoncé, {{ numberText(seen.seenOutOf100) }} vu{{
+                            $last ? '.' : ' ; '
+                          }}
+                        }
+                      </p>
+                    }
                   </details>
                 }
               }

@@ -1,5 +1,6 @@
 package com.hope.trading.market_intelligence.adapter.persistence;
 
+import com.hope.trading.market_intelligence.application.forecast.AnnouncementCheck;
 import com.hope.trading.market_intelligence.application.forecast.RangeForecastStore;
 import com.hope.trading.market_intelligence.application.forecast.RecordedForecast;
 import com.hope.trading.market_intelligence.application.forecast.RecordedForecast.Touch;
@@ -8,6 +9,8 @@ import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.stream.Collectors;
+import java.util.Arrays;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -32,11 +35,14 @@ public class JdbcRangeForecastStore implements RangeForecastStore {
     public void record(RecordedForecast value) {
         int added = jdbc.update("INSERT INTO range_forecasts (forecast_id, market_id, symbol, method, starts_at, ends_at,"
                         + " recorded_at, range_10, range_50, range_80, range_90, usual_10, usual_50, usual_80,"
-                        + " usual_90, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                        + " usual_90, status, announcement_status, announcement_categories)"
+                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
                 value.forecastId(), value.marketId(), value.symbol(), value.method(), at(value.startsAt()),
                 at(value.endsAt()), at(value.recordedAt()), value.values().get(0), value.values().get(1),
                 value.values().get(2), value.values().get(3), value.usual().get(0), value.usual().get(1),
-                value.usual().get(2), value.usual().get(3), value.status().name());
+                value.usual().get(2), value.usual().get(3), value.status().name(),
+                value.announcementStatus() == null ? null : value.announcementStatus().name(),
+                value.announcementCategories().stream().map(Enum::name).collect(Collectors.joining(",")));
         // The first forecast stays.
         if (added == 0) return;
         value.touches().forEach(touch -> jdbc.update("INSERT INTO touch_forecasts (forecast_id, tenths_of_atr, distance,"
@@ -84,7 +90,18 @@ public class JdbcRangeForecastStore implements RangeForecastStore {
                         row.getBigDecimal("usual_90")),
                 RecordedForecast.Status.valueOf(row.getString("status")), row.getBigDecimal("real_range"),
                 instant(row, "verified_at"),
-                touches.getOrDefault(row.getObject("forecast_id", UUID.class), List.of()));
+                touches.getOrDefault(row.getObject("forecast_id", UUID.class), List.of()),
+                announcementStatus(row.getString("announcement_status")),
+                categories(row.getString("announcement_categories")));
+    }
+
+    private static AnnouncementCheck.Status announcementStatus(String value) {
+        return value == null ? null : AnnouncementCheck.Status.valueOf(value);
+    }
+
+    private static List<AnnouncementCheck.Category> categories(String value) {
+        return value == null || value.isEmpty() ? List.of()
+                : Arrays.stream(value.split(",")).map(AnnouncementCheck.Category::valueOf).toList();
     }
 
     private static OffsetDateTime at(Instant instant) {
