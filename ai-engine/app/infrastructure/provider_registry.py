@@ -31,6 +31,9 @@ class FallbackLLMProvider:
     def fallback_reason(self):
         return getattr(self._state, "reason", None)
 
+    def exchange(self, request):
+        return self._primary.exchange(request)
+
     def interpret(self, request):
         self._state.used = False
         self._state.reason = None

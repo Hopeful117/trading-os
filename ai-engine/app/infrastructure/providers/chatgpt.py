@@ -9,13 +9,13 @@ from openai.lib._pydantic import to_strict_json_schema
 
 from app.config import Settings
 from app.domain.conditions import CLAIMS, ConditionDraft, ConditionRequest
-from app.domain.models import InterpretationDraft, InterpretationRequest
+from app.domain.models import InterpretationDraft, InterpretationRequest, SentExchange
 from app.infrastructure.credential_store import EncryptedCredentialStore
 from app.infrastructure.oauth import ChatGptOAuthService, OAuthError
 
 
 class ChatGptProviderError(RuntimeError):
-    pass
+    raw_output: str | None = None
 
 
 class ChatGptOAuthProvider:
@@ -32,28 +32,38 @@ class ChatGptOAuthProvider:
         self._credentials = EncryptedCredentialStore(config.credential_store_path, config.credential_encryption_key)
         self._oauth = ChatGptOAuthService(config, self._credentials)
 
+    def exchange(self, request: InterpretationRequest) -> SentExchange:
+        instruction = (
+            ("Interpret the supplied deterministic Market Thesis. "
+             if request.thesis is not None
+             else "Discover a falsifiable relationship from the supplied bounded research context. ")
+            + "Return only JSON matching the requested schema. Never invent evidence or market facts. "
+              "For HYPOTHESIS_DISCOVERY return complete hypothesis_proposals items only when supported by authorized evidence; otherwise return an empty list. "
+              "Evidence references must be copied exactly from this authorized list: "
+            + json.dumps(self._authorized_evidence_ids(request))
+        )
+        return SentExchange(
+            provider=self.name, model=self.model, instruction=instruction,
+            message=json.dumps(request.model_dump(mode="json", exclude={"policy", "trace"})),
+            output_schema="trading_research_output",
+            max_output_tokens=min(request.policy.max_output_tokens, self._config.max_output_tokens),
+        )
+
     def interpret(self, request: InterpretationRequest) -> InterpretationDraft:
+        content = None
         try:
             access_token = self._access_token()
-            evidence_ids = self._authorized_evidence_ids(request)
+            sent = self.exchange(request)
             body = {
                 "model": self.model,
                 "store": False,
                 "stream": True,
-                "max_output_tokens": min(request.policy.max_output_tokens, self._config.max_output_tokens),
+                "max_output_tokens": sent.max_output_tokens,
                 "input": [
-                    {"role": "system", "content": (
-                        ("Interpret the supplied deterministic Market Thesis. "
-                         if request.thesis is not None
-                         else "Discover a falsifiable relationship from the supplied bounded research context. ")
-                        + "Return only JSON matching the requested schema. Never invent evidence or market facts. "
-                         "For HYPOTHESIS_DISCOVERY return complete hypothesis_proposals items only when supported by authorized evidence; otherwise return an empty list. "
-                         "Evidence references must be copied exactly from this authorized list: "
-                        + json.dumps(evidence_ids)
-                    )},
-                    {"role": "user", "content": json.dumps(request.model_dump(mode="json", exclude={"policy", "trace"}))},
+                    {"role": "system", "content": sent.instruction},
+                    {"role": "user", "content": sent.message},
                 ],
-                "text": {"format": {"type": "json_schema", "name": "trading_research_output",
+                "text": {"format": {"type": "json_schema", "name": sent.output_schema,
                                      "strict": True, "schema": to_strict_json_schema(InterpretationDraft)}},
             }
             content = self._stream(access_token, body)
@@ -61,7 +71,9 @@ class ChatGptOAuthProvider:
         except OAuthError as error:
             raise ChatGptProviderError(str(error)) from error
         except (httpx.HTTPError, ValueError, KeyError, json.JSONDecodeError) as error:
-            raise ChatGptProviderError("ChatGPT provider request failed") from error
+            failure = ChatGptProviderError("ChatGPT provider request failed")
+            failure.raw_output = content
+            raise failure from error
 
     def propose_conditions(self, instruction: str, request: ConditionRequest) -> ConditionDraft:
         schema = to_strict_json_schema(ConditionDraft)

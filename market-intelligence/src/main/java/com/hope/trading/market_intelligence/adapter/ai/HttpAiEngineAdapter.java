@@ -12,19 +12,27 @@ import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Component
 @ConditionalOnProperty(name = "ai.engine.enabled", havingValue = "true")
 public class HttpAiEngineAdapter implements AiEnginePort {
+    private static final Logger LOG = LoggerFactory.getLogger(HttpAiEngineAdapter.class);
+    private static final Set<String> FAILURES = Set.of("FAILED", "CANCELLED");
+
     private final AiEngineClient client;
+    private final AiCallStore calls;
     private final int contextLimitBytes;
     private final int maxOutputTokens;
 
     public HttpAiEngineAdapter(
             AiEngineClient client,
+            AiCallStore calls,
             @Value("${ai.engine.context-limit-bytes:256000}") int contextLimitBytes,
             @Value("${ai.engine.max-output-tokens:1500}") int maxOutputTokens) {
         this.client = client;
+        this.calls = calls;
         this.contextLimitBytes = contextLimitBytes;
         this.maxOutputTokens = maxOutputTokens;
     }
@@ -36,14 +44,28 @@ public class HttpAiEngineAdapter implements AiEnginePort {
 
     @Override
     public AiExecutionReference submit(AiAnalysisCommand command) {
-        AiEngineAcceptedResponse response = client.submit(
-                AiEngineAnalysisRequest.from(command, contextLimitBytes, maxOutputTokens));
+        AiEngineAnalysisRequest request = AiEngineAnalysisRequest.from(command, contextLimitBytes, maxOutputTokens);
+        AiCallStore.Call call = new AiCallStore.Call(command.executionId(),
+                request.phase() == null ? null : request.phase().name(), request.researchMode(),
+                command.capabilities(), command.authorizedContext().marketId().orElse(null));
+        AiEngineAcceptedResponse response;
+        try {
+            response = client.submit(request);
+        } catch (RuntimeException refused) {
+            record(() -> calls.notSent(call, request, refused.getClass().getSimpleName()));
+            throw refused;
+        }
+        record(() -> calls.submitted(call, response.sent(), request));
         return new AiExecutionReference(response.executionId().toString());
     }
 
     @Override
     public AiExecutionProgress progress(AiExecutionReference reference) {
         AiEngineProgressResponse response = client.progress(UUID.fromString(reference.value()));
+        // A call may fail after its result was last read: the message is only in the result.
+        if (FAILURES.contains(response.status())) {
+            record(() -> recordEnd(client.result(response.executionId())));
+        }
         return new AiExecutionProgress(new AiExecutionReference(response.executionId().toString()),
                 response.status(), 0, 1, response.updatedAt(), response.errorType());
     }
@@ -51,6 +73,7 @@ public class HttpAiEngineAdapter implements AiEnginePort {
     @Override
     public Optional<AiStructuredResult> result(AiExecutionReference reference) {
         AiEngineResultResponse response = client.result(UUID.fromString(reference.value()));
+        record(() -> recordEnd(response));
         if (response.result() == null
                 || !("COMPLETED".equals(response.status()) || "PARTIAL".equals(response.status()))) {
             return Optional.empty();
@@ -101,7 +124,27 @@ public class HttpAiEngineAdapter implements AiEnginePort {
 
     @Override
     public void cancel(AiExecutionReference reference) {
+        record(() -> calls.abandoned(UUID.fromString(reference.value())));
         client.cancel(UUID.fromString(reference.value()));
+    }
+
+    private void recordEnd(AiEngineResultResponse response) {
+        boolean answered = "COMPLETED".equals(response.status()) || "PARTIAL".equals(response.status());
+        if (!answered && !FAILURES.contains(response.status())) {
+            return;
+        }
+        calls.finished(response.executionId(), new AiCallStore.Outcome(response.status(), response.errorType(),
+                response.errorMessage(), response.result(), response.rawOutput(), response.provider(),
+                response.model()));
+    }
+
+    /** A record which cannot be written never changes the answer of the call. */
+    private void record(Runnable write) {
+        try {
+            write.run();
+        } catch (RuntimeException error) {
+            LOG.warn("AI call not recorded: {}", error.getClass().getSimpleName());
+        }
     }
 
     private void addArgument(List<IntelligenceFinding> findings, AiEngineResultResponse response,

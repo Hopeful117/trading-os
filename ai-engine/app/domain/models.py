@@ -290,6 +290,19 @@ class AiProvenance(StrictModel):
     contract_version: str = Field(min_length=1, max_length=64)
 
 
+class SentExchange(StrictModel):
+    """What the provider receives for one interpretation, kept as it is."""
+
+    model_config = ConfigDict(str_strip_whitespace=False)
+
+    provider: str
+    model: str
+    instruction: str | None = None
+    message: str
+    output_schema: str | None = None
+    max_output_tokens: int
+
+
 class InterpretationResult(StrictModel):
     execution_id: UUID
     status: ExecutionStatus
@@ -302,6 +315,7 @@ class InterpretationResult(StrictModel):
     accepted_at: datetime
     completed_at: datetime | None = None
     provenance: AiProvenance | None = None
+    raw_output: str | None = None
 
     @model_validator(mode="after")
     def result_matches_status(self) -> "InterpretationResult":

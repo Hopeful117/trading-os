@@ -3,9 +3,13 @@ package com.hope.trading.market_intelligence.adapter.ai;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import com.hope.trading.market_intelligence.application.port.AiCallStore;
 import com.hope.trading.market_intelligence.application.port.AiHypothesisReconciliation;
 
-record AiEngineAcceptedResponse(UUID executionId, String status, Instant acceptedAt) {
+record AiEngineAcceptedResponse(UUID executionId, String status, Instant acceptedAt, AiCallStore.Sent sent) {
+    AiEngineAcceptedResponse(UUID executionId, String status, Instant acceptedAt) {
+        this(executionId, status, acceptedAt, null);
+    }
 }
 
 record AiEngineProgressResponse(UUID executionId, String status, Instant updatedAt, String errorType) {
@@ -22,13 +26,21 @@ record AiEngineResultResponse(
         String model,
         Instant acceptedAt,
         Instant completedAt,
-        AiProvenanceWire provenance
+        AiProvenanceWire provenance,
+        String rawOutput
 ) {
+    AiEngineResultResponse(UUID executionId, String status, String quality, InterpretationWire result,
+                           String errorType, String errorMessage, String provider, String model,
+                           Instant acceptedAt, Instant completedAt, AiProvenanceWire provenance) {
+        this(executionId, status, quality, result, errorType, errorMessage, provider, model,
+                acceptedAt, completedAt, provenance, null);
+    }
+
     AiEngineResultResponse(UUID executionId, String status, String quality, InterpretationWire result,
                            String errorType, String errorMessage, String provider, String model,
                            Instant acceptedAt, Instant completedAt) {
         this(executionId, status, quality, result, errorType, errorMessage, provider, model,
-                acceptedAt, completedAt, null);
+                acceptedAt, completedAt, null, null);
     }
 }
 

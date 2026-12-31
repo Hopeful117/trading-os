@@ -7,7 +7,7 @@ from app.domain.models import InterpretationDraft, InterpretationPhase, Interpre
 
 
 class InvalidInterpretation(ValueError):
-    pass
+    raw_output: str | None = None
 
 
 class EvidenceLimitExceeded(ValueError):
@@ -35,6 +35,15 @@ class InterpretationService:
                 for reference in finding.evidence_references
             )
         draft = self.provider.interpret(request)
+        try:
+            self._check(request, draft, evidence_ids)
+        except InvalidInterpretation as error:
+            error.raw_output = draft.model_dump_json()
+            raise
+        return draft
+
+    @staticmethod
+    def _check(request: InterpretationRequest, draft: InterpretationDraft, evidence_ids: set) -> None:
         references = [
             reference
             for argument in [*draft.supporting_arguments, *draft.contradictions]
@@ -73,4 +82,3 @@ class InterpretationService:
                 raise InvalidInterpretation("hypothesis discovery cannot return reconciliations")
         if request.phase == InterpretationPhase.FINAL_SYNTHESIS and draft.requested_analysis is not None:
             raise InvalidInterpretation("final synthesis cannot request another analysis")
-        return draft

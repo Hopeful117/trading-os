@@ -95,6 +95,7 @@ def create_app(config: Settings | None = None) -> FastAPI:
             "executionId": str(record.request.execution_id),
             "status": record.status,
             "acceptedAt": record.accepted_at,
+            "sent": record.sent.model_dump(mode="json", by_alias=True) if record.sent else None,
         }
 
     @app.post("/internal/v1/condition-discovery", response_model=ConditionResult)
