@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from uuid import UUID
 
 from app.application.ports import LLMProvider
 from app.domain.models import InterpretationDraft, InterpretationPhase, InterpretationRequest
