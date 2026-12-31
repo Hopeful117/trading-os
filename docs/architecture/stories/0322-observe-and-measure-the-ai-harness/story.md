@@ -182,3 +182,14 @@ Not checked on the running system: a completed answer, the research path (the Ag
 
 A defect seen while testing, left unchanged: a discovery without a Market Thesis fails while the request is built
 (`MarketThesisWire.from(null)`), so nothing is sent or recorded.
+
+---
+
+## Part 2: the Tools (2027-01-01)
+
+The export, the checks and the command are in place (`ai-engine/evaluation/README.md`). The cases and the baseline are
+not: about 20 cases are needed, from calls on several days and markets.
+
+The first replay with the mock found that the engine failed on any context with a provenance (`UUID` not imported),
+fixed apart. After the fix, one recorded case replayed once on `gpt-5.6-luna` completed in 20.4 s with nothing flagged.
+One run says nothing about the harness: it is not the baseline.
